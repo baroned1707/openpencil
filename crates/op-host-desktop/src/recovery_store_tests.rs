@@ -28,6 +28,7 @@ fn info(label: &str, reason: SnapshotReason) -> SnapshotInfo {
         original_path: None,
         label: label.to_string(),
         reason,
+        base: None,
     }
 }
 
@@ -121,6 +122,7 @@ fn manifest_names_the_reason_and_the_original_file() {
                 original_path: Some(original.clone()),
                 label: "design.op".to_string(),
                 reason: SnapshotReason::PreRun,
+                base: None,
             },
         )
         .expect("write");

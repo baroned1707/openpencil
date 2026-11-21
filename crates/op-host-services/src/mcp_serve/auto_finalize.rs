@@ -62,6 +62,13 @@ impl AutoFinalize {
         }
     }
 
+    /// The document was replaced by the disk version: nothing written before is
+    /// pending any more, so an idle finalize must not rewrite it.
+    pub(crate) fn forget_pending(&mut self) {
+        self.last_write_at = None;
+        self.finalized_at_revision = None;
+    }
+
     pub fn note_write(&mut self, now: Instant) {
         self.last_write_at = Some(now);
     }
@@ -135,7 +142,7 @@ impl AutoFinalize {
 }
 
 pub(super) fn run(path: PathBuf, profile: McpAccessProfile) -> Result<(), McpServeError> {
-    let mut state = super::load_or_initialize_editor_state(&path)?;
+    let mut state = super::headless_disk::open_guarded(&path)?;
     let signals = install_shutdown_signals()?;
     let mut auto_finalize = AutoFinalize::from_env();
     let stdin = std::io::stdin();
@@ -206,7 +213,7 @@ pub(super) fn run_http(
     profile: McpAccessProfile,
 ) -> Result<(), McpServeError> {
     const HTTP_IO_TIMEOUT: Duration = Duration::from_secs(30);
-    let mut state = super::load_or_initialize_editor_state(&path)?;
+    let mut state = super::headless_disk::open_guarded(&path)?;
     let signals = install_shutdown_signals()?;
     let mut auto_finalize = AutoFinalize::from_env();
     let listener = std::net::TcpListener::bind(("127.0.0.1", port))
@@ -307,7 +314,15 @@ fn run_auto_finalize_and_save(
     reason: &'static str,
 ) -> Result<(), McpServeError> {
     if auto_finalize.run(state, reason).is_some() {
-        super::save_editor_state(state, path)?;
+        match super::headless_disk::save(state, path) {
+            Ok(()) => {}
+            // A newer file on disk is never replaced by finalized work either;
+            // the server keeps serving (or shuts down) and says so.
+            Err(super::headless_disk::SaveRefusal::ChangedOnDisk(changed)) => {
+                eprintln!("openpencil-desktop mcp: auto-finalize ({reason}) not saved: {changed}");
+            }
+            Err(super::headless_disk::SaveRefusal::Failed(error)) => return Err(error),
+        }
     }
     Ok(())
 }

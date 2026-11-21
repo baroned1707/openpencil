@@ -410,6 +410,9 @@ pub enum ToolErrorCode {
     ToolFailed,
     UnknownTool,
     Internal,
+    /// A file-backed server refused to write because the file changed on disk
+    /// since it last read or wrote it; the in-memory change is kept.
+    ChangedOnDisk,
 }
 
 impl ToolErrorCode {
@@ -422,6 +425,7 @@ impl ToolErrorCode {
             Self::ToolFailed => "ToolFailed",
             Self::UnknownTool => "UnknownTool",
             Self::Internal => "Internal",
+            Self::ChangedOnDisk => "ChangedOnDisk",
         }
     }
 }

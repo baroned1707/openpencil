@@ -22,7 +22,7 @@ use op_editor_core::{CollabEditSource, CollabGateAction, CollabGatePolicy, Edito
 
 use crate::content_hash::ContentHash;
 use crate::disk_fingerprint::{check_unchanged, DiskBaseline, DiskCheckError, DiskFingerprint};
-use crate::doc_io::DocIoError;
+use crate::doc_io::{DocIoError, WrittenFile};
 
 /// What a successful in-place save did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +32,8 @@ pub struct SavedInPlace {
     pub bytes: u64,
     /// Whether the document had unsaved changes before this save.
     pub dirty_before: bool,
-    /// The file as the editor left it, to become the new baseline.
+    /// The file as the writer observed it at the rename, to become the new
+    /// baseline; `Stale` when somebody else replaced it in that instant.
     pub fingerprint: DiskFingerprint,
     /// Hash of the bytes the write produced, when the writer reported it.
     pub content_hash: Option<ContentHash>,
@@ -167,7 +168,7 @@ pub fn save_in_place(
     baseline: Option<&DiskBaseline>,
 ) -> Result<SavedInPlace, SaveInPlaceError> {
     save_in_place_with(state, path, baseline, |state, path| {
-        crate::doc_io::save_to_path_hashed(state, path).map(Some)
+        crate::doc_io::save_to_path_observed(state, path).map(Some)
     })
 }
 
@@ -192,7 +193,7 @@ pub fn save_in_place_with(
     state: &mut EditorState,
     path: Option<&Path>,
     baseline: Option<&DiskBaseline>,
-    write: impl FnOnce(&EditorState, &Path) -> Result<Option<ContentHash>, DocIoError>,
+    write: impl FnOnce(&EditorState, &Path) -> Result<Option<WrittenFile>, DocIoError>,
 ) -> Result<SavedInPlace, SaveInPlaceError> {
     let path = path.ok_or(SaveInPlaceError::Untitled)?;
     if CollabGatePolicy::from(&state.editor_ui.collab)
@@ -222,23 +223,30 @@ pub fn save_in_place_with(
     let dirty_before = state.is_dirty();
     // An outer caller (the autosave) may already have named itself the origin.
     use crate::doc_io::version_backup::{with_default_origin, WrittenBy};
-    let content_hash =
-        with_default_origin(WrittenBy::Mcp, || write(state, path)).map_err(|error| {
-            SaveInPlaceError::Write {
-                path: path.to_path_buf(),
-                detail: error.to_string(),
-            }
-        })?;
+    let written = with_default_origin(WrittenBy::Mcp, || write(state, path)).map_err(|error| {
+        SaveInPlaceError::Write {
+            path: path.to_path_buf(),
+            detail: error.to_string(),
+        }
+    })?;
     // Written: now, and only now, the document is the file.
     state.mark_saved_revision();
     crate::doc_io::set_file_name_display(state, Some(path));
-    // The file was just written, so a stat failure here is a freak; recording
-    // `Missing` makes the NEXT in-place save refuse (fail closed) instead of
-    // reporting a written file as unsaved.
-    let fingerprint = DiskFingerprint::capture(path).unwrap_or(DiskFingerprint::Missing);
-    let bytes = match fingerprint {
-        DiskFingerprint::Present { len, .. } => len,
-        DiskFingerprint::Missing | DiskFingerprint::Stale => 0,
+    // What the writer saw at the rename is what the next check compares with;
+    // a writer that reports nothing leaves the file to be read now. If the
+    // stat fails (a freak, the file was just written) `Missing` makes the NEXT
+    // in-place save refuse (fail closed) instead of reporting a written file
+    // as unsaved.
+    let (fingerprint, content_hash, bytes) = match written {
+        Some(written) => (written.fingerprint, Some(written.hash), written.len),
+        None => {
+            let fingerprint = DiskFingerprint::capture(path).unwrap_or(DiskFingerprint::Missing);
+            let bytes = match fingerprint {
+                DiskFingerprint::Present { len, .. } => len,
+                DiskFingerprint::Missing | DiskFingerprint::Stale => 0,
+            };
+            (fingerprint, None, bytes)
+        }
     };
     Ok(SavedInPlace {
         path: path.to_path_buf(),

@@ -38,25 +38,31 @@ impl DiskFingerprint {
     /// failure to stat it is an error, so a caller never treats "could not
     /// look" as "unchanged".
     pub fn capture(path: &Path) -> io::Result<Self> {
-        let metadata = match std::fs::metadata(path) {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::Missing),
-            Err(error) => return Err(error),
-        };
+        match std::fs::metadata(path) {
+            Ok(metadata) => Ok(Self::from_metadata(&metadata)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::Missing),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The observation `metadata` describes. A writer that still holds the
+    /// file it is about to rename into place reads it from the open handle
+    /// (`File::metadata`), so the answer belongs to that very file.
+    pub fn from_metadata(metadata: &std::fs::Metadata) -> Self {
         let modified_nanos = metadata
             .modified()
             .ok()
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |elapsed| elapsed.as_nanos());
         #[cfg(unix)]
-        let inode = std::os::unix::fs::MetadataExt::ino(&metadata);
+        let inode = std::os::unix::fs::MetadataExt::ino(metadata);
         #[cfg(not(unix))]
         let inode = 0;
-        Ok(Self::Present {
+        Self::Present {
             len: metadata.len(),
             modified_nanos,
             inode,
-        })
+        }
     }
 }
 

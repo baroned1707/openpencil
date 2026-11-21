@@ -563,6 +563,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil đã không đóng bình thường. Các tài liệu này có thay đổi chưa lưu:\n\n{{list}}\n\nChọn Có để khôi phục, hoặc Không để bỏ chúng.",
         "recovery.more" => "và {{count}} tài liệu khác",
         "recovery.noteNewer" => "tệp trên đĩa mới hơn nên sẽ mở dưới dạng bản sao chưa đặt tên",
+        "recovery.noteChanged" => "tệp trên đĩa đã thay đổi kể từ bản chụp nên khi lưu sẽ hỏi trước",
         "recovery.noteGone" => "tệp gốc không còn nữa nên sẽ mở dưới dạng bản sao chưa đặt tên",
         "menu.revertAgentRun" => "Hoàn tác lần chạy agent gần nhất",
         "dialog.revertAgentRunTitle" => "Hoàn tác lần chạy agent gần nhất?",

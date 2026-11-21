@@ -51,8 +51,12 @@ pub fn replace_file_keeping_previous(tmp: &Path, path: &Path) -> Result<(), DocI
     super::version_backup::backup_before_replace(path);
     replace_file(tmp, path)?;
     // So a burst of automatic writes can tell its own bytes from somebody
-    // else's (see `version_backup`).
-    super::version_backup::note_own_write(path);
+    // else's (see `version_backup`). This writer has no record of the bytes it
+    // wrote, so it cannot tell whether the file it sees is its own;
+    // `written_file::commit_staged_observed` does, and the document writers use that.
+    if let Ok(fingerprint) = crate::disk_fingerprint::DiskFingerprint::capture(path) {
+        super::version_backup::note_own_write(path, fingerprint);
+    }
     Ok(())
 }
 

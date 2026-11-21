@@ -529,15 +529,13 @@ static OWN_WRITES: Mutex<Option<HashMap<PathBuf, crate::disk_fingerprint::DiskFi
     Mutex::new(None);
 const MAX_TRACKED_PATHS: usize = 512;
 
-/// The file at `path` has just been replaced by this process: remember how it
-/// looked, so a later replace can tell its own bytes from somebody else's.
-pub fn note_own_write(path: &Path) {
+/// The file at `path` has just been replaced by this process and looked like
+/// `fingerprint` then: remember it, so a later replace can tell its own bytes
+/// from somebody else's.
+pub fn note_own_write(path: &Path, fingerprint: crate::disk_fingerprint::DiskFingerprint) {
     if !version_history_enabled() {
         return;
     }
-    let Ok(fingerprint) = crate::disk_fingerprint::DiskFingerprint::capture(path) else {
-        return;
-    };
     let identity = canonical_identity(path);
     let mut guard = OWN_WRITES
         .lock()

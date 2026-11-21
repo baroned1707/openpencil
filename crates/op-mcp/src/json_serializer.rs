@@ -121,6 +121,7 @@ pub(super) fn error_code_to_int(code: ToolErrorCode) -> i32 {
         ToolErrorCode::ToolFailed => -32_002,
         ToolErrorCode::UnknownTool => -32_601,
         ToolErrorCode::Internal => -32_603,
+        ToolErrorCode::ChangedOnDisk => -32_003,
     }
 }
 

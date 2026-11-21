@@ -551,6 +551,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil wurde nicht ordnungsgemäß beendet. Diese Dokumente hatten ungespeicherte Änderungen:\n\n{{list}}\n\nWähle „Ja“, um sie wiederherzustellen, oder „Nein“, um sie zu verwerfen.",
         "recovery.more" => "und {{count}} weitere",
         "recovery.noteNewer" => "die Datei auf dem Datenträger ist neuer, daher wird sie als unbenannte Kopie geöffnet",
+        "recovery.noteChanged" => "die Datei auf dem Datenträger hat sich seit dem Schnappschuss geändert, daher wird beim Speichern zuerst nachgefragt",
         "recovery.noteGone" => "die Originaldatei existiert nicht mehr, daher wird sie als unbenannte Kopie geöffnet",
         "menu.revertAgentRun" => "Letzten Agentenlauf rückgängig machen",
         "dialog.revertAgentRunTitle" => "Letzten Agentenlauf rückgängig machen?",

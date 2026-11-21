@@ -19,6 +19,7 @@
 //! `recovery_startup`.
 
 use crate::recovery_error::RecoveryError;
+use crate::recovery_store::base::RecoveryBase;
 use crate::recovery_store::{RecoveryStore, SnapshotInfo, SnapshotReason, WriteOutcome};
 use crate::recovery_worker::{RecoveryWriter, WriteJob};
 use crate::DesktopApp;
@@ -325,6 +326,11 @@ impl DesktopApp {
                 original_path: view.path.clone(),
                 label: self.recovery_label(view.path.as_ref()),
                 reason,
+                base: view
+                    .path
+                    .as_deref()
+                    .and_then(|path| self.disk_baselines.get(path))
+                    .and_then(|baseline| RecoveryBase::from_baseline(&baseline)),
             },
         };
         let queued = match self.recovery.writer.as_mut() {

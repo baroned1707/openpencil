@@ -551,6 +551,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil 上次未正常關閉。以下文件含有未儲存的變更：\n\n{{list}}\n\n選擇「是」復原它們，選擇「否」捨棄它們。",
         "recovery.more" => "另外還有 {{count}} 個",
         "recovery.noteNewer" => "磁碟上的檔案較新，因此將以未命名副本開啟",
+        "recovery.noteChanged" => "快照之後磁碟上的檔案已變更，因此儲存時會先詢問",
         "recovery.noteGone" => "原檔案已不存在，因此將以未命名副本開啟",
         "menu.revertAgentRun" => "還原上一次智慧代理執行",
         "dialog.revertAgentRunTitle" => "還原上一次智慧代理執行？",

@@ -55,6 +55,7 @@ pub mod version_backup;
 #[cfg(test)]
 #[path = "doc_io/work_family_tests.rs"]
 mod work_family_tests;
+mod written_file;
 
 use atomic_file::{create_sibling_temp, replace_file_keeping_previous};
 pub use canonical_save::{
@@ -62,7 +63,8 @@ pub use canonical_save::{
 };
 pub use clean_copy::{
     copy_clean_document_with_editor_meta_to_path,
-    copy_clean_document_with_editor_meta_to_path_hashed, copy_document_to_current_schema_path,
+    copy_clean_document_with_editor_meta_to_path_hashed,
+    copy_clean_document_with_editor_meta_to_path_observed, copy_document_to_current_schema_path,
 };
 pub use create_new::{save_new_to_path, SaveNewError};
 pub use empty_file::{
@@ -78,7 +80,11 @@ pub use load::{
 };
 pub use load_report::{DocumentLoadReport, LoadedEditorState};
 use streaming_save::save_serializable_document_with_thumbnails_to_path;
-pub use streaming_save::{probe_save_bytes, save_snapshot_to_path_hashed, save_to_path_hashed};
+pub use streaming_save::{
+    probe_save_bytes, save_snapshot_to_path_hashed, save_snapshot_to_path_observed,
+    save_to_path_hashed, save_to_path_observed,
+};
+pub use written_file::WrittenFile;
 
 /// Legacy sidecar path for a given `.op` / `.pen` file —
 /// `<path>.opmeta`. Public so compatibility tests and stale-sidecar
@@ -186,8 +192,13 @@ pub fn commit_staged_document(
     destination: &std::path::Path,
 ) -> Result<(), DocIoError> {
     replace_file_keeping_previous(staging_path, destination)?;
-    // Old builds wrote `<path>.opmeta`. New saves are single-file, so
-    // remove any stale sidecar after the document write has committed.
+    remove_stale_sidecar(destination);
+    Ok(())
+}
+
+/// Old builds wrote `<path>.opmeta`. New saves are single-file, so remove any
+/// stale sidecar after the document write has committed.
+fn remove_stale_sidecar(destination: &std::path::Path) {
     match std::fs::remove_file(sidecar_path(destination)) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -195,7 +206,6 @@ pub fn commit_staged_document(
             eprintln!("[save] stale view-state sidecar cleanup failed: {e}");
         }
     }
-    Ok(())
 }
 
 /// A cheap content fingerprint of the document — the hash of its

@@ -567,6 +567,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil이 정상적으로 종료되지 않았습니다. 다음 문서에 저장되지 않은 변경 사항이 있습니다:\n\n{{list}}\n\n복구하려면 ‘예’, 삭제하려면 ‘아니요’를 선택하세요.",
         "recovery.more" => "외 {{count}}개",
         "recovery.noteNewer" => "디스크의 파일이 더 최신이므로 제목 없는 사본으로 열립니다",
+        "recovery.noteChanged" => "스냅샷 이후 디스크의 파일이 변경되었으므로 저장할 때 먼저 확인합니다",
         "recovery.noteGone" => "원본 파일이 없으므로 제목 없는 사본으로 열립니다",
         "menu.revertAgentRun" => "마지막 에이전트 실행 되돌리기",
         "dialog.revertAgentRunTitle" => "마지막 에이전트 실행을 되돌릴까요?",

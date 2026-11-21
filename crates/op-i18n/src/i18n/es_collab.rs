@@ -551,6 +551,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil no se cerró correctamente. Estos documentos tenían cambios sin guardar:\n\n{{list}}\n\nElige Sí para recuperarlos o No para descartarlos.",
         "recovery.more" => "y {{count}} más",
         "recovery.noteNewer" => "el archivo en disco es más reciente, así que se abre como una copia sin título",
+        "recovery.noteChanged" => "el archivo en disco cambió desde la instantánea, así que al guardar se preguntará primero",
         "recovery.noteGone" => "el archivo original ya no existe, así que se abre como una copia sin título",
         "menu.revertAgentRun" => "Revertir la última ejecución del agente",
         "dialog.revertAgentRunTitle" => "¿Revertir la última ejecución del agente?",

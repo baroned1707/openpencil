@@ -58,7 +58,11 @@ impl DiskBaselines {
     pub(crate) fn record(&mut self, path: &Path, baseline: DiskBaseline) {
         self.entries.insert(path.to_path_buf(), baseline);
         // The record and the disk agree again: no "changed on disk" to show.
-        self.external.clear(path);
+        // A `Stale` record (the writer saw somebody else replace the file at
+        // the rename) agrees with nothing, so it clears nothing.
+        if baseline.is_known() {
+            self.external.clear(path);
+        }
     }
 
     /// [`Self::record`] for a write whose result is read back from disk.

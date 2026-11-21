@@ -23,7 +23,10 @@
 //! The store is bounded: entries older than 30 days are dropped, and the total
 //! never exceeds 200 MB (oldest entries go first).
 
+pub(crate) mod base;
+
 use crate::recovery_error::RecoveryError;
+use base::RecoveryBase;
 use op_host_services::doc_io::{self, atomic_file, CanonicalSaveSnapshot};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -71,6 +74,12 @@ pub(crate) struct RecoveryManifest {
     pub base_saved: bool,
     /// The document's id within its launch (`d<N>`).
     pub document_id: u64,
+    /// The file as the editor last read or wrote it when the snapshot was
+    /// taken, so a restore can tell whether the disk still holds the version
+    /// the edits were made on. Absent in older manifests and for an untitled
+    /// or unverified document: the restore then cannot prove anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<RecoveryBase>,
 }
 
 /// What the caller says about the document being snapshotted.
@@ -79,6 +88,8 @@ pub(crate) struct SnapshotInfo {
     pub original_path: Option<PathBuf>,
     pub label: String,
     pub reason: SnapshotReason,
+    /// What the document was opened from (see [`RecoveryManifest::base`]).
+    pub base: Option<RecoveryBase>,
 }
 
 /// Permission to commit one captured snapshot (see the module docs).
@@ -294,6 +305,7 @@ impl RecoveryStore {
             reason: info.reason,
             base_saved: info.original_path.is_some(),
             document_id: ticket.document,
+            base: info.base.clone(),
         };
         let outcome = {
             let mut ledger = self.lock_ledger();

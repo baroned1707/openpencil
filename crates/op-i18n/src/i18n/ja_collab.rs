@@ -567,6 +567,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil は正常に終了しませんでした。次のドキュメントに未保存の変更があります:\n\n{{list}}\n\n「はい」で復元、「いいえ」で破棄します。",
         "recovery.more" => "ほか {{count}} 件",
         "recovery.noteNewer" => "ディスク上のファイルの方が新しいため、無題のコピーとして開きます",
+        "recovery.noteChanged" => "スナップショット後にディスク上のファイルが変更されたため、保存時にまず確認します",
         "recovery.noteGone" => "元のファイルが見つからないため、無題のコピーとして開きます",
         "menu.revertAgentRun" => "直前のエージェント実行を元に戻す",
         "dialog.revertAgentRunTitle" => "直前のエージェント実行を元に戻しますか？",

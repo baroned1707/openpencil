@@ -266,11 +266,12 @@ fn startup_offers_recovery_and_reopens_dirty_tabs_bound_to_original_path() {
         app.host.editor_state().doc.name.as_deref(),
         Some("recovered-a")
     );
-    // Save writes the recovered content back to the original file. The file's
-    // state when the edits were made is unknown, so the first save asks once.
+    // Save writes the recovered content back to the original file. The file
+    // still holds the bytes the edits were made on (the snapshot's base), so
+    // the document carries on and the first save does not ask.
     let mut ui = crate::save_session::conflict::OverwritingConflictUi::default();
     assert!(app.request_background_save_with(&mut ui) && app.finish_background_saves());
-    assert_eq!(ui.asked, 1, "a recovered document's first save asks");
+    assert_eq!(ui.asked, 0, "an unchanged file needs no question");
     let on_disk =
         op_host_services::doc_io::load_editor_state(&original, op_editor_core::Locale::EnUs)
             .expect("saved file loads");
@@ -346,6 +347,11 @@ fn recovery_binds_no_path_when_the_original_is_newer() {
     let recovery = temp_dir("newer-store");
     let original = crashed_previous_run(&work, &recovery);
     // The file was saved by something else after the snapshot was taken.
+    std::fs::write(
+        &original,
+        br#"{"version":"1.0.0","children":[],"name":"theirs"}"#,
+    )
+    .unwrap();
     set_modified(&original, SystemTime::now() + Duration::from_secs(120));
     let before = std::fs::read(&original).expect("original");
 

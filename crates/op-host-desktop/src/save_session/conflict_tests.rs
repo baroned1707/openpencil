@@ -436,6 +436,14 @@ fn a_recovery_restore_binds_a_stale_baseline_so_the_first_save_asks() {
     assert!(previous.open_document_tab(path.clone()));
     edit_active(&mut previous, "recovered-edit");
     previous.recovery_on_exit();
+    // A manifest from before snapshots recorded what the file looked like: the
+    // restore cannot prove the file is unchanged, so it must not trust it.
+    for entry in entries_in(&recovery) {
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&entry.manifest_path).unwrap()).unwrap();
+        json.as_object_mut().unwrap().remove("base");
+        std::fs::write(&entry.manifest_path, serde_json::to_vec(&json).unwrap()).unwrap();
+    }
 
     let mut app = app_with_recovery(&recovery, "Lnew", std::process::id());
     assert_eq!(app.offer_recovery_with(|_, _| Some(Choice::Yes)), 1);

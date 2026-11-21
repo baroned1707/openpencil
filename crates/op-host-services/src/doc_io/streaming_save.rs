@@ -11,12 +11,13 @@ use std::path::Path;
 
 use op_editor_core::EditorState;
 
-use super::{canonical_save, commit_staged_document, create_sibling_temp, DocIoError};
+use super::written_file::{commit_staged_observed, StagedFile, WrittenFile};
+use super::{canonical_save, create_sibling_temp, DocIoError};
 use crate::content_hash::{ContentHash, HashingWriter, WriteProbe};
 
 const WRITE_BUFFER_BYTES: usize = 1024 * 1024;
 
-/// [`save_serializable_document_hashed`] without the hash.
+/// [`save_serializable_document_observed`] without what it observed.
 pub(super) fn save_serializable_document_with_thumbnails_to_path<
     D: serde::Serialize + jian_ops_schema::image_table::SaveImageOrder + ?Sized,
 >(
@@ -25,17 +26,17 @@ pub(super) fn save_serializable_document_with_thumbnails_to_path<
     thumbnails: &jian_ops_schema::image_thumbs::ImageThumbSnapshot,
     path: &Path,
 ) -> Result<(), DocIoError> {
-    save_serializable_document_hashed(document, meta, thumbnails, path).map(|_| ())
+    save_serializable_document_observed(document, meta, thumbnails, path).map(|_| ())
 }
 
-fn save_serializable_document_hashed<
+fn save_serializable_document_observed<
     D: serde::Serialize + jian_ops_schema::image_table::SaveImageOrder + ?Sized,
 >(
     document: &D,
     meta: op_pen_loader::EditorMeta,
     thumbnails: &jian_ops_schema::image_thumbs::ImageThumbSnapshot,
     path: &Path,
-) -> Result<ContentHash, DocIoError> {
+) -> Result<WrittenFile, DocIoError> {
     // Write through a sibling temp file so a crash mid-write doesn't
     // leave a half-written file on disk.
     let (tmp, file) = create_sibling_temp(path)?;
@@ -54,10 +55,10 @@ fn save_serializable_document_hashed<
         let hashing = writer
             .into_inner()
             .map_err(|e| DocIoError::Io(e.to_string()))?;
-        let (file, hash, _) = hashing.finish();
+        let (file, hash, len) = hashing.finish();
+        let staged = StagedFile::of(&file, hash, len);
         drop(file);
-        commit_staged_document(&tmp, path)?;
-        Ok(hash)
+        commit_staged_observed(&tmp, path, &staged)
     })();
     if write_result.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -65,13 +66,13 @@ fn save_serializable_document_hashed<
     write_result
 }
 
-/// [`super::save_snapshot_to_path`] that also returns the hash of the bytes
-/// written.
-pub fn save_snapshot_to_path_hashed(
+/// [`super::save_snapshot_to_path`] that also returns what the destination
+/// holds right after the rename.
+pub fn save_snapshot_to_path_observed(
     snapshot: &super::CanonicalSaveSnapshot,
     path: &Path,
-) -> Result<ContentHash, DocIoError> {
-    save_serializable_document_hashed(
+) -> Result<WrittenFile, DocIoError> {
+    save_serializable_document_observed(
         snapshot.document(),
         snapshot.editor_meta(),
         snapshot.image_thumbnails(),
@@ -79,15 +80,29 @@ pub fn save_snapshot_to_path_hashed(
     )
 }
 
-/// [`super::save_to_path`] that also returns the hash of the bytes written.
-pub fn save_to_path_hashed(state: &EditorState, path: &Path) -> Result<ContentHash, DocIoError> {
+/// [`save_snapshot_to_path_observed`] reduced to the hash of the bytes written.
+pub fn save_snapshot_to_path_hashed(
+    snapshot: &super::CanonicalSaveSnapshot,
+    path: &Path,
+) -> Result<ContentHash, DocIoError> {
+    save_snapshot_to_path_observed(snapshot, path).map(|written| written.hash)
+}
+
+/// [`super::save_to_path`] that also returns what the destination holds right
+/// after the rename.
+pub fn save_to_path_observed(state: &EditorState, path: &Path) -> Result<WrittenFile, DocIoError> {
     let thumbnails = jian_ops_schema::image_thumbs::capture_snapshot();
-    save_serializable_document_hashed(
+    save_serializable_document_observed(
         &state.doc,
         op_pen_loader::EditorMeta::from_state(state),
         &thumbnails,
         path,
     )
+}
+
+/// [`save_to_path_observed`] reduced to the hash of the bytes written.
+pub fn save_to_path_hashed(state: &EditorState, path: &Path) -> Result<ContentHash, DocIoError> {
+    save_to_path_observed(state, path).map(|written| written.hash)
 }
 
 /// Serialize `state` exactly as [`super::save_to_path`] would, into a counting,

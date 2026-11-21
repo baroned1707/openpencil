@@ -7,14 +7,16 @@
 //! nothing about when the file is written; it only gives the call the same
 //! meaning and answer shape it has on the live editor
 //! (`{ saved, path, bytes, documentId, dirtyBefore }`). There is no editor
-//! behind the file, so there is no disk fingerprint to check and nothing is
-//! ever dirty.
+//! behind the file, so nothing is ever dirty; what the write checks is the
+//! disk (`headless_disk`): a file changed since this process last read or
+//! wrote it is NOT replaced and the call answers `[ChangedOnDisk]`.
 
 use std::path::Path;
 
 use op_editor_core::EditorState;
 
 use super::document_address::{format_document_id, HEADLESS_DOCUMENT};
+use super::headless_disk::{self, SaveRefusal};
 use super::tool_profile::McpAccessProfile;
 use crate::disk_fingerprint::DiskFingerprint;
 use crate::save_in_place::{is_in_place_save_call, own_path_claim, result_json, SavedInPlace};
@@ -35,7 +37,7 @@ pub(super) fn answer_in_headless(
     {
         return None;
     }
-    let response = match super::save_editor_state(state, path) {
+    let response = match headless_disk::save(state, path) {
         Ok(()) => {
             let fingerprint = DiskFingerprint::capture(path).unwrap_or(DiskFingerprint::Missing);
             let saved = SavedInPlace {
@@ -56,7 +58,10 @@ pub(super) fn answer_in_headless(
                 image: None,
             }
         }
-        Err(error) => op_mcp::ToolResponse::Err {
+        Err(SaveRefusal::ChangedOnDisk(changed)) => {
+            return Some(headless_disk::refusal_response(call.id, &changed, profile));
+        }
+        Err(SaveRefusal::Failed(error)) => op_mcp::ToolResponse::Err {
             id: call.id,
             code: op_mcp::ToolErrorCode::ToolFailed,
             message: error.to_string(),

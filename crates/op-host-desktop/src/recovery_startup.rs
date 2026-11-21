@@ -9,15 +9,21 @@
 //!   file it came from, so Save writes back to it, unless that file changed on
 //!   disk after the snapshot (or is gone): then it opens as an untitled copy,
 //!   so recovering can never overwrite newer work. The list says which.
+//!   The snapshot also records the file as the document was opened from it
+//!   (`RecoveryBase`): when the file still holds exactly those bytes, the tab
+//!   continues as if the app had never exited (the first save does not ask);
+//!   when it holds others, or nothing proves otherwise, the first save asks.
 //! * Discard deletes the entries.
 //!
 //! The dialog's text is in the locale tables (`recovery.*`).
 
 use crate::message_dialog::Choice;
 use crate::recovery_liveness::process_is_alive;
+use crate::recovery_store::base::BaseCheck;
 use crate::recovery_store::{unix_now, RecoveryEntry, SnapshotReason};
 use crate::DesktopApp;
 use op_host_native::widget_host::{capture_loaded_thumbnails, ParkedDocument};
+use op_host_services::disk_fingerprint::DiskBaseline;
 use op_host_services::doc_io;
 use std::path::PathBuf;
 
@@ -29,49 +35,70 @@ struct RecoveryPlan {
     entry: RecoveryEntry,
     /// The file the tab is bound to; `None` opens it untitled.
     bind_to: Option<PathBuf>,
-    /// Why it is untitled although it came from a file.
-    note: Option<UntitledReason>,
+    /// What the list says about it, when it is not a plain continuation.
+    note: Option<RecoveryNote>,
+    /// The file as the document was opened from it, proven unchanged: the
+    /// baseline of a clean continuation. `None` = nothing is proven.
+    continuation: Option<DiskBaseline>,
 }
 
-/// Why a document that came from a file opens as an untitled copy.
+/// What the list says about a recovered document that is not a plain
+/// continuation.
 #[derive(Clone, Copy)]
-enum UntitledReason {
-    /// The file was changed on disk after the snapshot.
+enum RecoveryNote {
+    /// The file was changed on disk after the snapshot: an untitled copy.
     DiskNewer,
-    /// The file no longer exists.
+    /// The file no longer exists: an untitled copy.
     FileGone,
+    /// The file differs from the version the edits were made on, but is not
+    /// newer than the snapshot: still bound, and the first save asks.
+    ChangedSinceSnapshot,
 }
 
-impl UntitledReason {
+impl RecoveryNote {
     fn locale_key(self) -> &'static str {
         match self {
             Self::DiskNewer => "recovery.noteNewer",
             Self::FileGone => "recovery.noteGone",
+            Self::ChangedSinceSnapshot => "recovery.noteChanged",
         }
     }
 }
 
 impl RecoveryPlan {
     fn new(entry: RecoveryEntry) -> Self {
-        let (bind_to, note) = match entry.manifest.original_path.as_deref().map(PathBuf::from) {
-            None => (None, None),
-            Some(original) if !original.is_file() => (None, Some(UntitledReason::FileGone)),
-            Some(original) => {
-                // `>=`: file times have one-second resolution, and when in
-                // doubt the recovered copy must not be the one that overwrites.
-                let newer = file_modified_unix(&original)
-                    .is_some_and(|modified| modified >= entry.manifest.saved_at_unix);
-                if newer {
-                    (None, Some(UntitledReason::DiskNewer))
-                } else {
-                    (Some(original), None)
+        let (bind_to, note, continuation) =
+            match entry.manifest.original_path.as_deref().map(PathBuf::from) {
+                None => (None, None, None),
+                Some(original) if !original.is_file() => (None, Some(RecoveryNote::FileGone), None),
+                Some(original) => {
+                    let proof = entry
+                        .manifest
+                        .base
+                        .as_ref()
+                        .map(|base| base.check(&original));
+                    if let Some(BaseCheck::Unchanged(baseline)) = proof {
+                        // The file holds the bytes the edits were made on, whatever
+                        // its modification time says (git touches files).
+                        (Some(original), None, Some(baseline))
+                    } else if file_modified_unix(&original)
+                        // `>=`: file times have one-second resolution, and when in
+                        // doubt the recovered copy must not be the one that overwrites.
+                        .is_some_and(|modified| modified >= entry.manifest.saved_at_unix)
+                    {
+                        (None, Some(RecoveryNote::DiskNewer), None)
+                    } else {
+                        let note = (proof == Some(BaseCheck::Changed))
+                            .then_some(RecoveryNote::ChangedSinceSnapshot);
+                        (Some(original), note, None)
+                    }
                 }
-            }
-        };
+            };
         Self {
             entry,
             bind_to,
             note,
+            continuation,
         }
     }
 
@@ -205,13 +232,18 @@ impl DesktopApp {
         if !self.install_new_document_tab(incoming, bind_to.clone()) {
             return false;
         }
-        // A recovered document always carries edits the file does not have and
-        // the manifest records which version of the file they were made on, so
-        // the file's current state proves nothing: mark the baseline stale and
-        // the first save asks (Overwrite / Save a copy / Cancel) instead of
-        // trusting it.
+        // The baseline is recorded BEFORE the replacement snapshot below, which
+        // stores it again, so a second crash keeps the proof. When the file
+        // still holds the bytes the edits were made on (`continuation`) the
+        // document carries on from that record and the first save does not ask.
+        // Otherwise the file's current state proves nothing about the version
+        // the edits were made on: mark it stale and the first save asks
+        // (Overwrite / Save a copy / Cancel).
         if let Some(bound) = &bind_to {
-            self.disk_baselines.mark_stale(bound);
+            match plan.continuation {
+                Some(baseline) => self.disk_baselines.record(bound, baseline),
+                None => self.disk_baselines.mark_stale(bound),
+            }
         }
         self.host.editor_state_mut().editor_ui.home.hide();
         if open_in_normal_mode {
@@ -235,3 +267,7 @@ impl DesktopApp {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "recovery_base_restore_tests.rs"]
+mod base_restore_tests;

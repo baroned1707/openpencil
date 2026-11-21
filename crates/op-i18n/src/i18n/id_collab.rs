@@ -551,6 +551,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil tidak ditutup dengan normal. Dokumen berikut memiliki perubahan yang belum disimpan:\n\n{{list}}\n\nPilih Ya untuk memulihkannya, atau Tidak untuk membuangnya.",
         "recovery.more" => "dan {{count}} lainnya",
         "recovery.noteNewer" => "file di disk lebih baru, jadi dibuka sebagai salinan tanpa judul",
+        "recovery.noteChanged" => "file di disk berubah sejak snapshot, jadi penyimpanan akan bertanya dulu",
         "recovery.noteGone" => "file asli sudah tidak ada, jadi dibuka sebagai salinan tanpa judul",
         "menu.revertAgentRun" => "Urungkan Eksekusi Agen Terakhir",
         "dialog.revertAgentRunTitle" => "Urungkan eksekusi agen terakhir?",

@@ -551,6 +551,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil düzgün kapanmadı. Bu belgelerde kaydedilmemiş değişiklikler vardı:\n\n{{list}}\n\nKurtarmak için Evet’i, silmek için Hayır’ı seçin.",
         "recovery.more" => "ve {{count}} tane daha",
         "recovery.noteNewer" => "diskteki dosya daha yeni olduğundan adsız bir kopya olarak açılır",
+        "recovery.noteChanged" => "dosya anlık görüntüden sonra diskte değişti, bu yüzden kaydederken önce sorulacak",
         "recovery.noteGone" => "özgün dosya artık yok, bu yüzden adsız bir kopya olarak açılır",
         "menu.revertAgentRun" => "Son ajan çalıştırmasını geri al",
         "dialog.revertAgentRunTitle" => "Son ajan çalıştırması geri alınsın mı?",

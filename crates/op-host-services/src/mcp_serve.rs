@@ -78,6 +78,7 @@ pub mod document_nonce;
 pub mod error;
 pub mod file_path;
 pub mod file_path_error;
+mod headless_disk;
 mod http_request;
 mod sniff;
 
@@ -115,24 +116,14 @@ pub fn load_editor_state(path: &Path) -> Result<EditorState, McpServeError> {
 /// empty `.op` file opens as the blank starter document and is formatted on
 /// disk, exactly as the desktop does. Every other file loads as before.
 pub fn load_or_initialize_editor_state(path: &Path) -> Result<EditorState, McpServeError> {
-    let opened = crate::doc_io::load_initializing_empty_op_file(path, op_editor_core::Locale::EnUs)
-        .map_err(|error| McpServeError::Document(format!("load {}: {error}", path.display())))?;
-    if opened.empty_file.is_some() {
-        eprintln!(
-            "openpencil-desktop mcp: {} was empty; opened as a blank document",
-            path.display()
-        );
-    }
-    Ok(opened.loaded.state)
+    headless_disk::open_file(path).map(|opened| opened.state)
 }
 
-/// Serialize through the same streaming, atomic path as desktop Save.
+/// Write the served file, unless it changed on disk since this process last
+/// read or wrote it (`headless_disk`); a file that is not guarded is written
+/// as before.
 fn save_editor_state(state: &EditorState, path: &Path) -> Result<(), McpServeError> {
-    use crate::doc_io::version_backup::{with_origin, WrittenBy};
-    with_origin(WrittenBy::Headless, || {
-        crate::doc_io::save_to_path(state, path)
-    })
-    .map_err(|error| McpServeError::Document(format!("save {}: {error}", path.display())))
+    headless_disk::save(state, path).map_err(McpServeError::from)
 }
 
 /// Process one JSON-RPC message line against the editor state.
@@ -172,6 +163,17 @@ fn process_message_with_auto_finalize(
     {
         return Ok(Some(response));
     }
+    // The disk version of the served file replaces a document the disk has
+    // moved on from, before `open_document` reads it.
+    match headless_disk::reload_for_open_document(line, path, state, profile) {
+        Some(headless_disk::ReloadOutcome::Reloaded) => {
+            if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
+                auto_finalize.forget_pending();
+            }
+        }
+        Some(failed) => return Ok(failed.failure_response()),
+        None => {}
+    }
     // The headless transport owns its backing file outright (no editor holds
     // it in memory), so there are no "open elsewhere" paths to refuse.
     if let Some(response) =
@@ -183,44 +185,56 @@ fn process_message_with_auto_finalize(
         op_mcp::parse_tool_call(line.trim()).is_some_and(|call| call.tool == "finalize_design");
     let annotation_only =
         op_mcp::parse_tool_call(line.trim()).is_some_and(|call| call.tool == "annotate_image");
-    let mut applier_failed: Option<String> = None;
+    let mut save_refused: Option<headless_disk::SaveRefusal> = None;
     let mut apply_rejected = false;
     // File-backed mode has no live canvas for any tool call to animate —
     // the tool name is accepted (shared signature with the live-MCP path)
     // and deliberately ignored here.
-    let response = process_message_with_applier_profiled(state, line, profile, |_, state, cmd| {
-        let icon_names_before = IconNameSnapshot::capture(state);
-        // `EditorState::apply` runs the pre-validate-then-mutate
-        // discipline; `false` means the command rejected and the
-        // document was NOT changed.
-        if !state.apply(cmd.clone()) {
-            apply_rejected = true;
-            return false;
-        }
-        if !annotation_only {
-            run_write_repairs_after_apply(state, &icon_names_before);
-        }
-        if let Err(e) = save_editor_state(state, path) {
-            applier_failed = Some(format!("save failed: {e}"));
-            return false;
-        }
-        if annotation_only {
-            if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
-                auto_finalize.note_scoped_annotation(state.document_revision());
+    let mut response =
+        process_message_with_applier_profiled(state, line, profile, |_, state, cmd| {
+            let icon_names_before = IconNameSnapshot::capture(state);
+            // `EditorState::apply` runs the pre-validate-then-mutate
+            // discipline; `false` means the command rejected and the
+            // document was NOT changed.
+            if !state.apply(cmd.clone()) {
+                apply_rejected = true;
+                return false;
             }
-        } else {
-            if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
-                auto_finalize.note_write(Instant::now());
+            if !annotation_only {
+                run_write_repairs_after_apply(state, &icon_names_before);
+            }
+            // The change stays in memory when the disk refuses it.
+            if let Err(refusal) = headless_disk::save(state, path) {
+                save_refused = Some(refusal);
+                return false;
+            }
+            if annotation_only {
+                if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
+                    auto_finalize.note_scoped_annotation(state.document_revision());
+                }
+            } else {
+                if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
+                    auto_finalize.note_write(Instant::now());
+                }
+            }
+            true
+        })?;
+    let save_failed = save_refused.is_some();
+    match save_refused {
+        Some(headless_disk::SaveRefusal::ChangedOnDisk(changed)) => {
+            eprintln!("openpencil-desktop mcp: save refused: {changed}");
+            if let Some(call) = op_mcp::parse_tool_call(line.trim()) {
+                response = Some(headless_disk::refusal_response(call.id, &changed, profile));
             }
         }
-        true
-    })?;
-    if let Some(ref msg) = applier_failed {
-        eprintln!("openpencil-desktop mcp: {msg}");
+        Some(headless_disk::SaveRefusal::Failed(error)) => {
+            eprintln!("openpencil-desktop mcp: save failed: {error}");
+        }
+        None => {}
     }
     if explicit_finalize
         && !apply_rejected
-        && applier_failed.is_none()
+        && !save_failed
         && response.as_deref().is_some_and(mcp_response_succeeded)
     {
         if let Some(auto_finalize) = auto_finalize {

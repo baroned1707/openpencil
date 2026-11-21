@@ -591,6 +591,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "recovery.body" => "OpenPencil did not close normally. These documents had unsaved changes:\n\n{{list}}\n\nChoose Yes to recover them, or No to discard them.",
         "recovery.more" => "and {{count}} more",
         "recovery.noteNewer" => "the file on disk is newer, so it opens as an untitled copy",
+        "recovery.noteChanged" => "the file on disk changed since the snapshot, so saving will ask first",
         "recovery.noteGone" => "the original file is gone, so it opens as an untitled copy",
         "menu.revertAgentRun" => "Revert Last Agent Run",
         "dialog.revertAgentRunTitle" => "Revert last agent run?",

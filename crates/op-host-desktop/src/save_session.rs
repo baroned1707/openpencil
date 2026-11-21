@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use op_editor_core::EditorState;
-use op_host_services::disk_fingerprint::{DiskBaseline, DiskFingerprint};
+use op_host_services::disk_fingerprint::DiskBaseline;
 use op_host_services::doc_io::version_backup::{with_origin, WrittenBy};
 use winit::event_loop::EventLoopProxy;
 
@@ -362,7 +362,7 @@ impl SaveSession {
                 // bytes and rewrites only editorMeta.
                 let result = with_origin(written_by, || match &worker_snapshot.payload {
                     SavePayload::Canonical(snapshot) => {
-                        op_host_services::doc_io::save_snapshot_to_path_hashed(
+                        op_host_services::doc_io::save_snapshot_to_path_observed(
                             snapshot.as_ref(),
                             &worker_path,
                         )
@@ -370,20 +370,19 @@ impl SaveSession {
                     SavePayload::CleanBoundOp {
                         source_path,
                         editor_meta,
-                    } => op_host_services::doc_io::copy_clean_document_with_editor_meta_to_path_hashed(
+                    } => op_host_services::doc_io::copy_clean_document_with_editor_meta_to_path_observed(
                         source_path,
                         &worker_path,
                         editor_meta.clone(),
                     ),
                 })
-                // The hash came from the bytes as they were written; the
-                // fingerprint is taken right after the rename, here on the
-                // worker, so the UI thread never reads the file back.
-                .map(|hash| {
-                    DiskFingerprint::capture(&worker_path)
-                        .ok()
-                        .map(|fingerprint| DiskBaseline::new(fingerprint, Some(hash)))
-                })
+                // The baseline was observed at the rename itself, inside the
+                // writer (`WrittenFile`): the hash from the bytes as they were
+                // written, the fingerprint from the temp file's own metadata
+                // checked against the destination. Nothing is read back here
+                // or on the UI thread, so a third party's write landing after
+                // the rename can never become the record.
+                .map(|written| Some(written.baseline()))
                 // `doc_io` belongs to `op-host-services`, a crate this pass
                 // does not own; carry its message so the dialog text and the
                 // stderr line are unchanged.
@@ -543,11 +542,14 @@ impl crate::DesktopApp {
             );
             return false;
         }
-        // The editor wrote this file: its state is the baseline the next
-        // in-place save (agent / autosave) is checked against.
+        // The editor wrote this file: what the writer observed at the rename
+        // is the baseline the next save (user / agent / autosave) is checked
+        // against. The file is never read back here (a write that landed since
+        // would be swallowed); a completion without a baseline cannot vouch for
+        // the file, so the next save asks.
         match baseline {
             Some(baseline) => self.disk_baselines.record(&path, baseline),
-            None => self.disk_baselines.record_from_disk(&path),
+            None => self.disk_baselines.mark_stale(&path),
         }
 
         let live_epoch = self.host.document_epoch();
@@ -695,6 +697,9 @@ fn paths_differ_on_platform(left: &Path, right: &Path) -> bool {
     left != right
 }
 
+#[cfg(test)]
+#[path = "save_session/baseline_at_rename_tests.rs"]
+mod baseline_at_rename_tests;
 #[cfg(test)]
 #[path = "save_session/clean_copy_tests.rs"]
 mod clean_copy_tests;
