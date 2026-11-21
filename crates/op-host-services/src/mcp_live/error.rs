@@ -110,9 +110,44 @@ pub enum McpLiveError {
     /// have landed, so a retry is refused until the agent has re-read the
     /// document.
     OutcomeUnknown,
+    /// The document's queue (or the server's heavy-request budget) is full, or
+    /// the wait for the document's turn ran out. The call never started and
+    /// changed nothing. Wire code `DocumentBusy` (see [`McpLiveError::wire_code`]).
+    DocumentBusy(BusyReport),
+    /// The client closed its connection while the request waited for the
+    /// document's turn. Nothing runs and nothing is written back.
+    ClientGone,
+}
+
+/// Why a heavy request was refused, and what holds the document meanwhile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BusyReport {
+    /// File label of the busy document (or its spoken id when no label is known).
+    pub label: String,
+    /// The request holding the document's turn, when one is.
+    pub running: Option<RunningTool>,
+    /// `Some(n)` when the refusal is the server-wide cap of heavy requests,
+    /// not one document's queue.
+    pub saturated: Option<usize>,
+}
+
+/// The request that holds a document's turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningTool {
+    pub tool: String,
+    /// Local time of day it started, `HH:MM:SS`.
+    pub started: String,
+    pub seconds: u64,
 }
 
 impl McpLiveError {
+    /// The `[Code]` an agent reads at the start of the tool error's text when it
+    /// is not the generic `ToolFailed` (op-mcp's `ToolErrorCode` has no busy
+    /// variant and is not ours to extend, so the envelope is built here).
+    pub(super) fn wire_code(&self) -> Option<&'static str> {
+        matches!(self, McpLiveError::DocumentBusy(_)).then_some("DocumentBusy")
+    }
+
     /// Whether the client should see this as a tool error it can act on
     /// (answered `200` with `isError:true`) rather than a server fault (500).
     pub(super) fn is_tool_error(&self) -> bool {
@@ -128,6 +163,7 @@ impl McpLiveError {
                 | McpLiveError::OperationIdConflict { .. }
                 | McpLiveError::HostBusy
                 | McpLiveError::OutcomeUnknown
+                | McpLiveError::DocumentBusy(_)
         )
     }
 }
@@ -208,6 +244,34 @@ impl fmt::Display for McpLiveError {
             ),
             McpLiveError::OutcomeUnknown => f.write_str(
                 "the change may or may not have been applied; read the document before retrying",
+            ),
+            McpLiveError::DocumentBusy(report) => report.fmt(f),
+            McpLiveError::ClientGone => {
+                f.write_str("the client closed the connection before the request started")
+            }
+        }
+    }
+}
+
+impl fmt::Display for BusyReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const RETRY: &str = "Retry in a moment; nothing was changed.";
+        if let Some(in_flight) = self.saturated {
+            return write!(
+                f,
+                "the editor is busy: {in_flight} MCP requests are already in flight. {RETRY}"
+            );
+        }
+        match &self.running {
+            Some(running) => write!(
+                f,
+                "{} is busy: {} started {} ({} s ago) is still running. {RETRY}",
+                self.label, running.tool, running.started, running.seconds
+            ),
+            None => write!(
+                f,
+                "{} is busy: another request is still running. {RETRY}",
+                self.label
             ),
         }
     }

@@ -7,31 +7,44 @@
 //!    so no tool ever sees them, and check the optional `Mcp-Param-DocumentId`
 //!    header against the body;
 //! 2. refuse a tool the endpoint's profile does not offer (before anything
-//!    reaches the UI thread);
+//!    reaches the UI thread), and answer everything that is not a heavy call
+//!    (`tools/list`, notifications, `list_documents`) without a gate;
+//!    a heavy call is admitted to the in-flight registry (`in_flight`), which
+//!    caps how many exist and how many wait on one document;
 //! 3. confine every path-bearing argument to the folders the agent may use
 //!    (`path_policy`), then answer `list_documents` and `filePath` calls, which
 //!    belong to no open document;
-//! 4. resolve the document (`document_target`), take ITS gate, replay a
-//!    retried `operationId`, then run the call against that document;
+//! 4. resolve the document (`document_target`), take ITS gate within the
+//!    request's budget (`gate_wait`; a client that left meanwhile is dropped),
+//!    replay a retried `operationId`, then run the call against that document;
 //! 5. remember the response of a successful write under its `operationId`, or
 //!    that its outcome is in doubt (a started write the UI thread never
 //!    answered); a write that never ran is not remembered.
 
 use op_mcp::{ToolCall, ToolResponse};
 
+use super::document_gates::acquire_gate;
+use super::in_flight::{Admission, Slot};
+use super::in_flight_report::listings_json_with_activity;
 use super::operation_log::{replay_response, CallFingerprint, Lookup};
+use super::peer_liveness::PeerLiveness;
 use super::*;
 use crate::mcp_serve::document_address::{
     check_document_header, header_mismatch_body, split_address, tool_error_response, CallAddress,
     LiveRoute,
 };
-use crate::mcp_serve::document_listing::listings_json;
 use crate::mcp_serve::tool_catalog::McpToolCatalog;
 use crate::mcp_serve::tool_profile::{tool_writes, McpAccessProfile};
-use document_target::{resolve_document, Addressing};
+use document_target::resolve_document;
 
-/// What every step of a call shares.
+/// What every step of a heavy call shares.
 struct CallContext<'a> {
+    /// The call's place in the in-flight registry.
+    heavy: &'a Admission<'a>,
+    /// Whether the client is still connected.
+    peer: &'a dyn PeerLiveness,
+    /// When the wait for a document's turn (or the file lock) ends.
+    gate_deadline: std::time::Instant,
     req_tx: &'a UiSender,
     wake_ui: &'a UiWake,
     documents: &'a LiveDocuments,
@@ -41,16 +54,14 @@ struct CallContext<'a> {
     /// The body with `documentId` / `operationId` already removed.
     body: &'a str,
     address: &'a CallAddress,
-    /// The request parsed as a tool call; `None` for `tools/list` and for a
-    /// body the parser refused.
+    /// The request parsed as a tool call.
     tool_call: Option<&'a ToolCall>,
-    /// The request is a `tools/list`: a catalog, not a call about a document.
-    lists_tools: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn serve_call<S: std::io::Write>(
     stream: &mut S,
+    peer: &dyn PeerLiveness,
     req: &crate::mcp_serve::HttpRequest,
     route: LiveRoute,
     profile: McpAccessProfile,
@@ -59,6 +70,9 @@ pub(super) fn serve_call<S: std::io::Write>(
     documents: &LiveDocuments,
     admission: &LiveAdmission,
 ) -> Result<(), McpLiveError> {
+    // One budget for the whole wait on a turn, started the moment the request
+    // is understood: nothing below may wait on a gate without it.
+    let gate_deadline = req_tx.timing().gate_deadline();
     let (address, body) = split_address(&req.body);
     if let Err(mismatch) = check_document_header(
         req.mcp_param_document_id.as_deref(),
@@ -83,42 +97,139 @@ pub(super) fn serve_call<S: std::io::Write>(
             }
         }
     }
-    let context = CallContext {
-        req_tx,
-        wake_ui,
-        documents,
-        admission,
-        profile,
-        route,
-        body,
-        address: &address,
-        tool_call,
-        lists_tools: parsed
-            .as_ref()
-            .is_some_and(|call| call.tool == "tools/list"),
+    // Only a tool call other than `list_documents` is heavy: it takes a turn
+    // on a document. Every other request answers from cheap shared state
+    // with no gate and no permit, so it cannot be starved by a busy document.
+    let heavy_call = tool_call.filter(|call| call.tool != "list_documents");
+    let result = match heavy_call {
+        None => serve_without_gate(
+            body,
+            tool_call,
+            parsed
+                .as_ref()
+                .is_some_and(|call| call.tool == "tools/list"),
+            route,
+            profile,
+            req_tx,
+            wake_ui,
+            documents,
+        ),
+        Some(call) => match documents.in_flight().begin(&call.tool, req_tx.timing()) {
+            Err(refusal) => Err(refusal),
+            Ok(heavy) => {
+                let context = CallContext {
+                    heavy: &heavy,
+                    peer,
+                    gate_deadline,
+                    req_tx,
+                    wake_ui,
+                    documents,
+                    admission,
+                    profile,
+                    route,
+                    body,
+                    address: &address,
+                    tool_call,
+                };
+                let result = run_call(&context);
+                heavy.set_outcome(match &result {
+                    Ok(response) if crate::mcp_serve::mcp_response_succeeded(response) => "ok",
+                    Ok(_) => "tool-error",
+                    Err(McpLiveError::DocumentBusy(_)) => "busy",
+                    Err(McpLiveError::ClientGone) => "dropped",
+                    Err(_) => "error",
+                });
+                result
+            }
+        },
     };
-    let response = match run_call(&context) {
+    let response = match result {
         Ok(response) => response,
-        Err(error) if error.is_tool_error() => {
-            tool_error_response(body, error.to_string()).ok_or(error)?
-        }
+        // The client closed its connection: there is nobody to answer.
+        Err(McpLiveError::ClientGone) => return Ok(()),
+        Err(error) if error.is_tool_error() => tool_error_envelope(body, &error).ok_or(error)?,
         Err(error) => return Err(error),
     };
     write_json_rpc_response(stream, &response)
 }
 
+/// The `isError` envelope of `error`. Its text leads with `[DocumentBusy]`
+/// where the error has its own wire code and `[ToolFailed]` otherwise.
+fn tool_error_envelope(body: &str, error: &McpLiveError) -> Option<String> {
+    let message = error.to_string();
+    let response = tool_error_response(body, message.clone())?;
+    let Some(code) = error.wire_code() else {
+        return Some(response);
+    };
+    let mut value: serde_json::Value = serde_json::from_str(&response).ok()?;
+    *value.pointer_mut("/result/content/0/text")? =
+        serde_json::Value::String(format!("Error: [{code}] {message}"));
+    Some(value.to_string())
+}
+
+/// Requests that are no heavy call: `list_documents` and every other
+/// non-tool method (`tools/list`, `notifications/*`, `resources/*`, ...).
+/// None of them takes a gate, a permit or a document snapshot, so a document
+/// stuck in a long tool call cannot delay them.
+#[allow(clippy::too_many_arguments)]
+fn serve_without_gate(
+    body: &str,
+    tool_call: Option<&ToolCall>,
+    lists_tools: bool,
+    route: LiveRoute,
+    profile: McpAccessProfile,
+    req_tx: &UiSender,
+    wake_ui: &UiWake,
+    documents: &LiveDocuments,
+) -> Result<String, McpLiveError> {
+    if let Some(call) = tool_call {
+        let open = request_documents(req_tx, wake_ui)?;
+        let activity = documents.in_flight().summary(req_tx.timing().now());
+        return Ok(op_mcp::tool_response_to_json(&ToolResponse::Ok {
+            id: call.id.clone(),
+            result: Default::default(),
+            command: None,
+            json: Some(listings_json_with_activity(&open, &activity)),
+            image: None,
+        }));
+    }
+    // A notification gets no answer and needs no registry.
+    if is_notification(body) {
+        return Ok(String::new());
+    }
+    // The catalog depends on the document only through the UI kits it holds
+    // (`insert_<component>` tools); the built-in ones are in a fresh state.
+    // A kit a user imported into one document is not listed (it stays
+    // callable), which is what keeps this answer independent of any document.
+    let mut state = EditorState::new();
+    let response = crate::mcp_serve::process_message_with_applier_profiled(
+        &mut state,
+        body,
+        profile,
+        |_, _, _| false,
+    )?
+    .unwrap_or_default();
+    if route.document.is_none() && lists_tools {
+        return Ok(addressing_schema::annotate_tools_list(&response));
+    }
+    Ok(response)
+}
+
+/// Whether the JSON-RPC method is a `notifications/*` one.
+fn is_notification(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body.trim())
+        .ok()
+        .and_then(|value| {
+            value
+                .get("method")?
+                .as_str()
+                .map(|m| m.starts_with("notifications/"))
+        })
+        .unwrap_or(false)
+}
+
 fn run_call(context: &CallContext) -> Result<String, McpLiveError> {
     if let Some(call) = context.tool_call {
-        if call.tool == "list_documents" {
-            let open = request_documents(context.req_tx, context.wake_ui)?;
-            return Ok(op_mcp::tool_response_to_json(&ToolResponse::Ok {
-                id: call.id.clone(),
-                result: Default::default(),
-                command: None,
-                json: Some(listings_json(&open)),
-                image: None,
-            }));
-        }
         // `save_document { filePath }` naming the addressed document's OWN
         // file is the in-place save. It is tried before the path policy,
         // which would refuse that path as "open in an editor tab"; any other
@@ -131,7 +242,12 @@ fn run_call(context: &CallContext) -> Result<String, McpLiveError> {
             // calls (they belong to no open document), keep every path inside
             // the folders the agent may use, and refuse a file the editor has
             // open.
-            let _files = context.documents.lock_files();
+            let _files = context.documents.acquire_files(
+                context.heavy,
+                context.req_tx.timing(),
+                context.gate_deadline,
+                context.peer,
+            )?;
             let open = request_documents(context.req_tx, context.wake_ui)?;
             path_policy::vet_call(call, &open, &context.admission.extra_roots())?;
             if names_a_file(call) {
@@ -152,15 +268,9 @@ fn run_call(context: &CallContext) -> Result<String, McpLiveError> {
             }
         }
     }
-    let addressing = if context.tool_call.is_some() {
-        Addressing::Call
-    } else {
-        Addressing::Catalog
-    };
     let document = resolve_document(
         context.route.document,
         context.address.document_id.as_deref(),
-        addressing,
         context.req_tx,
         context.wake_ui,
     )?;
@@ -181,11 +291,7 @@ fn run_in_document(context: &CallContext, document: DocumentId) -> Result<String
         tool_writes(&call.tool) || crate::save_in_place::is_in_place_save_call(call)
     });
     let answer = run_gated(context, document, remembered, |context| {
-        let mut response = dispatch(context, document)?;
-        if context.route.document.is_none() && context.lists_tools {
-            response = addressing_schema::annotate_tools_list(&response);
-        }
-        Ok(Some(response))
+        Ok(Some(dispatch(context, document)?))
     })?;
     // The call above always answers; `None` is only the own-path claim's
     // "not mine".
@@ -207,7 +313,6 @@ fn serve_own_path_save(
     let Ok(document) = resolve_document(
         context.route.document,
         context.address.document_id.as_deref(),
-        Addressing::Call,
         context.req_tx,
         context.wake_ui,
     ) else {
@@ -252,8 +357,26 @@ fn run_gated(
     run: impl FnOnce(&CallContext) -> Result<Option<String>, McpLiveError>,
 ) -> Result<Option<String>, McpLiveError> {
     let gate = context.documents.gate(document);
-    let mut log = lock_gate(&gate);
     let timing = context.req_tx.timing();
+    let label = context.req_tx.label_of(document);
+    let mut log = acquire_gate(
+        &gate,
+        context.heavy,
+        document,
+        &label,
+        timing,
+        context.gate_deadline,
+        context.peer,
+    )?;
+    // The turn can come long after the request arrived. A client that left in
+    // the meantime has already given up (and usually sent the call again):
+    // running its copy would do the work twice, or land a write minutes late.
+    if !context.peer.peer_open() {
+        context
+            .heavy
+            .log_dropped(Slot::Document(document), std::time::Duration::ZERO);
+        return Err(McpLiveError::ClientGone);
+    }
     let operation = context
         .tool_call
         .filter(|_| remembered)
@@ -350,21 +473,7 @@ fn dispatch(context: &CallContext, document: DocumentId) -> Result<String, McpLi
     if let Some(response) = save_in_place_route::serve(body, profile, document, req_tx, wake_ui)? {
         return Ok(response);
     }
-    let (mut state, epoch) = match request_snapshot(req_tx, wake_ui, document) {
-        Ok(snapshot) => snapshot,
-        // A catalog must stay readable when the document its endpoint is bound
-        // to is parked or closed (the user switched tabs): list the tools from
-        // an empty document, which still yields the static catalog and the
-        // built-in kits.
-        Err(McpLiveError::DocumentNotOnScreen { .. } | McpLiveError::UnknownDocument { .. })
-            if context.lists_tools =>
-        {
-            let state = EditorState::new();
-            let epoch = DocumentEpoch::of(0, &state);
-            (state, epoch)
-        }
-        Err(error) => return Err(error),
-    };
+    let (mut state, epoch) = request_snapshot(req_tx, wake_ui, document)?;
     let mut failure: Option<McpLiveError> = None;
     let response = crate::mcp_serve::process_message_with_applier_profiled(
         &mut state,

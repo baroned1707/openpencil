@@ -115,7 +115,18 @@ impl DesktopApp {
         op_host_services::mcp_live::LiveOptions {
             bearer_token: self.required_bearer(),
             extra_roots: self.documents.explicit_roots().snapshot(),
+            log_dir: self.mcp_log_dir(),
             ..Default::default()
+        }
+    }
+
+    /// Where the live server writes `mcp-live.log`: `logs/` beside the
+    /// settings (under the injected home in a test), `None` when this machine
+    /// has no settings directory.
+    fn mcp_log_dir(&self) -> Option<std::path::PathBuf> {
+        match &self.mcp_integrations_home {
+            Some(home) => Some(home.join(".openpencil").join("logs")),
+            None => op_host_services::settings_io::settings_dir().map(|dir| dir.join("logs")),
         }
     }
 

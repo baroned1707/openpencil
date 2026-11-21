@@ -222,8 +222,26 @@ pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
     // time per document, and a coherent snapshot to validate against. The
     // extension names no document; it means the canvas the user is looking at.
     let document = active_document(req_tx, wake_ui)?;
+    let busy_reply = |busy: &McpLiveError, stream: &mut S| {
+        write_http_with_origin(
+            stream,
+            "503 Service Unavailable",
+            &busy_rest_body(busy),
+            cors_origin,
+        )
+    };
+    let heavy = match documents
+        .in_flight()
+        .begin("snapshot-ingest", req_tx.timing())
+    {
+        Ok(heavy) => heavy,
+        Err(busy) => return busy_reply(&busy, stream),
+    };
     let gate = documents.gate(document);
-    let _guard = lock_gate(&gate);
+    let _guard = match take_turn(&gate, &heavy, document, req_tx) {
+        Ok(guard) => guard,
+        Err(busy) => return busy_reply(&busy, stream),
+    };
     let (mut state, epoch) = match request_snapshot(req_tx, wake_ui, document) {
         Ok(snapshot) => snapshot,
         Err(error @ McpLiveError::HostBusy) => {

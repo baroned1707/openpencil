@@ -5,18 +5,25 @@
 //! and compared by the UI pump against the SAME clock, so a test can move time
 //! with one handle instead of sleeping through a 15 s budget.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{SendError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::UiRequest;
+use op_editor_core::DocumentId;
+
+use super::{DocumentListing, UiRequest};
 use crate::mcp_serve::document_nonce::LaunchNonce;
 
 /// How long a caller keeps waiting for the answer of a request the UI thread
 /// has already started, after its own budget ran out. Bounded so a UI thread
 /// stuck INSIDE an apply cannot hold the connection forever.
 pub(super) const STARTED_GRACE: Duration = Duration::from_secs(2);
+
+/// How long a heavy request may wait for its document's turn before it is
+/// refused with `DocumentBusy`. One budget per request, taken before any turn.
+pub(super) const GATE_BUDGET: Duration = Duration::from_secs(10);
 
 /// Source of "now". A plain function so a test can supply its own time.
 pub trait Clock: Send + Sync + 'static {
@@ -42,6 +49,8 @@ pub(super) struct LiveTiming {
     pub(super) grace: Duration,
     /// Times a caller found its request already started and waited the grace.
     grace_waits: Arc<AtomicUsize>,
+    /// How long a request waits for a document's turn.
+    pub(super) gate_budget: Duration,
 }
 
 impl LiveTiming {
@@ -51,7 +60,13 @@ impl LiveTiming {
             ack_budget,
             grace,
             grace_waits: Arc::new(AtomicUsize::new(0)),
+            gate_budget: GATE_BUDGET,
         }
+    }
+
+    /// The absolute moment a request arriving now must have its turn by.
+    pub(super) fn gate_deadline(&self) -> Instant {
+        self.now() + self.gate_budget
     }
 
     pub(super) fn system() -> Self {
@@ -90,6 +105,9 @@ pub(super) struct UiSender {
     /// This launch's document-id nonce: stamped on every listing the
     /// connection threads read, and demanded of every full id they accept.
     nonce: LaunchNonce,
+    /// The file label of every document the server has seen listed, for the
+    /// messages that name a busy document without a round trip to the UI.
+    labels: Arc<Mutex<HashMap<DocumentId, String>>>,
 }
 
 impl UiSender {
@@ -98,7 +116,26 @@ impl UiSender {
             tx,
             timing,
             nonce: crate::mcp_serve::document_nonce::launch_nonce(),
+            labels: Arc::default(),
         }
+    }
+
+    /// Remember the labels of freshly listed documents.
+    pub(super) fn note_labels(&self, open: &[DocumentListing]) {
+        let mut labels = self.labels.lock().unwrap_or_else(|p| p.into_inner());
+        labels.clear();
+        labels.extend(
+            open.iter()
+                .map(|listing| (listing.id, listing.label.clone())),
+        );
+    }
+
+    /// The label of `document` as last listed, else its spoken id.
+    pub(super) fn label_of(&self, document: DocumentId) -> String {
+        let labels = self.labels.lock().unwrap_or_else(|p| p.into_inner());
+        labels.get(&document).cloned().unwrap_or_else(|| {
+            crate::mcp_serve::document_address::format_spoken_id(document, Some(self.nonce))
+        })
     }
 
     /// The same queue naming its documents with `nonce` (a restart in a test).

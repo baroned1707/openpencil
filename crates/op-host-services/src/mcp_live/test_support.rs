@@ -230,6 +230,8 @@ pub(super) fn server_with_timing(timing: LiveTiming) -> (McpLiveServer, Sender<U
         pending_design_md: VecDeque::new(),
         timing,
         expired_requests: 0,
+        connections: Arc::new(AtomicUsize::new(0)),
+        documents: Arc::new(LiveDocuments::default()),
     };
     (server, req_tx)
 }

@@ -29,6 +29,7 @@ pub(super) fn request_documents(
     for listing in &mut open {
         listing.nonce = Some(req_tx.nonce());
     }
+    req_tx.note_labels(&open);
     Ok(open)
 }
 
@@ -368,13 +369,22 @@ pub(super) fn make_live_token() -> String {
 ///
 /// `token` is `None` for an unauthenticated ping while the bearer requirement
 /// is on: the reply then says `authRequired` and keeps the token to itself.
-pub(super) fn live_ping_response(id_raw: &str, token: Option<&str>) -> String {
+///
+/// `in_flight` is the number of heavy requests running or waiting; it is
+/// shown (as `inFlight`) only when it is above zero, so an idle server's reply
+/// is unchanged.
+pub(super) fn live_ping_response(id_raw: &str, token: Option<&str>, in_flight: usize) -> String {
     let identity = match token {
         Some(token) => format!(r#""token":"{}""#, crate::mcp_serve::json_escape(token)),
         None => r#""authRequired":true"#.to_string(),
     };
+    let busy = if in_flight > 0 {
+        format!(r#","inFlight":{in_flight}"#)
+    } else {
+        String::new()
+    };
     format!(
-        r#"{{"jsonrpc":"2.0","id":{id_raw},"result":{{"_meta":{{"server":"{}","mode":"live",{identity}}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","id":{id_raw},"result":{{"_meta":{{"server":"{}","mode":"live",{identity}{busy}}}}}}}"#,
         crate::mcp_serve::MCP_SERVER_NAME,
     )
 }

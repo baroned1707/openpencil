@@ -6,7 +6,7 @@ use super::*;
 
 #[test]
 fn live_ping_response_carries_identity_mode_and_token() {
-    let resp = live_ping_response("3", Some("abc-123"));
+    let resp = live_ping_response("3", Some("abc-123"), 0);
     assert!(resp.contains(r#""server":"openpencil-mcp""#), "{resp}");
     assert!(resp.contains(r#""mode":"live""#), "{resp}");
     assert!(resp.contains(r#""token":"abc-123""#), "{resp}");
@@ -20,7 +20,7 @@ fn live_ping_result_is_spec_empty_apart_from_meta() {
     // NOTHING but `_meta` or strict validators (Gemini CLI's
     // `EmptyResultSchema.strict()`) mark the server disconnected. The
     // identity trio rides inside `_meta`.
-    let resp = live_ping_response("3", Some("abc-123"));
+    let resp = live_ping_response("3", Some("abc-123"), 0);
     let value: serde_json::Value = serde_json::from_str(&resp).expect("valid JSON");
     let result = value
         .get("result")
@@ -178,6 +178,8 @@ fn pump_yields_after_ui_request_budget() {
         pending_design_md: VecDeque::new(),
         timing: LiveTiming::system(),
         expired_requests: 0,
+        connections: Arc::new(AtomicUsize::new(0)),
+        documents: Arc::new(LiveDocuments::default()),
     };
     let mut state = EditorState::new();
     let mut acks = Vec::new();
@@ -229,6 +231,8 @@ fn pump_fulfills_screenshot_requests_off_the_live_state() {
         pending_design_md: VecDeque::new(),
         timing: LiveTiming::system(),
         expired_requests: 0,
+        connections: Arc::new(AtomicUsize::new(0)),
+        documents: Arc::new(LiveDocuments::default()),
     };
     let mut state = EditorState::new();
     assert!(state.apply(EditorCommand::InsertNode {
@@ -282,6 +286,8 @@ fn pump_marks_layout_dirty_only_for_layout_affecting_commands() {
         pending_design_md: VecDeque::new(),
         timing: LiveTiming::system(),
         expired_requests: 0,
+        connections: Arc::new(AtomicUsize::new(0)),
+        documents: Arc::new(LiveDocuments::default()),
     };
     let mut state = EditorState::new();
     state.selection.anchor = op_editor_core::NodeId::new("n1");
@@ -361,6 +367,8 @@ fn pump_flags_document_replaced_only_for_replace_document_requests() {
         pending_design_md: VecDeque::new(),
         timing: LiveTiming::system(),
         expired_requests: 0,
+        connections: Arc::new(AtomicUsize::new(0)),
+        documents: Arc::new(LiveDocuments::default()),
     };
     let mut state = EditorState::new();
     let replacement_doc = op_pen_loader::load_canonical(
@@ -580,6 +588,8 @@ fn fresh_mcp_server(req_rx: Receiver<UiRequest>, stop_tx: Sender<()>) -> McpLive
         pending_design_md: VecDeque::new(),
         timing: LiveTiming::system(),
         expired_requests: 0,
+        connections: Arc::new(AtomicUsize::new(0)),
+        documents: Arc::new(LiveDocuments::default()),
     }
 }
 

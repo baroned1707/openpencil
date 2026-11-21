@@ -41,8 +41,14 @@ pub use resolver::{
 const UI_ACK_TIMEOUT: Duration = Duration::from_secs(15);
 const ACCEPT_IDLE_SLEEP: Duration = Duration::from_millis(25);
 /// Cap on concurrently-served connections, so a flood of localhost connects
-/// can't exhaust threads/memory. Excess connections are shed with a 503.
-const MAX_LIVE_CONNS: usize = 64;
+/// can't exhaust threads/memory. Excess connections are shed with a 503, the
+/// last-resort guard: the heavy-request cap (`in_flight::MAX_HEAVY_IN_FLIGHT`,
+/// 48) keeps the remaining threads free for the light calls (`initialize`,
+/// `ping`, `list_documents`, `tools/list`), so this one is not reached by a
+/// stuck document. 128 threads reserve 2 GiB of virtual stack, not resident
+/// memory.
+const MAX_LIVE_CONNS: usize = 128;
+const _: () = assert!(MAX_LIVE_CONNS * LIVE_CONN_STACK_SIZE <= 2 * 1024 * 1024 * 1024);
 /// Maximum UI-thread MCP requests to drain in one redraw. A client that
 /// enqueues a large burst should not be able to monopolize the frame.
 const UI_PUMP_REQUEST_BUDGET: usize = 8;
@@ -79,6 +85,9 @@ pub struct LiveOptions {
     /// Folders file-touching tools may use besides the open documents'
     /// project roots.
     pub extra_roots: Vec<PathBuf>,
+    /// Folder of the server's own log (`mcp-live.log`, see `live_log`). `None`
+    /// keeps the log off, which is what every test wants.
+    pub log_dir: Option<PathBuf>,
 }
 
 pub struct McpLiveServer {
@@ -126,6 +135,10 @@ pub struct McpLiveServer {
     /// Requests the pump dropped unrun because their caller had stopped
     /// waiting (deadline passed, or already cancelled). UI-thread-only.
     expired_requests: u64,
+    /// Live connection threads, as the accept loop counts them.
+    connections: Arc<AtomicUsize>,
+    /// The documents' gates and the in-flight registry the connection threads share.
+    documents: Arc<LiveDocuments>,
 }
 
 #[derive(Default)]
@@ -394,7 +407,14 @@ impl McpLiveServer {
         let wake_ui: UiWake = Arc::new(wake_ui);
         let client_identity = Arc::new(Mutex::new(None));
         let server_identity = Arc::clone(&client_identity);
-        let documents = Arc::new(LiveDocuments::default());
+        let log = match &options.log_dir {
+            Some(dir) => live_log::McpLog::open(dir),
+            None => live_log::McpLog::disabled(),
+        };
+        let documents = Arc::new(LiveDocuments::with_log(log));
+        let connections = Arc::new(AtomicUsize::new(0));
+        let server_documents = Arc::clone(&documents);
+        let server_connections = Arc::clone(&connections);
         thread::Builder::new()
             .name("op-mcp-live-http".into())
             .spawn(move || {
@@ -406,7 +426,8 @@ impl McpLiveServer {
                     server_quit,
                     wake_ui,
                     server_identity,
-                    documents,
+                    server_documents,
+                    server_connections,
                 )
             })
             .map_err(|e| McpLiveError::Startup(format!("spawn MCP live server: {e}")))?;
@@ -424,11 +445,26 @@ impl McpLiveServer {
             pending_design_md: VecDeque::new(),
             timing,
             expired_requests: 0,
+            connections,
+            documents,
         })
     }
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// How many heavy requests (tool calls other than `list_documents`) are
+    /// running or waiting for a document's turn.
+    #[doc(hidden)]
+    pub fn in_flight_requests(&self) -> usize {
+        self.documents.in_flight().count()
+    }
+
+    /// How many connection threads are alive right now.
+    #[doc(hidden)]
+    pub fn open_connections(&self) -> usize {
+        self.connections.load(Ordering::Acquire)
     }
 
     /// The launch nonce this server's document ids carry (`d<N>.<nonce>`).
@@ -633,10 +669,15 @@ mod doc_sync;
 mod document_epoch;
 mod document_gates;
 mod document_target;
+mod gate_wait;
+mod in_flight;
+mod in_flight_report;
 mod live_call;
+mod live_log;
 mod live_timing;
 mod operation_log;
 mod path_policy;
+mod peer_liveness;
 mod pump;
 mod request_ticket;
 mod resolver;
@@ -676,6 +717,22 @@ mod empty_file_confinement_tests;
 #[cfg(test)]
 #[path = "mcp_live/file_confinement_tests.rs"]
 mod file_confinement_tests;
+#[cfg(test)]
+#[path = "mcp_live/gate_busy_support.rs"]
+mod gate_busy_support;
+
+#[cfg(test)]
+#[path = "mcp_live/gate_busy_tests.rs"]
+mod gate_busy_tests;
+
+#[cfg(test)]
+#[path = "mcp_live/gate_busy_tcp_tests.rs"]
+mod gate_busy_tcp_tests;
+
+#[cfg(test)]
+#[path = "mcp_live/in_flight_log_tests.rs"]
+mod in_flight_log_tests;
+
 #[cfg(test)]
 #[path = "mcp_live/pump_outcome_tests.rs"]
 mod pump_outcome_tests;

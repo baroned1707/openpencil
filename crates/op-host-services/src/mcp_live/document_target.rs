@@ -13,25 +13,15 @@
 //! bare `d<N>` is accepted only while it names the single open document, and
 //! any other bare or older-launch id is a `StaleDocumentId` refusal.
 //!
-//! A catalog request (`tools/list`) is not a call about a document, so where
-//! a call would be refused it falls back to the document on screen instead.
+//! A catalog request (`tools/list`) is not a call about a document: it is
+//! answered without resolving one (see `live_call::serve_without_document`).
 
 use super::*;
 use crate::mcp_serve::document_address::{format_spoken_id, parse_document_ref, DocumentRef};
 
-/// How strictly an unaddressed request is treated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Addressing {
-    /// A tool call: several open documents and no id is an error.
-    Call,
-    /// A catalog request: fall back to the document on screen.
-    Catalog,
-}
-
 pub(super) fn resolve_document(
     bound: Option<DocumentRef>,
     argument: Option<&str>,
-    addressing: Addressing,
     req_tx: &UiSender,
     wake_ui: &UiWake,
 ) -> Result<DocumentId, McpLiveError> {
@@ -61,22 +51,11 @@ pub(super) fn resolve_document(
         (None, None) => None,
     };
     if let Some((given, spelled)) = named {
-        match vet_reference(given, &spelled, req_tx, wake_ui) {
-            Ok(id) => return Ok(id),
-            // A catalog is not about a document, so a stale id does not stop
-            // a client from listing the tools; it falls back to the screen.
-            Err(McpLiveError::StaleDocumentId { .. }) if addressing == Addressing::Catalog => {}
-            Err(error) => return Err(error),
-        }
+        return vet_reference(given, &spelled, req_tx, wake_ui);
     }
     let open = request_documents(req_tx, wake_ui)?;
     if let [only] = open.as_slice() {
         return Ok(only.id);
-    }
-    if addressing == Addressing::Catalog {
-        if let Some(active) = open.iter().find(|listing| listing.active) {
-            return Ok(active.id);
-        }
     }
     Err(McpLiveError::DocumentRequired { open })
 }

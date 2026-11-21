@@ -38,8 +38,18 @@ pub(super) fn serve_document_sync<S: std::io::Read + std::io::Write>(
         // Sync always targets the document on screen: serialize with that
         // document's own calls.
         let active = active_document(req_tx, wake_ui)?;
+        let heavy = match documents
+            .in_flight()
+            .begin("document-sync", req_tx.timing())
+        {
+            Ok(heavy) => heavy,
+            Err(busy) => return write_busy(stream, &busy),
+        };
         let gate = documents.gate(active);
-        let _guard = lock_gate(&gate);
+        let _guard = match take_turn(&gate, &heavy, active, req_tx) {
+            Ok(guard) => guard,
+            Err(busy) => return write_busy(stream, &busy),
+        };
         return match request_update_editor_meta(req_tx, wake_ui, editor_meta) {
             Ok(true) => write_http(
                 stream,
@@ -82,8 +92,18 @@ pub(super) fn serve_document_sync<S: std::io::Read + std::io::Write>(
     // the fast in-memory replace, not the parse — so a huge document can't
     // time out mid-load while still eventually mutating the doc.
     let active = active_document(req_tx, wake_ui)?;
+    let heavy = match documents
+        .in_flight()
+        .begin("document-sync", req_tx.timing())
+    {
+        Ok(heavy) => heavy,
+        Err(busy) => return write_busy(stream, &busy),
+    };
     let gate = documents.gate(active);
-    let _guard = lock_gate(&gate);
+    let _guard = match take_turn(&gate, &heavy, active, req_tx) {
+        Ok(guard) => guard,
+        Err(busy) => return write_busy(stream, &busy),
+    };
     match request_replace(req_tx, wake_ui, loaded.value, editor_meta) {
         Ok(true) => {
             let version = LIVE_SYNC_VERSION.fetch_add(1, Ordering::Relaxed) + 1;
@@ -108,6 +128,30 @@ pub(super) fn serve_document_sync<S: std::io::Read + std::io::Write>(
             &crate::mcp_serve::rest_error_body(&transport_err.to_string()),
         ),
     }
+}
+
+/// A REST route's turn on `document`'s gate: the same bounded wait a tool call
+/// gets (these routes carry no client probe).
+pub(super) fn take_turn<'a, 'b>(
+    gate: &'a DocumentGate,
+    heavy: &'b in_flight::Admission<'b>,
+    document: DocumentId,
+    req_tx: &UiSender,
+) -> Result<gate_wait::Turn<'a, 'b, operation_log::OperationLog>, McpLiveError> {
+    acquire_gate(
+        gate,
+        heavy,
+        document,
+        &req_tx.label_of(document),
+        req_tx.timing(),
+        req_tx.timing().gate_deadline(),
+        &peer_liveness::AlwaysOpen,
+    )
+}
+
+/// `503` for a REST request whose turn was refused: nothing was changed.
+fn write_busy<S: std::io::Write>(stream: &mut S, busy: &McpLiveError) -> Result<(), McpLiveError> {
+    write_http(stream, "503 Service Unavailable", &busy_rest_body(busy))
 }
 
 pub(super) fn write_json_rpc_response<S: std::io::Write>(

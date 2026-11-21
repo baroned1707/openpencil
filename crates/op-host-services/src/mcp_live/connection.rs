@@ -7,6 +7,11 @@ use super::*;
 use crate::mcp_serve::document_address;
 use crate::mcp_serve::tool_profile::McpAccessProfile;
 
+/// How often the accept loop runs the watchdog.
+const WATCHDOG_PERIOD: Duration = Duration::from_secs(1);
+/// Connection counts above this are logged as they reach a new high.
+const CONNECTION_LOG_THRESHOLD: usize = 48;
+
 /// RAII decrement for the live-connection counter — see its use in the
 /// per-connection thread. `Drop` runs during normal exit AND panic unwind, so a
 /// panicking connection can't leak its reserved slot.
@@ -28,14 +33,25 @@ pub(super) fn server_loop(
     wake_ui: UiWake,
     client_identity: Arc<Mutex<Option<(String, String)>>>,
     documents: Arc<LiveDocuments>,
+    conn_count: Arc<AtomicUsize>,
 ) {
     // Each document has its own gate (`LiveDocuments`), so a concurrent
     // multi-apply batch can't interleave within a document while calls to
     // other documents proceed. Stateless probes (`ping`/`initialize`) take no
     // gate, so `op`'s liveness probe is never blocked behind an in-flight write.
-    // Bounds the number of in-flight connection threads.
-    let conn_count = Arc::new(AtomicUsize::new(0));
+    // `conn_count` bounds the number of in-flight connection threads.
+    let mut watchdog = in_flight_report::WatchdogState::default();
+    let mut last_watchdog_tick = std::time::Instant::now();
+    let mut connection_high_water = CONNECTION_LOG_THRESHOLD;
     loop {
+        // The watchdog rides on the accept loop's own wake-ups (every
+        // `ACCEPT_IDLE_SLEEP` when idle): no thread of its own to stop.
+        if last_watchdog_tick.elapsed() >= WATCHDOG_PERIOD {
+            last_watchdog_tick = std::time::Instant::now();
+            documents
+                .in_flight()
+                .watchdog_tick(&mut watchdog, req_tx.timing().now());
+        }
         match stop_rx.try_recv() {
             Ok(()) | Err(TryRecvError::Disconnected) => break,
             Err(TryRecvError::Empty) => {}
@@ -47,19 +63,30 @@ pub(super) fn server_loop(
                     continue;
                 }
                 if conn_count.load(Ordering::Acquire) >= MAX_LIVE_CONNS {
-                    // Shed load rather than spawn unbounded threads.
+                    // Shed load rather than spawn unbounded threads. Last resort:
+                    // heavy requests are capped far below this, so reaching it
+                    // means this many connections are open at once.
                     let _ = stream.set_write_timeout(Some(ACCEPT_IDLE_SLEEP));
                     let _ = crate::mcp_serve::write_mcp_http_response(
                         &mut stream,
                         "503 Service Unavailable",
-                        r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"server busy"},"id":null}"#,
+                        &format!(
+                            r#"{{"jsonrpc":"2.0","error":{{"code":-32000,"message":"server busy: {MAX_LIVE_CONNS} connections are open at once; retry shortly"}},"id":null}}"#
+                        ),
                     );
                     continue;
                 }
                 // Handle each connection on its own thread so a long write
                 // (which waits on the UI thread) doesn't stall concurrent
                 // pings. Threads are short-lived and detached.
-                conn_count.fetch_add(1, Ordering::AcqRel);
+                let open = conn_count.fetch_add(1, Ordering::AcqRel) + 1;
+                if open > connection_high_water {
+                    connection_high_water = open;
+                    documents
+                        .in_flight()
+                        .log()
+                        .line(&format!("connections high water: {open} open"));
+                }
                 let req_tx = req_tx.clone();
                 let admission = Arc::clone(&admission);
                 let documents = Arc::clone(&documents);
@@ -79,8 +106,10 @@ pub(super) fn server_loop(
                         let mut stream = stream;
                         let _ = stream.set_read_timeout(Some(UI_ACK_TIMEOUT));
                         let _ = stream.set_write_timeout(Some(UI_ACK_TIMEOUT));
-                        if let Err(e) = serve_connection(
+                        let peer = peer_liveness::SocketPeer::of(&stream);
+                        if let Err(e) = serve_connection_with_peer(
                             &mut stream,
+                            &peer,
                             &req_tx,
                             &admission,
                             &documents,
@@ -113,9 +142,35 @@ pub(super) fn server_loop(
     }
 }
 
+/// [`serve_connection_with_peer`] for a stream that cannot tell whether its
+/// client is still there (an in-memory one).
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
     stream: &mut S,
+    req_tx: &UiSender,
+    admission: &LiveAdmission,
+    documents: &LiveDocuments,
+    quit_flag: &AtomicBool,
+    wake_ui: &UiWake,
+    client_identity: &Mutex<Option<(String, String)>>,
+) -> Result<(), McpLiveError> {
+    serve_connection_with_peer(
+        stream,
+        &peer_liveness::AlwaysOpen,
+        req_tx,
+        admission,
+        documents,
+        quit_flag,
+        wake_ui,
+        client_identity,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn serve_connection_with_peer<S: std::io::Read + std::io::Write>(
+    stream: &mut S,
+    peer: &dyn peer_liveness::PeerLiveness,
     req_tx: &UiSender,
     admission: &LiveAdmission,
     documents: &LiveDocuments,
@@ -259,7 +314,8 @@ pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
             // it) must not hand out the instance token: it authenticates
             // `openpencil/shutdown`.
             let revealed = admission::is_authenticated(&req, admission).then_some(token);
-            return write_json_rpc_response(stream, &live_ping_response(&id, revealed));
+            let in_flight = documents.in_flight().count();
+            return write_json_rpc_response(stream, &live_ping_response(&id, revealed, in_flight));
         }
         crate::mcp_serve::Stateless::NeedsState => {}
     }
@@ -272,7 +328,7 @@ pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
     // (`path_policy`). The online multi-tenant daemon authenticates per account
     // in its own request loop, not here.
     live_call::serve_call(
-        stream, &req, route, profile, req_tx, wake_ui, documents, admission,
+        stream, peer, &req, route, profile, req_tx, wake_ui, documents, admission,
     )
 }
 
