@@ -245,6 +245,8 @@ impl DesktopApp {
         ui.git_panel.clone_form = None;
         ui.image_panel.close_popovers();
         self.finish_git_rebind(git_before.0, git_before.1);
+        // Its file may have changed while it was parked: look first.
+        self.request_external_check_of_active();
         self.publish_document_tabs();
         self.host.mark_editor_state_dirty();
         self.request_redraw(true);
@@ -335,6 +337,7 @@ impl DesktopApp {
             thumbs,
             open_in_normal_mode,
             empty_file,
+            content_hash,
         } = loaded;
         // A legacy-schema upgrade can bind the document to a different file.
         if let Some(index) = self.documents.index_of_path(&bound_path) {
@@ -345,7 +348,13 @@ impl DesktopApp {
         if !self.install_new_document_tab(incoming, Some(bound_path.clone())) {
             return false;
         }
-        self.record_baseline_after_load(&path, &bound_path, before_load, empty_file.is_some());
+        self.record_baseline_after_load(
+            &path,
+            &bound_path,
+            before_load,
+            empty_file.is_some(),
+            content_hash,
+        );
         self.host.editor_state_mut().editor_ui.home.hide();
         if open_in_normal_mode {
             persistence::open_loaded_normal_workspace(&mut self.host);

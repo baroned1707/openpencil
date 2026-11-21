@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "「{{name}}」自你開啟或上次儲存後，已在編輯器之外被修改。現在儲存將取代該版本；其副本會保留在編輯器的版本記錄中。\n\n是 = 覆寫 · 否 = 另存副本 · 取消 = 不儲存。",
         "dialog.saveConflictUnknownBody" => "編輯器無法確認「{{name}}」在磁碟上是否未被修改（該文件是復原的，或從未記錄其狀態）。現在儲存將取代該檔案；舊版本的副本會保留在編輯器的版本記錄中。\n\n是 = 覆寫 · 否 = 另存副本 · 取消 = 不儲存。",
         "dialog.autosaveChangedOnDisk" => "未儲存：「{{name}}」已在磁碟上被修改。請按儲存並選擇處理方式。",
+        "dialog.saveConflictOwnChangedBody" => "「{{name}}」已在磁碟上於 {{time}} 被修改（{{ago}}）。",
+        "dialog.saveConflictOwnUnknownBody" => "編輯器無法確認「{{name}}」是否仍與你開啟的內容一致（該文件是復原的，或從未記錄其狀態）。",
+        "dialog.saveConflictSizes" => "磁碟上的大小：{{disk}} · 你的版本：{{mine}}。",
+        "dialog.saveConflictDiskSize" => "磁碟上的大小：{{disk}}。",
+        "dialog.saveConflictGitHint" => "你開啟該檔案之後，此儲存庫中執行過 git checkout、merge 或 pull；它可能已重寫該檔案。",
+        "dialog.saveConflictOwnChoices" => "是 = 將你的版本儲存為「{{copy}}」，並把磁碟版本載入此分頁\n否 = 以你的版本覆蓋磁碟檔案（磁碟版本仍保存在版本歷史中）\n取消 = 不做任何事",
+        "projects.changedOnDisk" => "已在磁碟上修改",
+        "dialog.reloadedFromDisk" => "已從磁碟重新載入 {{name}}（在應用程式之外被修改）。",
+        "dialog.keptCopyAndReloaded" => "你的版本已儲存為「{{copy}}」；「{{name}}」已從磁碟重新載入。",
         _ => return None,
     })
 }

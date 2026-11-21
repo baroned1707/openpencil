@@ -2,17 +2,29 @@
 
 #[test]
 fn save_conflict_keys_exist_in_every_locale_and_name_the_file() {
-    const KEYS: [&str; 4] = [
+    const KEYS: [&str; 13] = [
         "dialog.saveConflictTitle",
         "dialog.saveConflictChangedBody",
         "dialog.saveConflictUnknownBody",
         "dialog.autosaveChangedOnDisk",
+        "dialog.saveConflictOwnChangedBody",
+        "dialog.saveConflictOwnUnknownBody",
+        "dialog.saveConflictSizes",
+        "dialog.saveConflictDiskSize",
+        "dialog.saveConflictGitHint",
+        "dialog.saveConflictOwnChoices",
+        "projects.changedOnDisk",
+        "dialog.reloadedFromDisk",
+        "dialog.keptCopyAndReloaded",
     ];
     // The title is shared by both prompts and names no file.
-    const NAMES_THE_FILE: [&str; 3] = [
+    const NAMES_THE_FILE: [&str; 6] = [
         "dialog.saveConflictChangedBody",
         "dialog.saveConflictUnknownBody",
         "dialog.autosaveChangedOnDisk",
+        "dialog.saveConflictOwnChangedBody",
+        "dialog.saveConflictOwnUnknownBody",
+        "dialog.reloadedFromDisk",
     ];
     type Lookup = fn(&str) -> Option<&'static str>;
     let tables: [(&str, Lookup); 15] = [

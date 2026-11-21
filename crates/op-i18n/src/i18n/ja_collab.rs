@@ -680,6 +680,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "「{{name}}」は、開いた後または前回の保存後にエディタの外で変更されました。今保存するとそのバージョンが置き換えられます。置き換えられたバージョンのコピーはエディタのバージョン履歴に保存されます。\n\nはい = 上書き / いいえ = コピーを保存 / キャンセル = 保存しない",
         "dialog.saveConflictUnknownBody" => "「{{name}}」がディスク上で変更されていないことをエディタが確認できません（復元されたドキュメント、または状態が記録されていません）。今保存するとファイルが置き換えられます。古いバージョンのコピーはエディタのバージョン履歴に保存されます。\n\nはい = 上書き / いいえ = コピーを保存 / キャンセル = 保存しない",
         "dialog.autosaveChangedOnDisk" => "保存しませんでした：「{{name}}」がディスク上で変更されています。保存を押して操作を選んでください。",
+        "dialog.saveConflictOwnChangedBody" => "「{{name}}」は {{time}} にディスク上で変更されました（{{ago}}）。",
+        "dialog.saveConflictOwnUnknownBody" => "「{{name}}」が開いたときの内容と同じかどうか、エディタでは確認できません（復元されたか、状態が記録されていません）。",
+        "dialog.saveConflictSizes" => "ディスク上のサイズ：{{disk}} · あなたの版：{{mine}}。",
+        "dialog.saveConflictDiskSize" => "ディスク上のサイズ：{{disk}}。",
+        "dialog.saveConflictGitHint" => "ファイルを開いた後、このリポジトリで git の checkout、merge、pull が実行されました。ファイルが書き換えられた可能性があります。",
+        "dialog.saveConflictOwnChoices" => "はい = あなたの版を「{{copy}}」として保存し、ディスクの版をこのタブに読み込む\nいいえ = ディスク上のファイルをあなたの版で上書きする（ディスクの版はバージョン履歴に残ります）\nキャンセル = 何もしない",
+        "projects.changedOnDisk" => "ディスク上で変更済み",
+        "dialog.reloadedFromDisk" => "{{name}} をディスクから再読み込みしました（アプリの外で変更されていました）。",
+        "dialog.keptCopyAndReloaded" => "あなたの版を「{{copy}}」として保存し、「{{name}}」をディスクから再読み込みしました。",
         _ => return None,
     })
 }

@@ -265,6 +265,7 @@ fn file(root: &str, folder: &str, label: &str, open: Option<u64>) -> ProjectFile
         folder: folder.to_string(),
         kind: ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: false,
     }
 }

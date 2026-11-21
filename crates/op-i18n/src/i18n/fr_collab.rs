@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "« {{name}} » a été modifié en dehors de l’éditeur depuis son ouverture ou sa dernière sauvegarde. Enregistrer maintenant remplace cette version ; une copie en est conservée dans l’historique des versions de l’éditeur.\n\nOui = Écraser · Non = Enregistrer une copie · Annuler = Ne pas enregistrer.",
         "dialog.saveConflictUnknownBody" => "L’éditeur ne peut pas confirmer que « {{name}} » est inchangé sur le disque (document récupéré, ou état jamais enregistré). Enregistrer maintenant remplace le fichier ; une copie de l’ancienne version est conservée dans l’historique des versions de l’éditeur.\n\nOui = Écraser · Non = Enregistrer une copie · Annuler = Ne pas enregistrer.",
         "dialog.autosaveChangedOnDisk" => "Non enregistré : « {{name}} » a changé sur le disque. Appuyez sur Enregistrer pour choisir.",
+        "dialog.saveConflictOwnChangedBody" => "« {{name}} » a été modifié sur le disque à {{time}} ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "L'éditeur ne peut pas confirmer que « {{name}} » correspond toujours à ce que vous avez ouvert (il a été récupéré, ou son état n'a jamais été enregistré).",
+        "dialog.saveConflictSizes" => "Taille sur le disque : {{disk}} · votre version : {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Taille sur le disque : {{disk}}.",
+        "dialog.saveConflictGitHint" => "Un git checkout, merge ou pull a été exécuté dans ce dépôt après l'ouverture du fichier ; il l'a peut-être réécrit.",
+        "dialog.saveConflictOwnChoices" => "Oui = conserver votre version sous « {{copy}} » et charger la version du disque dans cet onglet\nNon = écraser le fichier du disque avec votre version (la version du disque reste dans l'historique des versions)\nAnnuler = ne rien faire",
+        "projects.changedOnDisk" => "modifié sur le disque",
+        "dialog.reloadedFromDisk" => "{{name}} a été rechargé depuis le disque (modifié en dehors de l'application).",
+        "dialog.keptCopyAndReloaded" => "Votre version a été enregistrée sous « {{copy}} » ; « {{name}} » a été rechargé depuis le disque.",
         _ => return None,
     })
 }

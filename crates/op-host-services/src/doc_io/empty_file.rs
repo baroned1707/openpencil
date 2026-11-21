@@ -166,6 +166,7 @@ fn blank_opened(state: EditorState, outcome: EmptyFileOutcome) -> OpenedEditorSt
         loaded: LoadedEditorState {
             state,
             report: DocumentLoadReport::default(),
+            content_hash: None,
         },
         empty_file: Some(outcome),
     }

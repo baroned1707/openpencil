@@ -29,6 +29,10 @@ pub enum SaveState {
     /// Bound to a file that is no longer on disk (deleted or moved outside
     /// the app). The document is kept; Save As keeps the work.
     Missing,
+    /// Bound to a file that changed on disk behind the editor while the
+    /// document has unsaved edits (or a live run): it was left alone, and the
+    /// next Save asks what to do. Ranks below `Missing`, above `Edited`.
+    ChangedOnDisk,
 }
 
 /// An agent run in a document other than the one on screen.
@@ -83,6 +87,8 @@ impl ActiveFileInfo {
             SaveState::Untitled
         } else if dock_row.is_some_and(|(_, file)| file.missing) {
             SaveState::Missing
+        } else if dock_row.is_some_and(|(_, file)| file.changed_on_disk) {
+            SaveState::ChangedOnDisk
         } else if ui.document_dirty {
             SaveState::Edited
         } else {
@@ -123,7 +129,7 @@ impl ActiveFileInfo {
     pub fn shows_unsaved_mark(&self) -> bool {
         matches!(
             self.save,
-            SaveState::Edited | SaveState::Untitled | SaveState::Missing
+            SaveState::Edited | SaveState::Untitled | SaveState::Missing | SaveState::ChangedOnDisk
         )
     }
 }

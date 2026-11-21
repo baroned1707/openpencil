@@ -136,6 +136,7 @@ fn save_state_tooltip(ui: &EditorUiState) -> &'static str {
         SaveState::Saved => translate(ui, "topbar.saved"),
         SaveState::Untitled => translate(ui, "topbar.notSavedYet"),
         SaveState::Missing => translate(ui, "projects.notOnDisk"),
+        SaveState::ChangedOnDisk => translate(ui, "projects.changedOnDisk"),
         SaveState::Edited => {
             let running = ui
                 .document_tabs

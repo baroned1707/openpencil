@@ -6,10 +6,15 @@
 //! with the file's current one right before a write. Size + modification time
 //! (+ inode on Unix, which an external editor's rename-over changes even when
 //! the other two match) is cheap; hashing a large `.op` on every save is not.
+//! So the hash recorded beside it (`DiskBaseline`) is read back and compared
+//! ONLY when the fingerprint differs (see `disk_verdict`).
 
 use std::io;
 use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::content_hash::{ContentHash, WriteProbe};
+use crate::disk_verdict::DiskVerdict;
 
 /// One observation of a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +60,53 @@ impl DiskFingerprint {
     }
 }
 
+/// What the editor remembers about a file it read or wrote: the cheap
+/// [`DiskFingerprint`] it compares first, and (when it had the bytes in hand)
+/// the hash of that content, so a file that was merely touched or rewritten
+/// with identical bytes can be told from a real change. The hash is NOT part
+/// of the fingerprint's equality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiskBaseline {
+    pub fingerprint: DiskFingerprint,
+    /// SHA-256 of the bytes read at load or written at save; `None` when the
+    /// editor never had them (an older entry, a stale record, a file too big
+    /// to hash): the check then falls back to the fingerprint alone.
+    pub content: Option<ContentHash>,
+    /// When the editor last knew the file matched this record.
+    pub recorded_at: SystemTime,
+}
+
+impl DiskBaseline {
+    pub fn new(fingerprint: DiskFingerprint, content: Option<ContentHash>) -> Self {
+        Self {
+            fingerprint,
+            content,
+            recorded_at: SystemTime::now(),
+        }
+    }
+
+    /// A record with no content hash.
+    pub fn from_fingerprint(fingerprint: DiskFingerprint) -> Self {
+        Self::new(fingerprint, None)
+    }
+
+    /// The "never observed" record: every check against it reads "changed".
+    pub fn stale() -> Self {
+        Self::from_fingerprint(DiskFingerprint::Stale)
+    }
+
+    /// Whether this record can vouch for anything: not `Stale`.
+    pub fn is_known(&self) -> bool {
+        self.fingerprint != DiskFingerprint::Stale
+    }
+}
+
+impl From<DiskFingerprint> for DiskBaseline {
+    fn from(fingerprint: DiskFingerprint) -> Self {
+        Self::from_fingerprint(fingerprint)
+    }
+}
+
 /// Why a file may not be overwritten.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiskCheckError {
@@ -64,12 +116,18 @@ pub enum DiskCheckError {
     Unreadable(String),
 }
 
-/// `Ok` only when `path` still looks exactly like `baseline`.
-pub fn check_unchanged(baseline: &DiskFingerprint, path: &Path) -> Result<(), DiskCheckError> {
-    match DiskFingerprint::capture(path) {
-        Ok(current) if current == *baseline => Ok(()),
-        Ok(_) => Err(DiskCheckError::Changed),
-        Err(error) => Err(DiskCheckError::Unreadable(error.to_string())),
+/// `Ok` when `path` still looks like `baseline`, when it was only touched
+/// (same content), or when it already holds exactly what is about to be
+/// written (`would_write`, asked only when the content hash cannot decide).
+pub fn check_unchanged(
+    baseline: &DiskBaseline,
+    path: &Path,
+    would_write: impl FnOnce() -> Option<WriteProbe>,
+) -> Result<(), DiskCheckError> {
+    match crate::disk_verdict::judge(baseline, path, would_write) {
+        DiskVerdict::Unchanged | DiskVerdict::Touched(_) | DiskVerdict::WouldWriteSame => Ok(()),
+        DiskVerdict::Missing | DiskVerdict::Changed(_) => Err(DiskCheckError::Changed),
+        DiskVerdict::Unreadable(detail) => Err(DiskCheckError::Unreadable(detail)),
     }
 }
 
@@ -82,10 +140,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openpencil-stale-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a.op");
-        let stale = DiskFingerprint::Stale;
-        assert_eq!(check_unchanged(&stale, &file), Err(DiskCheckError::Changed));
+        let stale = DiskBaseline::stale();
+        assert_eq!(
+            check_unchanged(&stale, &file, || None),
+            Err(DiskCheckError::Changed)
+        );
         std::fs::write(&file, b"one").unwrap();
-        assert_eq!(check_unchanged(&stale, &file), Err(DiskCheckError::Changed));
+        assert_eq!(
+            check_unchanged(&stale, &file, || None),
+            Err(DiskCheckError::Changed)
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -108,8 +172,8 @@ mod tests {
             DiskFingerprint::Missing
         );
         std::fs::write(&file, b"one").unwrap();
-        let baseline = DiskFingerprint::capture(&file).unwrap();
-        assert_eq!(check_unchanged(&baseline, &file), Ok(()));
+        let baseline = DiskBaseline::from(DiskFingerprint::capture(&file).unwrap());
+        assert_eq!(check_unchanged(&baseline, &file, || None), Ok(()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -118,27 +182,31 @@ mod tests {
         let dir = scratch("changed");
         let file = dir.join("a.op");
         std::fs::write(&file, b"one").unwrap();
-        let baseline = DiskFingerprint::capture(&file).unwrap();
+        let baseline = DiskBaseline::from(DiskFingerprint::capture(&file).unwrap());
         // Same length, so only the modification time or inode can tell.
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&file, b"two").unwrap();
         assert_eq!(
-            check_unchanged(&baseline, &file),
+            check_unchanged(&baseline, &file, || None),
             Err(DiskCheckError::Changed)
         );
         std::fs::remove_file(&file).unwrap();
         assert_eq!(
-            check_unchanged(&baseline, &file),
+            check_unchanged(&baseline, &file, || None),
             Err(DiskCheckError::Changed)
         );
         assert_eq!(
-            check_unchanged(&DiskFingerprint::Missing, &file),
+            check_unchanged(&DiskBaseline::from(DiskFingerprint::Missing), &file, || {
+                None
+            }),
             Ok(()),
             "a file that was missing and still is, is unchanged"
         );
         std::fs::write(&file, b"x").unwrap();
         assert_eq!(
-            check_unchanged(&DiskFingerprint::Missing, &file),
+            check_unchanged(&DiskBaseline::from(DiskFingerprint::Missing), &file, || {
+                None
+            }),
             Err(DiskCheckError::Changed)
         );
         let _ = std::fs::remove_dir_all(dir);

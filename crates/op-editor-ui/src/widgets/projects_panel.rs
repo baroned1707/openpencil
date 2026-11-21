@@ -120,6 +120,7 @@ pub struct ProjectsPanelText<'a> {
     pub new_here: &'a str,
     /// The marker of an open file that is no longer on disk.
     pub not_on_disk: &'a str,
+    pub changed_on_disk: &'a str,
     /// Tooltip of an open file's close (x) button.
     pub close_file: &'a str,
     /// The label over the section of open documents no project lists.
@@ -432,6 +433,8 @@ impl ProjectsPanel<'_> {
         };
         if file.missing {
             right_limit = self.paint_not_on_disk(cx, theme, row, right_limit) - NAME_GAP;
+        } else if file.changed_on_disk {
+            right_limit = self.paint_changed_on_disk(cx, theme, row, right_limit) - NAME_GAP;
         }
         let max = (right_limit - label_x - bullet_span).max(0.0);
         let label = text_metrics::fit_chrome(cx.backend, &file.label, max, FILE_FONT);

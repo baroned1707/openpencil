@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "\"{{name}}\", siz açtığınızdan veya en son kaydettiğinizden beri düzenleyici dışında değiştirildi. Şimdi kaydederseniz bu sürüm değiştirilir; bir kopyası düzenleyicinin sürüm geçmişinde saklanır.\n\nEvet = Üzerine yaz · Hayır = Kopya kaydet · İptal = Kaydetme.",
         "dialog.saveConflictUnknownBody" => "Düzenleyici, \"{{name}}\" dosyasının diskte değişmediğini doğrulayamıyor (belge kurtarıldı veya durumu hiç kaydedilmedi). Şimdi kaydederseniz dosya değiştirilir; eski sürümün bir kopyası düzenleyicinin sürüm geçmişinde saklanır.\n\nEvet = Üzerine yaz · Hayır = Kopya kaydet · İptal = Kaydetme.",
         "dialog.autosaveChangedOnDisk" => "Kaydedilmedi: \"{{name}}\" diskte değişti. Ne yapılacağını seçmek için Kaydet'e basın.",
+        "dialog.saveConflictOwnChangedBody" => "“{{name}}” diskte saat {{time}} itibarıyla değiştirildi ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "Düzenleyici, “{{name}}” dosyasının açtığınız haliyle aynı olduğunu doğrulayamıyor (kurtarıldı veya durumu hiç kaydedilmedi).",
+        "dialog.saveConflictSizes" => "Diskteki boyut: {{disk}} · sizin sürümünüz: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Diskteki boyut: {{disk}}.",
+        "dialog.saveConflictGitHint" => "Dosyayı açtıktan sonra bu depoda bir git checkout, merge veya pull çalıştı; dosyayı yeniden yazmış olabilir.",
+        "dialog.saveConflictOwnChoices" => "Evet = sürümünüzü “{{copy}}” olarak sakla ve diskteki sürümü bu sekmeye yükle\nHayır = diskteki dosyanın üzerine sürümünüzü yaz (diskteki sürüm sürüm geçmişinde kalır)\nİptal = hiçbir şey yapma",
+        "projects.changedOnDisk" => "diskte değişti",
+        "dialog.reloadedFromDisk" => "{{name}} diskten yeniden yüklendi (uygulama dışında değiştirilmişti).",
+        "dialog.keptCopyAndReloaded" => "Sürümünüz “{{copy}}” olarak kaydedildi; “{{name}}” diskten yeniden yüklendi.",
         _ => return None,
     })
 }

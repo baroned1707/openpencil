@@ -351,6 +351,88 @@ impl WidgetHostNative {
     }
 }
 
+/// Make `state` hold the document of `fresh` (a fresh read of the same file)
+/// while keeping what the user is looking at.
+///
+/// Kept: the viewport, tool, chrome and chat (`replace_document_with_undo`
+/// preserves them), the page that is showing (by index, clamped), and every
+/// selected node that still exists in the new tree. The replacement is ONE undo
+/// step, so Cmd+Z brings the previous content back (the file may have been
+/// reset by git while the user's saved version existed nowhere else; the
+/// restored document then reads dirty against the new file). Not kept: the
+/// draft state keyed by old node ids. The result is clean.
+fn adopt_reloaded_document(
+    state: &mut op_editor_core::EditorState,
+    fresh: op_editor_core::EditorState,
+) {
+    let meta = op_pen_loader::EditorMeta::from_state(&fresh);
+    let page = state.ui.active_page_index;
+    let selection = std::mem::take(&mut state.selection);
+    state.replace_document_with_undo(fresh.doc);
+    op_pen_loader::apply_editor_meta(state, meta);
+    let page_count = state.doc.pages.as_ref().map_or(1, Vec::len).max(1);
+    state.ui.active_page_index = page.min(page_count - 1);
+    let survivors: Vec<op_editor_core::NodeId> = selection
+        .set
+        .into_iter()
+        .filter(|id| op_editor_core::walkers::contains_node(state.active_children(), id))
+        .collect();
+    state.selection = op_editor_core::SelectionState {
+        anchor: survivors.last().cloned().unwrap_or_default(),
+        set: survivors,
+    };
+    state.mark_saved_revision();
+}
+
+impl WidgetHostNative {
+    /// Replace the document on screen with a fresh read of its own file (it
+    /// changed on disk and the document had no unsaved edits), keeping the view
+    /// (see [`adopt_reloaded_document`]). `thumbs` is the registry the read
+    /// produced ([`capture_loaded_thumbnails`]). Unlike `replace_editor_state`
+    /// this keeps the workspace and chrome; the epoch still changes, so async
+    /// work captured for the old content is dropped.
+    pub fn reload_document_in_place(
+        &mut self,
+        fresh: op_editor_core::EditorState,
+        thumbs: ImageThumbSnapshot,
+    ) {
+        self.drop_preview_runtime();
+        self.cancel_document_gestures();
+        adopt_reloaded_document(&mut self.editor_state, fresh);
+        restore_snapshot(thumbs);
+        self.document_epoch = next_document_epoch();
+        self.layout_transition = None;
+        self.scene_cache.invalidate();
+        self.editor_state_dirty = true;
+        self.force_rotate_layer_panel_owner();
+        self.arm_missing_fonts_detection();
+    }
+}
+
+impl ParkedDocument {
+    /// [`WidgetHostNative::reload_document_in_place`] for a document that is
+    /// not on screen: nothing visible changes. The document is unpacked into
+    /// a scratch state, adopted there, and packed back; the caches are rebuilt
+    /// and the epoch changes. Adoption activates the thumbnail registry of the
+    /// new document process-wide, so the registry of the document on screen is
+    /// put back afterwards.
+    pub fn reload_document_in_place(
+        &mut self,
+        fresh: op_editor_core::EditorState,
+        thumbs: ImageThumbSnapshot,
+    ) {
+        let on_screen_thumbs = capture_snapshot();
+        let mut scratch = op_editor_core::EditorState::new();
+        scratch.exchange_document_scope(&mut self.scope);
+        adopt_reloaded_document(&mut scratch, fresh);
+        self.caches = DocumentCaches::fresh(&scratch.doc);
+        scratch.exchange_document_scope(&mut self.scope);
+        restore_snapshot(on_screen_thumbs);
+        self.thumbs = thumbs;
+        self.epoch = next_document_epoch();
+    }
+}
+
 #[cfg(test)]
 #[path = "document_swap_tests.rs"]
 mod tests;
@@ -362,3 +444,7 @@ mod lens_tests;
 #[cfg(test)]
 #[path = "document_swap_collab_tests.rs"]
 mod collab_tests;
+
+#[cfg(test)]
+#[path = "document_swap_reload_tests.rs"]
+mod reload_tests;

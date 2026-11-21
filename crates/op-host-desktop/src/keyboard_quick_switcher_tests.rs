@@ -208,6 +208,7 @@ fn enter_on_a_closed_project_file_opens_it() {
                 folder: String::new(),
                 kind: op_editor_core::ProjectFileKind::Design,
                 missing: false,
+                changed_on_disk: false,
                 removable: false,
             }],
             ..op_editor_core::ProjectView::default()

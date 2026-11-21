@@ -46,6 +46,7 @@ pub(super) fn answer_in_headless(
                 },
                 dirty_before: false,
                 fingerprint,
+                content_hash: None,
             };
             op_mcp::ToolResponse::Ok {
                 id: call.id,

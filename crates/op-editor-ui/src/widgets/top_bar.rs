@@ -142,6 +142,7 @@ pub struct TopBar {
     pub label_saved: &'static str,
     pub label_not_saved_yet: &'static str,
     pub label_not_on_disk: &'static str,
+    pub label_changed_on_disk: &'static str,
     /// The page menu is open: its chip paints as pressed while it is.
     pub page_menu_open: bool,
     /// "3 other unsaved"; empty when no other document is unsaved.
@@ -213,6 +214,7 @@ impl TopBar {
             label_saved: "Saved",
             label_not_saved_yet: "Not saved yet",
             label_not_on_disk: "not on disk",
+            label_changed_on_disk: "changed on disk",
             page_menu_open: false,
             text_other_unsaved: String::new(),
             text_running: String::new(),
@@ -269,6 +271,7 @@ impl TopBar {
             label_saved: translate(ui, "topbar.saved"),
             label_not_saved_yet: translate(ui, "topbar.notSavedYet"),
             label_not_on_disk: translate(ui, "projects.notOnDisk"),
+            label_changed_on_disk: translate(ui, "projects.changedOnDisk"),
             page_menu_open: ui.projects_panel.info_bar.page_menu.open,
             text_other_unsaved,
             text_running,

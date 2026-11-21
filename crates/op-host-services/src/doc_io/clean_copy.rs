@@ -1,6 +1,7 @@
 //! Allocation-bounded Save As for an unchanged, already-bound `.op` file.
 
 use super::{commit_staged_document, create_sibling_temp, DocIoError};
+use crate::content_hash::{ContentHash, HashingWriter};
 use op_pen_loader::EditorMeta;
 use std::path::Path;
 
@@ -18,6 +19,16 @@ pub fn copy_clean_document_with_editor_meta_to_path(
     target_path: &Path,
     meta: EditorMeta,
 ) -> Result<(), DocIoError> {
+    copy_clean_document_with_editor_meta_to_path_hashed(source_path, target_path, meta).map(|_| ())
+}
+
+/// [`copy_clean_document_with_editor_meta_to_path`] that also returns the hash
+/// of the bytes written.
+pub fn copy_clean_document_with_editor_meta_to_path_hashed(
+    source_path: &Path,
+    target_path: &Path,
+    meta: EditorMeta,
+) -> Result<ContentHash, DocIoError> {
     let source_file = std::fs::File::open(source_path).map_err(|error| DocIoError::Open {
         path: source_path.display().to_string(),
         detail: error.to_string(),
@@ -53,15 +64,20 @@ pub fn copy_clean_document_with_editor_meta_to_path(
 
     let (tmp, file) = create_sibling_temp(target_path)?;
     let write_result = (|| {
-        let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, file);
+        let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, HashingWriter::new(file));
         // `op_pen_loader::EditorMetaWriteError` belongs to a crate this pass
         // does not own; render it with `to_string` so the adapter survives if
         // that crate reshapes its error.
         op_pen_loader::write_source_with_editor_meta(&mut writer, source, meta)
             .map_err(|error| DocIoError::Serialize(error.to_string()))?;
         std::io::Write::flush(&mut writer).map_err(|error| DocIoError::Io(error.to_string()))?;
-        drop(writer);
-        commit_staged_document(&tmp, target_path)
+        let (file, hash, _) = writer
+            .into_inner()
+            .map_err(|error| DocIoError::Io(error.to_string()))?
+            .finish();
+        drop(file);
+        commit_staged_document(&tmp, target_path)?;
+        Ok(hash)
     })();
     if write_result.is_err() {
         let _ = std::fs::remove_file(&tmp);

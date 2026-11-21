@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "\"{{name}}\" diubah di luar editor sejak Anda membukanya atau terakhir menyimpannya. Menyimpan sekarang akan menggantikan versi itu; salinannya disimpan di riwayat versi editor.\n\nYa = Timpa · Tidak = Simpan salinan · Batal = Jangan simpan.",
         "dialog.saveConflictUnknownBody" => "Editor tidak dapat memastikan bahwa \"{{name}}\" tidak berubah di disk (dokumen dipulihkan, atau statusnya tidak pernah dicatat). Menyimpan sekarang akan menggantikan file; salinan versi lama disimpan di riwayat versi editor.\n\nYa = Timpa · Tidak = Simpan salinan · Batal = Jangan simpan.",
         "dialog.autosaveChangedOnDisk" => "Belum disimpan: \"{{name}}\" berubah di disk. Tekan Simpan untuk memilih tindakan.",
+        "dialog.saveConflictOwnChangedBody" => "“{{name}}” berubah di disk pada {{time}} ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "Editor tidak dapat memastikan bahwa “{{name}}” masih sama dengan yang Anda buka (dipulihkan, atau statusnya tidak pernah dicatat).",
+        "dialog.saveConflictSizes" => "Ukuran di disk: {{disk}} · versi Anda: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Ukuran di disk: {{disk}}.",
+        "dialog.saveConflictGitHint" => "git checkout, merge, atau pull dijalankan di repositori ini setelah Anda membuka file; file mungkin telah ditulis ulang.",
+        "dialog.saveConflictOwnChoices" => "Ya = simpan versi Anda sebagai “{{copy}}” dan muat versi disk ke tab ini\nTidak = timpa file di disk dengan versi Anda (versi disk tetap ada di riwayat versi)\nBatal = jangan lakukan apa pun",
+        "projects.changedOnDisk" => "berubah di disk",
+        "dialog.reloadedFromDisk" => "{{name}} dimuat ulang dari disk (diubah di luar aplikasi).",
+        "dialog.keptCopyAndReloaded" => "Versi Anda disimpan sebagai “{{copy}}”; “{{name}}” dimuat ulang dari disk.",
         _ => return None,
     })
 }

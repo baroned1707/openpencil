@@ -19,7 +19,7 @@ impl DesktopApp {
             saved.path.display(),
             saved.bytes
         );
-        self.disk_baselines.record(&saved.path, saved.fingerprint);
+        self.disk_baselines.record(&saved.path, saved.baseline());
         crate::settings_io::touch_recent(&mut self.host, &saved.path);
         self.publish_document_tabs();
         self.clear_obsolete_recovery_entries();

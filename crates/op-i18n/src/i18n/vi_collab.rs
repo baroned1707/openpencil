@@ -676,6 +676,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "\"{{name}}\" đã bị thay đổi bên ngoài trình chỉnh sửa kể từ khi bạn mở hoặc lưu lần cuối. Lưu bây giờ sẽ thay thế phiên bản đó; một bản sao của nó được giữ trong lịch sử phiên bản của trình chỉnh sửa.\n\nCó = Ghi đè · Không = Lưu bản sao · Hủy = Không lưu.",
         "dialog.saveConflictUnknownBody" => "Trình chỉnh sửa không thể xác nhận \"{{name}}\" chưa thay đổi trên đĩa (tài liệu được khôi phục, hoặc trạng thái chưa từng được ghi lại). Lưu bây giờ sẽ thay thế tệp; một bản sao của phiên bản cũ được giữ trong lịch sử phiên bản của trình chỉnh sửa.\n\nCó = Ghi đè · Không = Lưu bản sao · Hủy = Không lưu.",
         "dialog.autosaveChangedOnDisk" => "Chưa lưu: \"{{name}}\" đã thay đổi trên đĩa. Nhấn Lưu để chọn cách xử lý.",
+        "dialog.saveConflictOwnChangedBody" => "“{{name}}” đã thay đổi trên đĩa lúc {{time}} ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "Trình chỉnh sửa không thể xác nhận “{{name}}” vẫn giống với bản bạn đã mở (tệp được khôi phục, hoặc trạng thái chưa từng được ghi lại).",
+        "dialog.saveConflictSizes" => "Kích thước trên đĩa: {{disk}} · bản của bạn: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Kích thước trên đĩa: {{disk}}.",
+        "dialog.saveConflictGitHint" => "Sau khi bạn mở tệp, một lệnh git checkout, merge hoặc pull đã chạy trong kho này; nó có thể đã ghi lại tệp.",
+        "dialog.saveConflictOwnChoices" => "Có = giữ bản của bạn thành “{{copy}}” và tải bản trên đĩa vào tab này\nKhông = ghi đè tệp trên đĩa bằng bản của bạn (bản trên đĩa vẫn còn trong lịch sử phiên bản)\nHủy = không làm gì",
+        "projects.changedOnDisk" => "đã đổi trên đĩa",
+        "dialog.reloadedFromDisk" => "Đã tải lại {{name}} từ đĩa (bị thay đổi bên ngoài ứng dụng).",
+        "dialog.keptCopyAndReloaded" => "Bản của bạn đã được lưu thành “{{copy}}”; “{{name}}” đã được tải lại từ đĩa.",
         _ => return None,
     })
 }

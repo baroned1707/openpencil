@@ -50,6 +50,7 @@ mod load;
 mod load_report;
 #[cfg(test)]
 mod load_report_tests;
+mod streaming_save;
 pub mod version_backup;
 #[cfg(test)]
 #[path = "doc_io/work_family_tests.rs"]
@@ -60,7 +61,8 @@ pub use canonical_save::{
     canonical_document_bytes, write_canonical_document, CanonicalSaveSnapshot, StreamingSaveStats,
 };
 pub use clean_copy::{
-    copy_clean_document_with_editor_meta_to_path, copy_document_to_current_schema_path,
+    copy_clean_document_with_editor_meta_to_path,
+    copy_clean_document_with_editor_meta_to_path_hashed, copy_document_to_current_schema_path,
 };
 pub use create_new::{save_new_to_path, SaveNewError};
 pub use empty_file::{
@@ -75,6 +77,8 @@ pub use load::{
     load_editor_state_without_thumbnails,
 };
 pub use load_report::{DocumentLoadReport, LoadedEditorState};
+use streaming_save::save_serializable_document_with_thumbnails_to_path;
+pub use streaming_save::{probe_save_bytes, save_snapshot_to_path_hashed, save_to_path_hashed};
 
 /// Legacy sidecar path for a given `.op` / `.pen` file —
 /// `<path>.opmeta`. Public so compatibility tests and stale-sidecar
@@ -169,35 +173,6 @@ pub fn save_document_with_thumbnails_to_path(
     path: &std::path::Path,
 ) -> Result<(), DocIoError> {
     save_serializable_document_with_thumbnails_to_path(document, meta, thumbnails, path)
-}
-
-fn save_serializable_document_with_thumbnails_to_path<
-    D: serde::Serialize + jian_ops_schema::image_table::SaveImageOrder + ?Sized,
->(
-    document: &D,
-    meta: op_pen_loader::EditorMeta,
-    thumbnails: &jian_ops_schema::image_thumbs::ImageThumbSnapshot,
-    path: &std::path::Path,
-) -> Result<(), DocIoError> {
-    // Write through a sibling temp file so a crash mid-write doesn't
-    // leave a half-written file on disk.
-    let (tmp, file) = create_sibling_temp(path)?;
-    let write_result = (|| {
-        let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, file);
-        canonical_save::write_serializable_document_with_thumbnails(
-            &mut writer,
-            document,
-            meta,
-            thumbnails,
-        )?;
-        std::io::Write::flush(&mut writer).map_err(|e| DocIoError::Io(e.to_string()))?;
-        drop(writer);
-        commit_staged_document(&tmp, path)
-    })();
-    if write_result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    write_result
 }
 
 /// Atomically install a completed sibling `.op` file at its fixed destination.

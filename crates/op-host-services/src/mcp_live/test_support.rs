@@ -3,7 +3,7 @@
 //! that posts one request through the real `serve_connection` router.
 
 use super::*;
-use crate::disk_fingerprint::DiskFingerprint;
+use crate::disk_fingerprint::{DiskBaseline, DiskFingerprint};
 use crate::save_in_place::SavedInPlace;
 use std::path::PathBuf;
 
@@ -76,7 +76,7 @@ pub(super) struct TestResolver {
     /// The files as the host last read or wrote them. `None` keeps the trait
     /// default (the file as it is now is the baseline), so a test that wants
     /// the disk-change guard calls [`TestResolver::track_baselines`].
-    pub(super) baselines: Option<std::collections::HashMap<PathBuf, DiskFingerprint>>,
+    pub(super) baselines: Option<std::collections::HashMap<PathBuf, DiskBaseline>>,
     /// A Cmd+S write is still running, as the host reports it.
     pub(super) save_in_flight: bool,
 }
@@ -135,7 +135,7 @@ impl TestResolver {
             .documents
             .iter()
             .filter_map(|document| document.path.clone())
-            .filter_map(|path| Some((path.clone(), DiskFingerprint::capture(&path).ok()?)))
+            .filter_map(|path| Some((path.clone(), DiskFingerprint::capture(&path).ok()?.into())))
             .collect();
         self.baselines = Some(map);
     }
@@ -180,7 +180,8 @@ impl DocumentResolver for TestResolver {
             Some(map) => path.as_ref().and_then(|path| map.get(path).copied()),
             None => path
                 .as_deref()
-                .and_then(|path| DiskFingerprint::capture(path).ok()),
+                .and_then(|path| DiskFingerprint::capture(path).ok())
+                .map(DiskBaseline::from),
         };
         InPlaceSaveTarget {
             path,
@@ -286,7 +287,7 @@ pub(super) fn spawn_ui(
             }
             for (document, report) in outcome.saved_in_place {
                 if let Some(map) = resolver.baselines.as_mut() {
-                    map.insert(report.path.clone(), report.fingerprint);
+                    map.insert(report.path.clone(), report.baseline());
                 }
                 saved.push((document, report));
             }

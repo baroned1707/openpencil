@@ -52,6 +52,7 @@ fn file(label: &str, open: Option<u64>) -> ProjectFileView {
         folder: String::new(),
         kind: op_editor_core::ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: false,
     }
 }

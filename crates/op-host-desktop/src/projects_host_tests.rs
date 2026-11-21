@@ -106,6 +106,7 @@ fn builder_marks_open_files_and_keeps_unopened_ones_listed() {
         dirty: true,
         status: DocumentTabStatus::NeedsReview,
         active: true,
+        changed_on_disk: true,
     }];
     let root_for = |_: &Path| Some(PathBuf::from("/p/shop"));
     let projects = build_projects(&inputs(&roots, &listing, &open, &HashSet::new()), &root_for);
@@ -114,6 +115,8 @@ fn builder_marks_open_files_and_keeps_unopened_ones_listed() {
     assert_eq!(files.len(), 2);
     assert_eq!(files[0].open_id, Some(DocumentId(7)));
     assert!(files[0].dirty && files[0].active);
+    assert!(files[0].changed_on_disk, "the mark reaches the dock row");
+    assert!(!files[1].changed_on_disk);
     assert_eq!(files[0].status, DocumentTabStatus::NeedsReview);
     assert_eq!(files[1].open_id, None, "b is on disk but not open");
     assert_eq!(projects[0].needs_review_count(), 1);
@@ -130,6 +133,7 @@ fn an_open_file_outside_designs_still_shows_in_its_project() {
         dirty: false,
         status: DocumentTabStatus::Idle,
         active: false,
+        changed_on_disk: false,
     }];
     let root_for = |_: &Path| Some(PathBuf::from("/p/shop"));
     let projects = build_projects(

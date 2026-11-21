@@ -70,6 +70,7 @@ fn host() -> WidgetHostNative {
             folder: "designs".to_string(),
             kind: ProjectFileKind::Design,
             missing: false,
+            changed_on_disk: false,
             removable: false,
         }],
         ..ProjectView::default()

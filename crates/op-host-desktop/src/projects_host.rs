@@ -193,6 +193,8 @@ pub(crate) struct OpenDoc {
     pub dirty: bool,
     pub status: DocumentTabStatus,
     pub active: bool,
+    /// Its file changed on disk and the document was left alone.
+    pub changed_on_disk: bool,
 }
 
 /// `.op` design, or a `.fig` with its conversion status: a running or failed
@@ -315,6 +317,7 @@ pub(crate) fn build_projects(
                         dirty: doc.is_some_and(|d| d.dirty),
                         status: doc.map_or(DocumentTabStatus::Idle, |d| d.status),
                         active: doc.is_some_and(|d| d.active),
+                        changed_on_disk: doc.is_some_and(|d| d.changed_on_disk),
                     }
                 })
                 .collect();
@@ -429,6 +432,7 @@ impl ProjectsHostState {
             doc.dirty.hash(&mut hasher);
             (doc.status as u8).hash(&mut hasher);
             doc.active.hash(&mut hasher);
+            doc.changed_on_disk.hash(&mut hasher);
             root.hash(&mut hasher);
         }
         self.known.hash(&mut hasher);
@@ -479,6 +483,9 @@ impl DesktopApp {
             .zip(paths)
             .map(|(tab, path)| OpenDoc {
                 id: tab.id,
+                changed_on_disk: path
+                    .as_deref()
+                    .is_some_and(|path| self.disk_baselines.external.is_marked(path)),
                 path,
                 dirty: tab.dirty,
                 status: tab.status,

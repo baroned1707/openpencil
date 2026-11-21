@@ -6,13 +6,18 @@
 //! | file on disk vs the editor's record   | result                                |
 //! |----------------------------------------|---------------------------------------|
 //! | record matches                         | save, no prompt                       |
+//! | only touched / same bytes as the record, or the disk already holds my version | save, no prompt; the record is refreshed silently |
 //! | file missing                           | save (recreate), no prompt            |
-//! | changed, or no usable record           | ONE prompt: Overwrite / Save a copy / Cancel |
+//! | the tab's OWN file changed, or no usable record | ONE prompt that says why: Yes = keep my version as `<name>-copy.op` and load the disk version here, No = overwrite, Cancel |
+//! | another file (Save As) changed / unknown | ONE prompt: Overwrite / Save a copy / Cancel |
 //! | an own save to that path is in flight  | no prompt (already approved)          |
 
 use std::path::{Path, PathBuf};
 
-use super::conflict::{classify, default_ui, unique_copy_path, ConflictChoice, ConflictUi};
+use super::conflict::{
+    assess, classify, default_ui, unique_copy_path, Assessment, ConflictChoice, ConflictFacts,
+    ConflictUi, OwnFileQuestion, SaveConflict,
+};
 use super::{can_skip_unchanged_current_save, collaboration_fork_target_is_safe, EnqueueOutcome};
 use crate::DesktopApp;
 
@@ -22,6 +27,9 @@ enum SaveGuard {
     Cancel,
     /// Write what is on screen to this new, unused path instead.
     SaveCopy(PathBuf),
+    /// The user's version was kept as a copy and the disk version now stands
+    /// in the tab: there is nothing left to write.
+    ReloadedFromDisk,
 }
 
 impl DesktopApp {
@@ -65,6 +73,7 @@ impl DesktopApp {
         match self.guard_user_save(&path, ui) {
             SaveGuard::Proceed => {}
             SaveGuard::Cancel => return false,
+            SaveGuard::ReloadedFromDisk => return true,
             SaveGuard::SaveCopy(copy) => {
                 // A copy binds the document to a new file: that is the fork
                 // authority Save As needs, which plain Save does not.
@@ -157,6 +166,9 @@ impl DesktopApp {
         let (path, canonical_only) = match self.guard_user_save(&path, ui) {
             SaveGuard::Proceed => (path, canonical_only),
             SaveGuard::Cancel => return false,
+            // Only the tab's own file offers this, and Save As does not reach
+            // it; nothing to write either way.
+            SaveGuard::ReloadedFromDisk => return true,
             SaveGuard::SaveCopy(copy) => {
                 return self.save_as_target(copy, collaboration_bound, ui, true);
             }
@@ -175,7 +187,9 @@ impl DesktopApp {
     }
 
     /// Decide whether a user save to `path` may go ahead, asking once when the
-    /// file changed on disk or the editor has no usable record of it.
+    /// file changed on disk or the editor has no usable record of it. A file
+    /// that merely LOOKS changed (touched, or rewritten with the same bytes) is
+    /// not a change: the record is refreshed and the save goes ahead.
     fn guard_user_save(&mut self, path: &Path, ui: &mut dyn ConflictUi) -> SaveGuard {
         // A save of this document to this very path is already running or
         // queued: its own write is what the record is about to be refreshed
@@ -183,14 +197,23 @@ impl DesktopApp {
         if self.save_session.targets_path(path) {
             return SaveGuard::Proceed;
         }
-        let Some(conflict) = classify(self.disk_baselines.get(path), path) else {
-            return SaveGuard::Proceed;
+        let state = self.host.editor_state();
+        let assessment = assess(self.disk_baselines.get(path), path, || {
+            op_host_services::doc_io::probe_save_bytes(state).ok()
+        });
+        let (conflict, facts) = match assessment {
+            Assessment::Clear => return SaveGuard::Proceed,
+            Assessment::Refresh(refreshed) => {
+                self.disk_baselines.record(path, refreshed);
+                return SaveGuard::Proceed;
+            }
+            Assessment::Conflict(conflict, facts) => (conflict, facts),
         };
         let locale = self.host.editor_state().editor_ui.locale;
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
+        let name = file_name_of(path);
+        if self.current_path.as_deref() == Some(path) {
+            return self.guard_own_file(path, name, conflict, facts, ui);
+        }
         let choice = ui.ask(locale, &name, conflict);
         eprintln!(
             "[save] {} is {conflict:?}: the user chose {choice:?}",
@@ -198,7 +221,6 @@ impl DesktopApp {
         );
         match choice {
             ConflictChoice::Overwrite => SaveGuard::Proceed,
-            ConflictChoice::Cancel => SaveGuard::Cancel,
             ConflictChoice::SaveCopy => {
                 let default = unique_copy_path(path);
                 match ui.pick_copy_path(self.host.editor_state(), &default) {
@@ -206,6 +228,48 @@ impl DesktopApp {
                     None => SaveGuard::Cancel,
                 }
             }
+            ConflictChoice::Cancel | ConflictChoice::KeepMineAsCopyAndReload => SaveGuard::Cancel,
+        }
+    }
+
+    /// The tab's own file changed: say why, and offer to keep my version as a
+    /// copy and load the disk version (Yes), overwrite (No) or do nothing.
+    fn guard_own_file(
+        &mut self,
+        path: &Path,
+        name: String,
+        conflict: SaveConflict,
+        facts: ConflictFacts,
+        ui: &mut dyn ConflictUi,
+    ) -> SaveGuard {
+        let copy = unique_copy_path(path);
+        let question = OwnFileQuestion {
+            name,
+            conflict,
+            facts,
+            git_head_moved: facts.baseline_recorded_at.is_some_and(|recorded| {
+                op_host_services::git_activity::git_head_moved_since(path, recorded)
+            }),
+            copy_name: file_name_of(&copy),
+            now: std::time::SystemTime::now(),
+        };
+        let locale = self.host.editor_state().editor_ui.locale;
+        let choice = ui.ask_own_file(locale, &question);
+        eprintln!(
+            "[save] {} is {conflict:?} (git moved: {}): the user chose {choice:?}",
+            path.display(),
+            question.git_head_moved
+        );
+        match choice {
+            ConflictChoice::Overwrite => SaveGuard::Proceed,
+            ConflictChoice::KeepMineAsCopyAndReload => {
+                if self.keep_mine_as_copy_and_reload(path, &copy) {
+                    SaveGuard::ReloadedFromDisk
+                } else {
+                    SaveGuard::Cancel
+                }
+            }
+            ConflictChoice::Cancel | ConflictChoice::SaveCopy => SaveGuard::Cancel,
         }
     }
 
@@ -252,6 +316,16 @@ impl DesktopApp {
     }
 }
 
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
 #[cfg(test)]
 #[path = "conflict_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "conflict_content_tests.rs"]
+mod content_tests;

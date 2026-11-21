@@ -42,4 +42,7 @@ pub(super) fn is_strict_format_version(value: &str) -> bool {
 pub struct LoadedEditorState {
     pub state: op_editor_core::EditorState,
     pub report: DocumentLoadReport,
+    /// SHA-256 of the file bytes this state was parsed from; `None` for an
+    /// empty file, a blank document, or a file too large to hash.
+    pub content_hash: Option<crate::content_hash::ContentHash>,
 }

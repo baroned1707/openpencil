@@ -84,15 +84,50 @@ impl ProjectsPanel<'_> {
         row: &ProjectRow,
         right: f32,
     ) -> f32 {
+        self.paint_row_marker(
+            cx,
+            row,
+            right,
+            self.text.not_on_disk,
+            theme.muted_foreground,
+        )
+    }
+
+    /// The marker of an open file that changed on disk and was left alone:
+    /// the same slot as "not on disk", in the warning tone.
+    pub(super) fn paint_changed_on_disk(
+        &self,
+        cx: &mut PaintCx<'_>,
+        theme: &Theme,
+        row: &ProjectRow,
+        right: f32,
+    ) -> f32 {
+        self.paint_row_marker(
+            cx,
+            row,
+            right,
+            self.text.changed_on_disk,
+            theme.status_warning,
+        )
+    }
+
+    fn paint_row_marker(
+        &self,
+        cx: &mut PaintCx<'_>,
+        row: &ProjectRow,
+        right: f32,
+        text: &str,
+        color: crate::Color,
+    ) -> f32 {
         let rect = row.rect;
-        let width = text_metrics::measure_chrome(cx.backend, self.text.not_on_disk, MARKER_FONT);
+        let width = text_metrics::measure_chrome(cx.backend, text, MARKER_FONT);
         let left = right - width;
         draw_label(
             cx,
-            self.text.not_on_disk,
+            text,
             MARKER_FONT,
             400,
-            theme.muted_foreground,
+            color,
             Point2D::new(
                 left,
                 jian_widgets::centered_text_baseline_y(rect, MARKER_FONT),

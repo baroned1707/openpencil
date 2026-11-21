@@ -43,7 +43,10 @@ fn the_editors_own_write_becomes_the_baseline() {
     baselines.sweep(std::slice::from_ref(&file));
     std::fs::write(&file, b"saved by the editor").unwrap();
     baselines.record_from_disk(&file);
-    assert_eq!(baselines.get(&file), DiskFingerprint::capture(&file).ok());
+    assert_eq!(
+        baselines.get(&file).map(|b| b.fingerprint),
+        DiskFingerprint::capture(&file).ok()
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -59,10 +62,16 @@ fn a_renamed_file_keeps_its_record_and_a_stale_one_stays_stale() {
     baselines.rename(&old, &new);
     assert_eq!(baselines.get(&old), None);
     assert_eq!(baselines.get(&new), record);
-    assert_eq!(baselines.get(&new), DiskFingerprint::capture(&new).ok());
+    assert_eq!(
+        baselines.get(&new).map(|b| b.fingerprint),
+        DiskFingerprint::capture(&new).ok()
+    );
     baselines.mark_stale(&new);
     let renamed_again = dir.join("c.op");
     baselines.rename(&new, &renamed_again);
-    assert_eq!(baselines.get(&renamed_again), Some(DiskFingerprint::Stale));
+    assert_eq!(
+        baselines.get(&renamed_again).map(|b| b.fingerprint),
+        Some(DiskFingerprint::Stale)
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

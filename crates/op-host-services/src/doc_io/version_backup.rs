@@ -12,10 +12,21 @@
 //! A backup is best effort: [`backup_before_replace`] logs a failure and
 //! returns, it never blocks the user's save. Retention is bounded per file
 //! (newest 20) and across all files (512 MiB, oldest first); the newest
-//! version of a file is never pruned. Everything is created owner-only
-//! (0600 / 0700) and nothing is read or written through a symlink.
+//! version of a file is never pruned, and neither is the OLDEST version this
+//! process created for it (the file as it was before the session began).
+//! Everything is created owner-only (0600 / 0700) and nothing is read or
+//! written through a symlink.
+//!
+//! A script that saves twenty times in seven seconds must not push every older
+//! version out: an automatic writer (headless, MCP, autosave) that replaces
+//! bytes it wrote itself a moment ago, for the same kind of writer, keeps the
+//! first version of the burst and skips the rest ([`BackupOutcome::SkippedCoalesced`]).
+//! "Bytes it wrote itself" is checked against the fingerprint this process left
+//! at its last replace: anything else on disk is somebody else's version and is
+//! always kept. A user's Cmd+S / Save As is never coalesced.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -30,6 +41,9 @@ pub const DEFAULT_MAX_VERSIONS: usize = 20;
 pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 /// A file larger than this is not backed up (the log says so).
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+/// A burst of automatic writes within this long of the version that started it
+/// adds no further version.
+pub const COALESCE_WINDOW_MILLIS: u64 = 60_000;
 
 /// Retention and size limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +102,10 @@ pub enum BackupOutcome {
     /// A symlink or other non-regular entry: nothing is read through it. A
     /// rename over a symlink replaces the link, not the file it points to.
     SkippedNotRegular,
+    /// The bytes are this process's own previous write from the same kind of
+    /// automatic writer, less than a minute after the version that began the
+    /// burst: that version is kept, this intermediate one is not.
+    SkippedCoalesced,
 }
 
 /// Why a backup could not be made.
@@ -341,6 +359,20 @@ pub fn backup_existing(
             return Ok(BackupOutcome::SkippedIdentical);
         }
     }
+    let now_millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis());
+    if let Some(newest) = existing.last() {
+        let burst = read_burst_start(&sidecar_of(&dir.join(&newest.name)));
+        if may_coalesce(
+            written_by,
+            burst.as_ref(),
+            now_millis,
+            is_own_last_write(destination),
+        ) {
+            return Ok(BackupOutcome::SkippedCoalesced);
+        }
+    }
 
     let source = std::fs::File::open(destination).map_err(io_step("open destination"))?;
     let temporary = dir.join(format!(".incoming-{}.tmp", std::process::id()));
@@ -359,9 +391,6 @@ pub fn backup_existing(
         }
     };
 
-    let now_millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis());
     let mut offset = 0u128;
     let final_path = loop {
         let name = format!("{}-{bytes}.op", utc_stamp(now_millis + offset));
@@ -388,6 +417,7 @@ pub fn backup_existing(
     });
     let _ = write_text_file(&sidecar_of(&final_path), &sidecar.to_string());
 
+    note_session_oldest(&dir, &final_path);
     prune(history_root, &dir, limits);
     Ok(BackupOutcome::Created(final_path))
 }
@@ -403,16 +433,27 @@ fn remove_version(dir: &Path, version: &Version) {
 fn prune(history_root: &Path, own_dir: &Path, limits: &Limits) {
     let own = list_versions(own_dir);
     let keep = limits.max_versions.max(1);
-    if own.len() > keep {
-        for version in &own[..own.len() - keep] {
-            remove_version(own_dir, version);
+    let protected = session_oldest_of(own_dir);
+    let newest = own.last().map(|version| version.name.clone());
+    // The protected version counts toward the bound, it is just never the one
+    // removed: the oldest OTHER versions go first.
+    let mut excess = own.len().saturating_sub(keep);
+    for version in &own {
+        if excess == 0 {
+            break;
         }
+        if Some(&version.name) == protected.as_ref() || Some(&version.name) == newest.as_ref() {
+            continue;
+        }
+        remove_version(own_dir, version);
+        excess -= 1;
     }
 
     let Ok(folders) = std::fs::read_dir(history_root) else {
         return;
     };
-    // (folder, version, is the newest of its folder)
+    // (folder, version, never pruned: the newest of its folder, or the oldest
+    // this session created)
     let mut all: Vec<(PathBuf, Version, bool)> = Vec::new();
     for folder in folders.flatten() {
         let Ok(kind) = folder.file_type() else {
@@ -423,8 +464,10 @@ fn prune(history_root: &Path, own_dir: &Path, limits: &Limits) {
         }
         let versions = list_versions(&folder.path());
         let count = versions.len();
+        let protected = session_oldest_of(&folder.path());
         for (index, version) in versions.into_iter().enumerate() {
-            all.push((folder.path(), version, index + 1 == count));
+            let keeps = index + 1 == count || protected.as_ref() == Some(&version.name);
+            all.push((folder.path(), version, keeps));
         }
     }
     let mut total: u64 = all.iter().map(|(_, version, _)| version.bytes).sum();
@@ -442,6 +485,109 @@ fn prune(history_root: &Path, own_dir: &Path, limits: &Limits) {
         remove_version(folder, version);
         total = total.saturating_sub(version.bytes);
     }
+}
+
+/// What a burst-starting version's sidecar says.
+struct BurstStart {
+    written_by: String,
+    at_millis: u128,
+}
+
+fn read_burst_start(sidecar: &Path) -> Option<BurstStart> {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(sidecar).ok()?).ok()?;
+    Some(BurstStart {
+        written_by: value.get("writtenBy")?.as_str()?.to_string(),
+        at_millis: u128::from(value.get("backedUpAtUnixMillis")?.as_u64()?),
+    })
+}
+
+/// Whether the bytes about to be replaced need no version of their own: the
+/// writer is an automatic one, it is the same kind as the one that began the
+/// burst, the burst began under a minute ago, and the file on disk is what this
+/// process itself left there.
+fn may_coalesce(
+    written_by: WrittenBy,
+    burst: Option<&BurstStart>,
+    now_millis: u128,
+    disk_is_our_last_write: bool,
+) -> bool {
+    let automatic = matches!(
+        written_by,
+        WrittenBy::Headless | WrittenBy::Mcp | WrittenBy::Autosave
+    );
+    let Some(burst) = burst else {
+        return false;
+    };
+    automatic
+        && disk_is_our_last_write
+        && burst.written_by == written_by.as_str()
+        && now_millis.saturating_sub(burst.at_millis) < u128::from(COALESCE_WINDOW_MILLIS)
+}
+
+/// What this process left at each path it replaced, by canonical identity.
+static OWN_WRITES: Mutex<Option<HashMap<PathBuf, crate::disk_fingerprint::DiskFingerprint>>> =
+    Mutex::new(None);
+const MAX_TRACKED_PATHS: usize = 512;
+
+/// The file at `path` has just been replaced by this process: remember how it
+/// looked, so a later replace can tell its own bytes from somebody else's.
+pub fn note_own_write(path: &Path) {
+    if !version_history_enabled() {
+        return;
+    }
+    let Ok(fingerprint) = crate::disk_fingerprint::DiskFingerprint::capture(path) else {
+        return;
+    };
+    let identity = canonical_identity(path);
+    let mut guard = OWN_WRITES
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let map = guard.get_or_insert_with(HashMap::new);
+    if map.len() >= MAX_TRACKED_PATHS && !map.contains_key(&identity) {
+        map.clear();
+    }
+    map.insert(identity, fingerprint);
+}
+
+/// Whether the file at `path` is exactly what [`note_own_write`] recorded.
+fn is_own_last_write(path: &Path) -> bool {
+    let Ok(current) = crate::disk_fingerprint::DiskFingerprint::capture(path) else {
+        return false;
+    };
+    let guard = OWN_WRITES
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    guard
+        .as_ref()
+        .and_then(|map| map.get(&canonical_identity(path)))
+        == Some(&current)
+}
+
+/// The oldest version this process created for each history folder: the file
+/// as it was before the session began. Never pruned.
+static SESSION_OLDEST: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+
+fn note_session_oldest(dir: &Path, version: &Path) {
+    let Some(name) = version
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+    else {
+        return;
+    };
+    let mut guard = SESSION_OLDEST
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    guard
+        .get_or_insert_with(HashMap::new)
+        .entry(dir.to_path_buf())
+        .or_insert(name);
+}
+
+fn session_oldest_of(dir: &Path) -> Option<String> {
+    let guard = SESSION_OLDEST
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    guard.as_ref().and_then(|map| map.get(dir)).cloned()
 }
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -526,3 +672,7 @@ pub fn backup_before_replace(destination: &Path) {
 #[cfg(test)]
 #[path = "version_backup_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "version_backup_burst_tests.rs"]
+mod burst_tests;

@@ -30,10 +30,21 @@ impl DesktopApp {
         self.projects_host.published_key = None;
     }
 
+    /// How many dock scans have completed: a change means a rescan tick ran.
+    pub(crate) fn dock_scan_serial(&self) -> u64 {
+        self.projects_host.scan.completed_serial()
+    }
+
     /// The window gained or lost focus. Regaining it rescans (the user may have
     /// been changing files in Finder or a terminal) when the dock is showing.
     pub(crate) fn on_window_focus_changed(&mut self, focused: bool) {
         self.projects_host.focused = Some(focused);
+        if focused {
+            // Independent of the dock: a tab's file can change while the dock
+            // is folded. The check itself runs in the next frame's pump.
+            self.request_external_check();
+            self.request_redraw(false);
+        }
         if focused && self.projects_dock_visible() {
             self.rescan_after_own_operation();
             self.request_redraw(false);
@@ -42,7 +53,7 @@ impl DesktopApp {
 
     /// Whether the window has focus: the last focus event, else (before any
     /// event, or without a window in a headless test) what the window says.
-    fn window_focused(&self) -> bool {
+    pub(crate) fn window_focused(&self) -> bool {
         self.projects_host
             .focused
             .unwrap_or_else(|| self.window.as_ref().is_none_or(|window| window.has_focus()))

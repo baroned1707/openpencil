@@ -12,7 +12,7 @@ use op_editor_core::{DocumentId, DocumentTabStatus, EditorState};
 
 pub use crate::mcp_serve::document_listing::DocumentListing;
 
-use crate::disk_fingerprint::DiskFingerprint;
+use crate::disk_fingerprint::DiskBaseline;
 
 /// What the host knows about saving one document to its OWN file.
 #[derive(Debug, Clone, Default)]
@@ -21,7 +21,7 @@ pub struct InPlaceSaveTarget {
     pub path: Option<PathBuf>,
     /// The file as the editor last read or wrote it; `None` when the host has
     /// no record yet (the save is refused rather than guessed).
-    pub baseline: Option<DiskFingerprint>,
+    pub baseline: Option<DiskBaseline>,
     /// A Cmd+S / Save As write is still running.
     pub save_in_flight: bool,
 }
@@ -62,7 +62,8 @@ pub trait DocumentResolver {
             .and_then(|listing| listing.path);
         let baseline = path
             .as_deref()
-            .and_then(|path| DiskFingerprint::capture(path).ok());
+            .and_then(|path| crate::disk_fingerprint::DiskFingerprint::capture(path).ok())
+            .map(DiskBaseline::from);
         InPlaceSaveTarget {
             path,
             baseline,

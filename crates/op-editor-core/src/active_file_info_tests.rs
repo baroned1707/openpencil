@@ -15,6 +15,7 @@ fn row(label: &str, folder: &str, active: bool) -> ProjectFileView {
         folder: folder.to_string(),
         kind: ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: true,
     }
 }
@@ -114,10 +115,33 @@ fn the_git_branch_comes_from_the_git_panel() {
 }
 
 #[test]
+fn a_file_changed_on_disk_ranks_between_missing_and_edited() {
+    let mut ui = dock_ui(vec![row("hero.op", "", true)]);
+    ui.document_dirty = true;
+    ui.projects_panel.projects[0].files[0].changed_on_disk = true;
+    assert_eq!(
+        ActiveFileInfo::from_ui(&ui, "Untitled").save,
+        SaveState::ChangedOnDisk,
+        "outranks the plain unsaved-edits state"
+    );
+    ui.projects_panel.projects[0].files[0].missing = true;
+    assert_eq!(
+        ActiveFileInfo::from_ui(&ui, "Untitled").save,
+        SaveState::Missing,
+        "a file that is gone outranks it"
+    );
+}
+
+#[test]
 fn only_unsaved_states_show_the_unsaved_mark() {
     let mut info = ActiveFileInfo::default();
     assert!(!info.shows_unsaved_mark());
-    for save in [SaveState::Edited, SaveState::Untitled, SaveState::Missing] {
+    for save in [
+        SaveState::Edited,
+        SaveState::Untitled,
+        SaveState::Missing,
+        SaveState::ChangedOnDisk,
+    ] {
         info.save = save;
         assert!(info.shows_unsaved_mark(), "{save:?}");
     }

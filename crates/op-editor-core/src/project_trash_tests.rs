@@ -13,6 +13,7 @@ fn file(label: &str, removable: bool) -> ProjectFileView {
         folder: String::new(),
         kind: ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable,
     }
 }

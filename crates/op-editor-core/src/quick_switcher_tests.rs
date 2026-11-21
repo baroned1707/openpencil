@@ -24,6 +24,7 @@ fn file(label: &str, open: Option<u64>) -> ProjectFileView {
         folder: String::new(),
         kind: ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: false,
     }
 }

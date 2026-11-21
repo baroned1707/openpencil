@@ -46,6 +46,7 @@ const TEXT: ProjectsPanelText<'static> = ProjectsPanelText {
     cancel: "Cancel",
     new_here: "New design here",
     not_on_disk: "not on disk",
+    changed_on_disk: "changed on disk",
     close_file: "Close",
     open_no_project: "Open, not in a project",
 };

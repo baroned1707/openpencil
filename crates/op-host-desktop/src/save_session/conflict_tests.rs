@@ -6,29 +6,33 @@ use super::*;
 use crate::message_dialog::Choice;
 use crate::recovery_host::test_support::*;
 use op_editor_core::EditorState;
-use op_host_services::disk_fingerprint::DiskFingerprint;
+use op_host_services::disk_fingerprint::{DiskBaseline, DiskFingerprint};
 use op_host_services::doc_io::version_backup::{enable_version_history, versions_dir_for_document};
 
 /// Answers the questions from a script and records what was asked.
-struct FakeUi {
+pub(super) struct FakeUi {
     answers: Vec<ConflictChoice>,
     copy: Option<PathBuf>,
-    asked: Vec<SaveConflict>,
+    pub(super) asked: Vec<SaveConflict>,
     copy_defaults: Vec<PathBuf>,
+    /// What each question about a tab's own file said: the copy name, whether
+    /// the git hint was on, and the facts.
+    pub(super) own_questions: Vec<(String, bool, ConflictFacts)>,
 }
 
 impl FakeUi {
-    fn answering(answers: &[ConflictChoice]) -> Self {
+    pub(super) fn answering(answers: &[ConflictChoice]) -> Self {
         Self {
             answers: answers.to_vec(),
             copy: None,
             asked: Vec::new(),
             copy_defaults: Vec::new(),
+            own_questions: Vec::new(),
         }
     }
 
     /// Fails the test if a prompt appears.
-    fn silent() -> Self {
+    pub(super) fn silent() -> Self {
         Self::answering(&[])
     }
 }
@@ -45,16 +49,36 @@ impl ConflictUi for FakeUi {
         self.answers.remove(0)
     }
 
+    fn ask_own_file(
+        &mut self,
+        _: op_editor_core::Locale,
+        question: &OwnFileQuestion,
+    ) -> ConflictChoice {
+        self.asked.push(question.conflict);
+        self.own_questions.push((
+            question.copy_name.clone(),
+            question.git_head_moved,
+            question.facts,
+        ));
+        assert!(
+            !self.answers.is_empty(),
+            "unexpected prompt: {:?}",
+            question.conflict
+        );
+        self.answers.remove(0)
+    }
+
     fn pick_copy_path(&mut self, _: &EditorState, default: &Path) -> Option<PathBuf> {
         self.copy_defaults.push(default.to_path_buf());
         Some(self.copy.clone().unwrap_or_else(|| default.to_path_buf()))
     }
 }
 
-const EXTERNAL: &[u8] = b"{\"edited\":\"somewhere else\",\"padding\":\"xxxxxxxxxxxxxxxxxxxx\"}";
+pub(super) const EXTERNAL: &[u8] =
+    b"{\"edited\":\"somewhere else\",\"padding\":\"xxxxxxxxxxxxxxxxxxxx\"}";
 
 /// An app with `name` saved in a fresh work dir and open on screen.
-fn app_with_file(tag: &str, name: &str) -> (DesktopApp, PathBuf, PathBuf) {
+pub(super) fn app_with_file(tag: &str, name: &str) -> (DesktopApp, PathBuf, PathBuf) {
     let work = temp_dir(tag);
     let path = write_document(&work, name);
     let mut app = DesktopApp::new(None);
@@ -63,12 +87,12 @@ fn app_with_file(tag: &str, name: &str) -> (DesktopApp, PathBuf, PathBuf) {
 }
 
 /// Someone else rewrites the file (a later mtime guaranteed).
-fn rewrite_externally(path: &Path, bytes: &[u8]) {
+pub(super) fn rewrite_externally(path: &Path, bytes: &[u8]) {
     std::thread::sleep(std::time::Duration::from_millis(25));
     std::fs::write(path, bytes).unwrap();
 }
 
-fn saved_name(path: &Path) -> Option<String> {
+pub(super) fn saved_name(path: &Path) -> Option<String> {
     op_host_services::doc_io::load_editor_state(path, op_editor_core::Locale::EnUs)
         .unwrap()
         .doc
@@ -76,13 +100,13 @@ fn saved_name(path: &Path) -> Option<String> {
 }
 
 /// Cmd+S, then wait for the worker.
-fn save(app: &mut DesktopApp, ui: &mut FakeUi) -> (bool, bool) {
+pub(super) fn save(app: &mut DesktopApp, ui: &mut FakeUi) -> (bool, bool) {
     let queued = app.request_background_save_with(ui);
     (queued, app.finish_background_saves())
 }
 
 /// The kept versions of `path`, oldest first.
-fn kept_versions(path: &Path) -> Vec<Vec<u8>> {
+pub(super) fn kept_versions(path: &Path) -> Vec<Vec<u8>> {
     let dir = versions_dir_for_document(path).expect("settings dir");
     let mut names: Vec<_> = std::fs::read_dir(dir)
         .map(|listing| {
@@ -106,17 +130,17 @@ fn classify_covers_every_row_of_the_prompt_table() {
     let path = work.join("a.op");
     // A file that is gone is recreated whatever the record says.
     assert_eq!(classify(None, &path), None);
-    assert_eq!(classify(Some(DiskFingerprint::Stale), &path), None);
+    assert_eq!(classify(Some(DiskBaseline::stale()), &path), None);
     std::fs::write(&path, b"one").unwrap();
-    let known = DiskFingerprint::capture(&path).unwrap();
+    let known = DiskBaseline::from(DiskFingerprint::capture(&path).unwrap());
     assert_eq!(classify(Some(known), &path), None, "record matches");
     assert_eq!(classify(None, &path), Some(SaveConflict::Unconfirmed));
     assert_eq!(
-        classify(Some(DiskFingerprint::Stale), &path),
+        classify(Some(DiskBaseline::stale()), &path),
         Some(SaveConflict::Unconfirmed)
     );
     assert_eq!(
-        classify(Some(DiskFingerprint::Missing), &path),
+        classify(Some(DiskBaseline::from(DiskFingerprint::Missing)), &path),
         Some(SaveConflict::ChangedOnDisk),
         "a file appeared where none was"
     );
@@ -185,39 +209,6 @@ fn overwrite_writes_and_the_backup_holds_the_external_version() {
     assert_eq!(save(&mut app, &mut silent), (true, true));
     assert!(silent.asked.is_empty());
     let _ = std::fs::remove_dir_all(work);
-}
-
-#[test]
-fn save_a_copy_writes_name_copy_and_leaves_the_original() {
-    let (mut app, path, work) = app_with_file("copy", "a.op");
-    edit_active(&mut app, "mine");
-    rewrite_externally(&path, EXTERNAL);
-    let mut ui = FakeUi::answering(&[ConflictChoice::SaveCopy]);
-    assert_eq!(save(&mut app, &mut ui), (true, true));
-    let copy = work.join("a-copy.op");
-    assert_eq!(ui.copy_defaults, vec![copy.clone()]);
-    assert_eq!(
-        saved_name(&copy).as_deref(),
-        Some("mine"),
-        "what is on screen"
-    );
-    assert_eq!(
-        std::fs::read(&path).unwrap(),
-        EXTERNAL,
-        "original untouched"
-    );
-    assert_eq!(app.current_path.as_deref(), Some(copy.as_path()));
-    // The offered name is never one that exists.
-    let (mut app, path, work2) = app_with_file("copy-taken", "a.op");
-    std::fs::write(work2.join("a-copy.op"), b"taken").unwrap();
-    edit_active(&mut app, "mine");
-    rewrite_externally(&path, EXTERNAL);
-    let mut ui = FakeUi::answering(&[ConflictChoice::SaveCopy]);
-    let _ = save(&mut app, &mut ui);
-    assert_eq!(ui.copy_defaults, vec![work2.join("a-copy-2.op")]);
-    assert_eq!(std::fs::read(work2.join("a-copy.op")).unwrap(), b"taken");
-    let _ = std::fs::remove_dir_all(work);
-    let _ = std::fs::remove_dir_all(work2);
 }
 
 #[test]
@@ -327,18 +318,20 @@ fn every_open_path_records_the_baseline_of_the_loaded_file() {
     let mut app = DesktopApp::new(None);
     assert!(app.open_document_tab(first.clone()));
     assert_eq!(
-        app.disk_baselines.get(&first),
+        app.disk_baselines.get(&first).map(|b| b.fingerprint),
         DiskFingerprint::capture(&first).ok()
     );
-    assert!(matches!(
-        app.disk_baselines.get(&first),
-        Some(DiskFingerprint::Present { .. })
-    ));
+    assert!(
+        app.disk_baselines
+            .get(&first)
+            .is_some_and(|b| b.content.is_some()),
+        "the load recorded the hash of the bytes it read"
+    );
     // An empty file is initialised by the loader: the baseline is what it
     // wrote, not the zero-byte file it found.
     assert!(app.open_document_tab(empty.clone()));
     assert_eq!(
-        app.disk_baselines.get(&empty),
+        app.disk_baselines.get(&empty).map(|b| b.fingerprint),
         DiskFingerprint::capture(&empty).ok()
     );
     assert_eq!(classify(app.disk_baselines.get(&empty), &empty), None);
@@ -351,7 +344,7 @@ fn every_open_path_records_the_baseline_of_the_loaded_file() {
     }];
     assert!(app.open_recent_document(0));
     assert_eq!(
-        app.disk_baselines.get(&second),
+        app.disk_baselines.get(&second).map(|b| b.fingerprint),
         DiskFingerprint::capture(&second).ok()
     );
     let _ = std::fs::remove_dir_all(work);
@@ -365,21 +358,21 @@ fn the_load_baseline_is_stale_when_the_file_changed_during_the_load() {
     let before = DiskFingerprint::capture(&path).ok();
     let mut app = DesktopApp::new(None);
 
-    app.record_baseline_after_load(&path, &path, before, false);
-    assert_eq!(app.disk_baselines.get(&path), before);
+    app.record_baseline_after_load(&path, &path, before, false, None);
+    assert_eq!(app.disk_baselines.get(&path).map(|b| b.fingerprint), before);
 
     rewrite_externally(&path, b"changed while being read");
-    app.record_baseline_after_load(&path, &path, before, false);
-    assert_eq!(app.disk_baselines.get(&path), Some(DiskFingerprint::Stale));
+    app.record_baseline_after_load(&path, &path, before, false, None);
+    assert!(!app.disk_baselines.get(&path).unwrap().is_known());
     assert_eq!(
         classify(app.disk_baselines.get(&path), &path),
         Some(SaveConflict::Unconfirmed)
     );
 
     // The editor wrote the file itself during the load: trust what it left.
-    app.record_baseline_after_load(&path, &path, before, true);
+    app.record_baseline_after_load(&path, &path, before, true, None);
     assert_eq!(
-        app.disk_baselines.get(&path),
+        app.disk_baselines.get(&path).map(|b| b.fingerprint),
         DiskFingerprint::capture(&path).ok()
     );
     let _ = std::fs::remove_dir_all(work);
@@ -447,10 +440,10 @@ fn a_recovery_restore_binds_a_stale_baseline_so_the_first_save_asks() {
     let mut app = app_with_recovery(&recovery, "Lnew", std::process::id());
     assert_eq!(app.offer_recovery_with(|_, _| Some(Choice::Yes)), 1);
     assert_eq!(app.current_path.as_deref(), Some(path.as_path()), "bound");
-    assert_eq!(app.disk_baselines.get(&path), Some(DiskFingerprint::Stale));
+    assert!(!app.disk_baselines.get(&path).unwrap().is_known());
     // The per-frame sweep must not "fix" it from the file's current state.
     app.sweep_disk_baselines();
-    assert_eq!(app.disk_baselines.get(&path), Some(DiskFingerprint::Stale));
+    assert!(!app.disk_baselines.get(&path).unwrap().is_known());
 
     let before = std::fs::read(&path).unwrap();
     let mut ui = FakeUi::answering(&[ConflictChoice::Cancel]);

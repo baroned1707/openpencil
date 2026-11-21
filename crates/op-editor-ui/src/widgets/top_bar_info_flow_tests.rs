@@ -109,6 +109,7 @@ fn state_on_file(path: Option<&str>) -> EditorState {
                 folder: String::new(),
                 kind: ProjectFileKind::Design,
                 missing: false,
+                changed_on_disk: false,
                 removable: true,
             }],
             ..ProjectView::default()

@@ -65,6 +65,10 @@ pub struct ProjectFileView {
     /// outside the app). The tab keeps its document; the dock marks the row so
     /// the user can Save As.
     pub missing: bool,
+    /// The file is open in a tab, changed on disk since the editor last read or
+    /// wrote it, and the tab was left alone because it has unsaved edits or a
+    /// live agent run. The next Save asks what to do.
+    pub changed_on_disk: bool,
     /// The host can move this row's file to the Trash: an `.op` design on a
     /// platform with a Trash backend. The dock offers the action only then; the
     /// host re-validates before it acts.
@@ -285,6 +289,7 @@ mod tests {
             folder: String::new(),
             kind: ProjectFileKind::Design,
             missing: false,
+            changed_on_disk: false,
             removable: false,
         }
     }

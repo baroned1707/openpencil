@@ -146,7 +146,8 @@ fn retention_by_count_drops_the_oldest_and_keeps_the_newest() {
 }
 
 #[test]
-fn retention_by_total_size_prunes_oldest_first_and_never_the_newest_of_a_file() {
+fn retention_by_total_size_prunes_oldest_first_and_never_the_newest_or_the_sessions_oldest_of_a_file(
+) {
     let dir = scratch("total");
     let history = dir.join("history");
     let first = dir.join("first.op");
@@ -166,22 +167,24 @@ fn retention_by_total_size_prunes_oldest_first_and_never_the_newest_of_a_file() 
     assert_eq!(versions_of(&history, &first).len(), 3);
     assert_eq!(versions_of(&history, &second).len(), 2);
 
-    // Five 100-byte versions; a 250-byte cap leaves two, and a cap of 1 byte
-    // still leaves the newest of each file.
+    // Five 100-byte versions. The first version this session made of each file
+    // (a / x) and the newest of each (c / y) are never pruned, so even a
+    // 250-byte cap, and a cap of 1 byte, leave those four: only the middle
+    // version of `first` could go.
     let tight = Limits {
         max_total_bytes: 250,
         ..limits()
     };
     prune(&history, &versions_dir_in(&history, &first), &tight);
     let remaining = versions_of(&history, &first).len() + versions_of(&history, &second).len();
-    assert_eq!(remaining, 2, "oldest versions went first");
+    assert_eq!(remaining, 4, "only the unprotected middle version went");
     let tiny = Limits {
         max_total_bytes: 1,
         ..limits()
     };
     prune(&history, &versions_dir_in(&history, &first), &tiny);
-    assert_eq!(versions_of(&history, &first).len(), 1);
-    assert_eq!(versions_of(&history, &second).len(), 1);
+    assert_eq!(versions_of(&history, &first).len(), 2);
+    assert_eq!(versions_of(&history, &second).len(), 2);
     assert_eq!(content_of_newest(&history, &first), vec![b'c'; 100]);
     assert_eq!(content_of_newest(&history, &second), vec![b'y'; 100]);
     let _ = std::fs::remove_dir_all(dir);

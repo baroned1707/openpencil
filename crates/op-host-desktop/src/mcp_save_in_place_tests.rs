@@ -62,7 +62,7 @@ fn save_document_without_file_path_saves_in_place_and_clears_dirty() {
     assert!(!app.host.editor_state().editor_ui.document_tabs[0].dirty);
     assert!(files_in(&recovery).is_empty(), "{:?}", files_in(&recovery));
     assert_eq!(
-        app.disk_baselines.get(&file),
+        app.disk_baselines.get(&file).map(|b| b.fingerprint),
         DiskFingerprint::capture(&file).ok()
     );
     let _ = std::fs::remove_dir_all(work);
@@ -116,6 +116,27 @@ fn a_file_changed_behind_the_editor_is_refused_end_to_end() {
     let _ = std::fs::remove_dir_all(recovery);
 }
 
+/// Invariant: a file git only touched (the same bytes, a new inode) is not a
+/// conflict for an agent's save either, and the real change next to it still is.
+#[test]
+fn a_file_rewritten_with_the_same_bytes_does_not_stop_the_agents_save() {
+    let (mut app, port, file, work, recovery) = app_with_file_and_server("mcp-save-touched");
+    app.poll_mcp_server();
+    edit_active(&mut app, "agent-edit");
+    let before = DiskFingerprint::capture(&file).unwrap();
+    let replacement = file.with_extension("op.tmp");
+    std::fs::copy(&file, &replacement).unwrap();
+    std::fs::rename(&replacement, &file).unwrap();
+    assert_ne!(DiskFingerprint::capture(&file).unwrap(), before);
+
+    let response = save_without_file_path(&mut app, port);
+
+    assert!(!response.contains(r#""isError":true"#), "{response}");
+    assert_eq!(saved_name(&file).as_deref(), Some("agent-edit"));
+    let _ = std::fs::remove_dir_all(work);
+    let _ = std::fs::remove_dir_all(recovery);
+}
+
 #[test]
 fn an_untitled_document_gets_the_actionable_error_end_to_end() {
     let (mut app, port) = app_with_live_server();
@@ -160,7 +181,7 @@ fn save_document_with_its_own_file_path_saves_in_place_and_clears_dirty() {
     assert_eq!(saved_name(&file).as_deref(), Some("agent-edit"));
     assert!(!app.document_is_dirty());
     assert_eq!(
-        app.disk_baselines.get(&file),
+        app.disk_baselines.get(&file).map(|b| b.fingerprint),
         DiskFingerprint::capture(&file).ok()
     );
     let _ = std::fs::remove_dir_all(work);

@@ -120,6 +120,11 @@ impl DesktopApp {
         if self.publish_document_tabs() {
             self.redraw_dirty = true;
         }
+        // After the saves were polled (our own rename is not an outside
+        // change) and the runs were pumped (a live run is not "clean").
+        if self.pump_external_changes() {
+            self.redraw_dirty = true;
+        }
         // Drain a pending Cancel from the Code panel FIRST so a
         // canceled run is flagged before launch (a same-frame
         // Regenerate replaces it) and before pump (its remaining

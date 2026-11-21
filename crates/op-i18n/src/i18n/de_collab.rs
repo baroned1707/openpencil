@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "„{{name}}“ wurde außerhalb des Editors geändert, seit du die Datei geöffnet oder zuletzt gespeichert hast. Speicherst du jetzt, wird diese Version ersetzt; eine Kopie bleibt im Versionsverlauf des Editors erhalten.\n\nJa = Überschreiben · Nein = Kopie speichern · Abbrechen = Nicht speichern.",
         "dialog.saveConflictUnknownBody" => "Der Editor kann nicht bestätigen, dass „{{name}}“ auf dem Datenträger unverändert ist (das Dokument wurde wiederhergestellt oder sein Zustand nie erfasst). Speicherst du jetzt, wird die Datei ersetzt; eine Kopie der alten Version bleibt im Versionsverlauf des Editors erhalten.\n\nJa = Überschreiben · Nein = Kopie speichern · Abbrechen = Nicht speichern.",
         "dialog.autosaveChangedOnDisk" => "Nicht gespeichert: „{{name}}“ wurde auf dem Datenträger geändert. Wähle mit Speichern, wie es weitergeht.",
+        "dialog.saveConflictOwnChangedBody" => "„{{name}}“ wurde um {{time}} auf dem Datenträger geändert ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "Der Editor kann nicht bestätigen, dass „{{name}}“ noch dem entspricht, was Sie geöffnet haben (wiederhergestellt oder der Zustand wurde nie erfasst).",
+        "dialog.saveConflictSizes" => "Größe auf dem Datenträger: {{disk}} · Ihre Version: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Größe auf dem Datenträger: {{disk}}.",
+        "dialog.saveConflictGitHint" => "Nach dem Öffnen der Datei lief in diesem Repository ein git checkout, merge oder pull; die Datei wurde möglicherweise neu geschrieben.",
+        "dialog.saveConflictOwnChoices" => "Ja = Ihre Version als „{{copy}}“ behalten und die Version vom Datenträger in diesen Tab laden\nNein = die Datei auf dem Datenträger mit Ihrer Version überschreiben (die Version vom Datenträger bleibt im Versionsverlauf)\nAbbrechen = nichts tun",
+        "projects.changedOnDisk" => "auf dem Datenträger geändert",
+        "dialog.reloadedFromDisk" => "{{name}} wurde vom Datenträger neu geladen (außerhalb der App geändert).",
+        "dialog.keptCopyAndReloaded" => "Ihre Version wurde als „{{copy}}“ gespeichert; „{{name}}“ wurde vom Datenträger neu geladen.",
         _ => return None,
     })
 }

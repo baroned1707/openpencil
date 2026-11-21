@@ -236,6 +236,9 @@ pub(crate) struct LoadedDocument {
     /// `doc_io::empty_file`): it is already formatted on disk, or could not
     /// be and is unsaved.
     pub(crate) empty_file: Option<EmptyFileOutcome>,
+    /// SHA-256 of the file bytes the document was parsed from, for the disk
+    /// baseline; `None` when there were none (empty file) or the file is huge.
+    pub(crate) content_hash: Option<op_host_services::content_hash::ContentHash>,
 }
 
 /// Read `path` for an open. `initialize_empty` is the user-facing open path's
@@ -288,6 +291,7 @@ pub(crate) fn load_document(
     });
     crate::heap_pressure::schedule_relief("document load parse");
     let OpenedEditorState { loaded, empty_file } = opened?;
+    let content_hash = loaded.content_hash;
     let mut state = loaded.state;
     if carry_app_preferences {
         preserve_app_preferences(host.editor_state(), &mut state);
@@ -315,6 +319,7 @@ pub(crate) fn load_document(
         thumbs,
         open_in_normal_mode,
         empty_file,
+        content_hash,
     }))
 }
 
@@ -333,6 +338,7 @@ fn load_into_host(
         thumbs,
         open_in_normal_mode,
         empty_file: _,
+        content_hash: _,
     } = loaded;
     if !host.replace_editor_state(state) {
         return Ok(None);

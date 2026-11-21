@@ -64,6 +64,7 @@ pub fn text(state: &EditorState) -> ProjectsPanelText<'static> {
         cancel: translate(ui, "common.cancel"),
         new_here: translate(ui, "projects.newDesignHere"),
         not_on_disk: translate(ui, "projects.notOnDisk"),
+        changed_on_disk: translate(ui, "projects.changedOnDisk"),
         close_file: translate(ui, "common.close"),
         open_no_project: translate(ui, "projects.openNoProject"),
     }
@@ -522,11 +523,11 @@ pub fn scroll(
 }
 
 #[cfg(test)]
-#[path = "projects_open_tests.rs"]
-mod projects_open_tests;
-#[cfg(test)]
 #[path = "projects_loose_tests.rs"]
 mod projects_loose_tests;
+#[cfg(test)]
+#[path = "projects_open_tests.rs"]
+mod projects_open_tests;
 #[cfg(test)]
 #[path = "projects_panel_flow_tests.rs"]
 pub(crate) mod projects_panel_flow_tests;

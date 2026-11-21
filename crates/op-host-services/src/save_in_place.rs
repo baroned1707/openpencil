@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 
 use op_editor_core::{CollabEditSource, CollabGateAction, CollabGatePolicy, EditorState};
 
-use crate::disk_fingerprint::{check_unchanged, DiskCheckError, DiskFingerprint};
+use crate::content_hash::ContentHash;
+use crate::disk_fingerprint::{check_unchanged, DiskBaseline, DiskCheckError, DiskFingerprint};
 use crate::doc_io::DocIoError;
 
 /// What a successful in-place save did.
@@ -33,6 +34,15 @@ pub struct SavedInPlace {
     pub dirty_before: bool,
     /// The file as the editor left it, to become the new baseline.
     pub fingerprint: DiskFingerprint,
+    /// Hash of the bytes the write produced, when the writer reported it.
+    pub content_hash: Option<ContentHash>,
+}
+
+impl SavedInPlace {
+    /// The record the next check of this file is made against.
+    pub fn baseline(&self) -> DiskBaseline {
+        DiskBaseline::new(self.fingerprint, self.content_hash)
+    }
 }
 
 /// Why nothing was written.
@@ -154,9 +164,11 @@ pub fn result_json(saved: &SavedInPlace, document_id: &str) -> String {
 pub fn save_in_place(
     state: &mut EditorState,
     path: Option<&Path>,
-    baseline: Option<&DiskFingerprint>,
+    baseline: Option<&DiskBaseline>,
 ) -> Result<SavedInPlace, SaveInPlaceError> {
-    save_in_place_with(state, path, baseline, crate::doc_io::save_to_path)
+    save_in_place_with(state, path, baseline, |state, path| {
+        crate::doc_io::save_to_path_hashed(state, path).map(Some)
+    })
 }
 
 /// [`save_in_place`] for a host that may have a Cmd+S / Save As write still
@@ -166,7 +178,7 @@ pub fn save_in_place(
 pub fn save_in_place_unless_busy(
     state: &mut EditorState,
     path: Option<&Path>,
-    baseline: Option<&DiskFingerprint>,
+    baseline: Option<&DiskBaseline>,
     save_in_flight: bool,
 ) -> Result<SavedInPlace, SaveInPlaceError> {
     if path.is_some() && save_in_flight {
@@ -179,8 +191,8 @@ pub fn save_in_place_unless_busy(
 pub fn save_in_place_with(
     state: &mut EditorState,
     path: Option<&Path>,
-    baseline: Option<&DiskFingerprint>,
-    write: impl FnOnce(&EditorState, &Path) -> Result<(), DocIoError>,
+    baseline: Option<&DiskBaseline>,
+    write: impl FnOnce(&EditorState, &Path) -> Result<Option<ContentHash>, DocIoError>,
 ) -> Result<SavedInPlace, SaveInPlaceError> {
     let path = path.ok_or(SaveInPlaceError::Untitled)?;
     if CollabGatePolicy::from(&state.editor_ui.collab)
@@ -192,7 +204,13 @@ pub fn save_in_place_with(
     let baseline = baseline.ok_or_else(|| SaveInPlaceError::BaselineUnknown {
         path: path.to_path_buf(),
     })?;
-    check_unchanged(baseline, path).map_err(|error| match error {
+    // A file that only looks different (touched, or rewritten with the same
+    // bytes) is not a conflict; the bytes to write are worked out only when
+    // that content check cannot decide.
+    check_unchanged(baseline, path, || {
+        crate::doc_io::probe_save_bytes(state).ok()
+    })
+    .map_err(|error| match error {
         DiskCheckError::Changed => SaveInPlaceError::ChangedOnDisk {
             path: path.to_path_buf(),
         },
@@ -204,12 +222,13 @@ pub fn save_in_place_with(
     let dirty_before = state.is_dirty();
     // An outer caller (the autosave) may already have named itself the origin.
     use crate::doc_io::version_backup::{with_default_origin, WrittenBy};
-    with_default_origin(WrittenBy::Mcp, || write(state, path)).map_err(|error| {
-        SaveInPlaceError::Write {
-            path: path.to_path_buf(),
-            detail: error.to_string(),
-        }
-    })?;
+    let content_hash =
+        with_default_origin(WrittenBy::Mcp, || write(state, path)).map_err(|error| {
+            SaveInPlaceError::Write {
+                path: path.to_path_buf(),
+                detail: error.to_string(),
+            }
+        })?;
     // Written: now, and only now, the document is the file.
     state.mark_saved_revision();
     crate::doc_io::set_file_name_display(state, Some(path));
@@ -226,6 +245,7 @@ pub fn save_in_place_with(
         bytes,
         dirty_before,
         fingerprint,
+        content_hash,
     })
 }
 

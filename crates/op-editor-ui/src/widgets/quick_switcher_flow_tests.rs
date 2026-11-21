@@ -32,6 +32,7 @@ fn state() -> EditorState {
             folder: String::new(),
             kind: ProjectFileKind::Design,
             missing: false,
+            changed_on_disk: false,
             removable: false,
         }],
         ..ProjectView::default()

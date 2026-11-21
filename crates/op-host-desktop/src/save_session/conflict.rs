@@ -9,8 +9,14 @@
 //! wires it into the save flow.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
-use op_host_services::disk_fingerprint::DiskFingerprint;
+use op_host_services::content_hash::WriteProbe;
+use op_host_services::disk_fingerprint::{DiskBaseline, DiskFingerprint};
+use op_host_services::disk_verdict::{judge_observed, DiskVerdict};
+
+use super::conflict_message::own_file_body;
+pub(crate) use super::conflict_message::OwnFileQuestion;
 
 /// Why the editor will not overwrite without asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,24 +32,89 @@ pub(crate) enum SaveConflict {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConflictChoice {
     Overwrite,
+    /// Save As onto another file: write a copy elsewhere (picker).
     SaveCopy,
+    /// The tab's own file: save MY version as `<name>-copy.op`, then load the
+    /// disk version into the tab. Nothing is lost.
+    KeepMineAsCopyAndReload,
     Cancel,
 }
 
+/// What the check found out about the file, for the question put to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ConflictFacts {
+    /// The file as it is now.
+    pub(crate) disk: DiskFingerprint,
+    /// Length of the version the editor would write, when it worked it out.
+    pub(crate) would_write_len: Option<u64>,
+    /// When the editor last knew the file matched its record.
+    pub(crate) baseline_recorded_at: Option<SystemTime>,
+}
+
+/// The check's result: save, save after quietly refreshing the record, or ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Assessment {
+    Clear,
+    /// Only touched, or rewritten with identical bytes: not a conflict. The
+    /// record to keep from now on.
+    Refresh(DiskBaseline),
+    Conflict(SaveConflict, ConflictFacts),
+}
+
 /// Whether saving to `path` needs the user's say, given the editor's record of
-/// the file. A file that is gone is simply recreated (nothing to destroy).
-pub(crate) fn classify(baseline: Option<DiskFingerprint>, path: &Path) -> Option<SaveConflict> {
+/// the file. A file that is gone is simply recreated (nothing to destroy). A
+/// file whose fingerprint differs is read ONCE (see `disk_verdict`): touched or
+/// identical content, or content equal to what is about to be written
+/// (`would_write`, worked out only then), is no conflict.
+pub(crate) fn assess(
+    baseline: Option<DiskBaseline>,
+    path: &Path,
+    would_write: impl FnOnce() -> Option<WriteProbe>,
+) -> Assessment {
+    let unconfirmed = |disk| {
+        Assessment::Conflict(
+            SaveConflict::Unconfirmed,
+            ConflictFacts {
+                disk,
+                would_write_len: None,
+                baseline_recorded_at: None,
+            },
+        )
+    };
     let current = match DiskFingerprint::capture(path) {
         Ok(current) => current,
-        Err(_) => return Some(SaveConflict::Unconfirmed),
+        Err(_) => return unconfirmed(DiskFingerprint::Missing),
     };
     if current == DiskFingerprint::Missing {
-        return None;
+        return Assessment::Clear;
     }
-    match baseline {
-        None | Some(DiskFingerprint::Stale) => Some(SaveConflict::Unconfirmed),
-        Some(known) if known == current => None,
-        Some(_) => Some(SaveConflict::ChangedOnDisk),
+    let known = match baseline {
+        Some(known) if known.is_known() => known,
+        _ => return unconfirmed(current),
+    };
+    match judge_observed(&known, current, path, would_write) {
+        DiskVerdict::Unchanged | DiskVerdict::WouldWriteSame | DiskVerdict::Missing => {
+            Assessment::Clear
+        }
+        DiskVerdict::Touched(refreshed) => Assessment::Refresh(refreshed),
+        DiskVerdict::Changed(changed) => Assessment::Conflict(
+            SaveConflict::ChangedOnDisk,
+            ConflictFacts {
+                disk: changed.current,
+                would_write_len: changed.would_write_len,
+                baseline_recorded_at: Some(known.recorded_at),
+            },
+        ),
+        DiskVerdict::Unreadable(_) => unconfirmed(current),
+    }
+}
+
+/// [`assess`] without a "bytes to write" probe, reduced to the question "must
+/// the user be asked?".
+pub(crate) fn classify(baseline: Option<DiskBaseline>, path: &Path) -> Option<SaveConflict> {
+    match assess(baseline, path, || None) {
+        Assessment::Conflict(conflict, _) => Some(conflict),
+        Assessment::Clear | Assessment::Refresh(_) => None,
     }
 }
 
@@ -74,11 +145,20 @@ pub(crate) fn unique_copy_path(path: &Path) -> PathBuf {
 /// How the question is asked; the desktop uses native dialogs, tests inject
 /// the answers.
 pub(crate) trait ConflictUi {
+    /// Save As onto ANOTHER existing file the editor cannot vouch for. The
+    /// answer is `Overwrite`, `SaveCopy` or `Cancel`.
     fn ask(
         &mut self,
         locale: op_editor_core::Locale,
         name: &str,
         conflict: SaveConflict,
+    ) -> ConflictChoice;
+    /// The tab's OWN file changed on disk. The answer is
+    /// `KeepMineAsCopyAndReload`, `Overwrite` or `Cancel`.
+    fn ask_own_file(
+        &mut self,
+        locale: op_editor_core::Locale,
+        question: &OwnFileQuestion,
     ) -> ConflictChoice;
     /// The Save As picker for a copy, pre-filled with `default`.
     fn pick_copy_path(
@@ -88,10 +168,13 @@ pub(crate) trait ConflictUi {
     ) -> Option<PathBuf>;
 }
 
-/// Native dialogs. Yes = Overwrite, No = Save a copy, Cancel = Cancel (the
-/// body says so, in the user's language). A dialog that cannot be shown
-/// (`None`: Linux with no zenity / kdialog) cancels: unlike the unsaved-changes
-/// prompts, falling back to "save anyway" here would destroy the other version.
+/// Native dialogs. A dialog that cannot be shown (`None`: Linux with no zenity
+/// / kdialog) cancels: unlike the unsaved-changes prompts, falling back to
+/// "save anyway" here would destroy the other version.
+///
+/// Save As onto another file: Yes = Overwrite, No = Save a copy, Cancel.
+/// The tab's own file: Yes = keep MY version as a copy and load the disk
+/// version, No = Overwrite, Cancel. The body says so, in the user's language.
 #[cfg_attr(test, allow(dead_code))]
 pub(crate) struct NativeConflictUi;
 
@@ -114,6 +197,22 @@ impl ConflictUi for NativeConflictUi {
         ) {
             Some(crate::message_dialog::Choice::Yes) => ConflictChoice::Overwrite,
             Some(crate::message_dialog::Choice::No) => ConflictChoice::SaveCopy,
+            Some(crate::message_dialog::Choice::Cancel) | None => ConflictChoice::Cancel,
+        }
+    }
+
+    fn ask_own_file(
+        &mut self,
+        locale: op_editor_core::Locale,
+        question: &OwnFileQuestion,
+    ) -> ConflictChoice {
+        match crate::message_dialog::ask_yes_no_cancel(
+            op_i18n::translate(locale, "dialog.saveConflictTitle"),
+            &own_file_body(locale, question),
+            rfd::MessageLevel::Warning,
+        ) {
+            Some(crate::message_dialog::Choice::Yes) => ConflictChoice::KeepMineAsCopyAndReload,
+            Some(crate::message_dialog::Choice::No) => ConflictChoice::Overwrite,
             Some(crate::message_dialog::Choice::Cancel) | None => ConflictChoice::Cancel,
         }
     }
@@ -144,12 +243,24 @@ impl ConflictUi for RefusingConflictUi {
         ConflictChoice::Cancel
     }
 
+    fn ask_own_file(
+        &mut self,
+        _: op_editor_core::Locale,
+        question: &OwnFileQuestion,
+    ) -> ConflictChoice {
+        eprintln!(
+            "[test] unexpected save-conflict prompt for {}: {:?}",
+            question.name, question.conflict
+        );
+        ConflictChoice::Cancel
+    }
+
     fn pick_copy_path(&mut self, _: &op_editor_core::EditorState, _: &Path) -> Option<PathBuf> {
         None
     }
 }
 
-/// Answers Overwrite to every question and counts them, for tests of flows
+/// Answers "Overwrite" to every question and counts them, for tests of flows
 /// where the first save after a recovery is expected to ask.
 #[cfg(test)]
 #[derive(Default)]
@@ -160,6 +271,11 @@ pub(crate) struct OverwritingConflictUi {
 #[cfg(test)]
 impl ConflictUi for OverwritingConflictUi {
     fn ask(&mut self, _: op_editor_core::Locale, _: &str, _: SaveConflict) -> ConflictChoice {
+        self.asked += 1;
+        ConflictChoice::Overwrite
+    }
+
+    fn ask_own_file(&mut self, _: op_editor_core::Locale, _: &OwnFileQuestion) -> ConflictChoice {
         self.asked += 1;
         ConflictChoice::Overwrite
     }

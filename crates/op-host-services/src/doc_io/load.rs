@@ -57,6 +57,7 @@ pub fn load_editor_state_with_report(
             embedded_meta,
             report,
             path,
+            None,
         ));
     }
     // SAFETY: The map is read-only and lives through this synchronous parse.
@@ -72,12 +73,17 @@ pub fn load_editor_state_with_report(
                 .replace("{{detail}}", &error.to_string()),
         )
     })?;
+    // The bytes are already mapped: hash them for the disk baseline (see
+    // `crate::disk_verdict`). A file too large to hash has no hash.
+    let content_hash = (file_len <= crate::content_hash::MAX_HASHED_BYTES)
+        .then(|| crate::content_hash::hash_bytes(bytes.as_ref()));
     let (state, embedded_meta, report) = parse_editor_state_source(src, locale)?;
     Ok(finish_loaded_state_with_report(
         state,
         embedded_meta,
         report,
         path,
+        content_hash,
     ))
 }
 
@@ -153,6 +159,7 @@ fn finish_loaded_state_with_report(
     embedded_meta: Option<EditorMeta>,
     mut report: DocumentLoadReport,
     path: &std::path::Path,
+    content_hash: Option<crate::content_hash::ContentHash>,
 ) -> LoadedEditorState {
     let sidecar_meta = embedded_meta
         .is_none()
@@ -162,6 +169,7 @@ fn finish_loaded_state_with_report(
     LoadedEditorState {
         state: finish_loaded_state(state, embedded_meta.or(sidecar_meta)),
         report,
+        content_hash,
     }
 }
 

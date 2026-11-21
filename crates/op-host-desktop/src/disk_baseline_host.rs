@@ -15,14 +15,26 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use op_host_services::disk_fingerprint::DiskFingerprint;
+use op_host_services::content_hash::ContentHash;
+use op_host_services::disk_fingerprint::{DiskBaseline, DiskFingerprint};
 
 use crate::DesktopApp;
+
+#[path = "external_change.rs"]
+pub(crate) mod external_change;
+#[path = "external_change_host.rs"]
+mod external_change_host;
+#[path = "external_reload_host.rs"]
+pub(crate) mod external_reload_host;
+
+use external_change::ExternalWatch;
 
 /// The recorded on-disk state of every file an open tab is bound to.
 #[derive(Default)]
 pub(crate) struct DiskBaselines {
-    entries: HashMap<PathBuf, DiskFingerprint>,
+    entries: HashMap<PathBuf, DiskBaseline>,
+    /// What the external-change check knows (`external_change.rs`).
+    pub(crate) external: ExternalWatch,
 }
 
 impl DiskBaselines {
@@ -30,24 +42,29 @@ impl DiskBaselines {
     /// none yet. `open` is every path some tab is bound to.
     pub(crate) fn sweep(&mut self, open: &[PathBuf]) {
         self.entries.retain(|path, _| open.contains(path));
+        self.external.retain_open(open);
         for path in open {
             if !self.entries.contains_key(path) {
                 if let Ok(fingerprint) = DiskFingerprint::capture(path) {
-                    self.entries.insert(path.clone(), fingerprint);
+                    self.entries
+                        .insert(path.clone(), DiskBaseline::from_fingerprint(fingerprint));
                 }
             }
         }
     }
 
-    /// The editor just wrote `path`: this is what it left there.
-    pub(crate) fn record(&mut self, path: &Path, fingerprint: DiskFingerprint) {
-        self.entries.insert(path.to_path_buf(), fingerprint);
+    /// The editor just read or wrote `path`: this is what it left there (with
+    /// the hash of its bytes when the editor had them in hand).
+    pub(crate) fn record(&mut self, path: &Path, baseline: DiskBaseline) {
+        self.entries.insert(path.to_path_buf(), baseline);
+        // The record and the disk agree again: no "changed on disk" to show.
+        self.external.clear(path);
     }
 
     /// [`Self::record`] for a write whose result is read back from disk.
     pub(crate) fn record_from_disk(&mut self, path: &Path) {
         match DiskFingerprint::capture(path) {
-            Ok(fingerprint) => self.record(path, fingerprint),
+            Ok(fingerprint) => self.record(path, DiskBaseline::from_fingerprint(fingerprint)),
             // Unknown state: forget it, so the next in-place save refuses
             // instead of trusting a stale record.
             Err(_) => {
@@ -62,7 +79,7 @@ impl DiskBaselines {
     /// against it reads "changed", so the next save asks before overwriting.
     pub(crate) fn mark_stale(&mut self, path: &Path) {
         self.entries
-            .insert(path.to_path_buf(), DiskFingerprint::Stale);
+            .insert(path.to_path_buf(), DiskBaseline::stale());
     }
 
     /// A tab's file was renamed: the same file, so the same record. (A rename
@@ -73,11 +90,31 @@ impl DiskBaselines {
         if let Some(record) = self.entries.remove(from) {
             self.entries.insert(to.to_path_buf(), record);
         }
+        self.external.rename(from, to);
     }
 
-    pub(crate) fn get(&self, path: &Path) -> Option<DiskFingerprint> {
+    pub(crate) fn get(&self, path: &Path) -> Option<DiskBaseline> {
         self.entries.get(path).copied()
     }
+}
+
+/// The hash of `path` for a file the editor just parsed through a path that
+/// does not report the hash of the bytes it read (a git reload): read it back,
+/// and trust it only if the file still looks exactly as it did before the
+/// parse (`before`).
+pub(crate) fn hash_of_unchanged_file(
+    before: Option<DiskFingerprint>,
+    path: &Path,
+) -> Option<ContentHash> {
+    let before = before.filter(|fingerprint| {
+        matches!(fingerprint, DiskFingerprint::Present { len, .. }
+            if *len <= op_host_services::content_hash::MAX_HASHED_BYTES)
+    })?;
+    if DiskFingerprint::capture(path).ok()? != before {
+        return None;
+    }
+    let hash = op_host_services::content_hash::hash_file(path).ok()?;
+    (DiskFingerprint::capture(path).ok()? == before).then_some(hash)
 }
 
 impl DesktopApp {
@@ -89,7 +126,8 @@ impl DesktopApp {
     ///
     /// * the editor itself wrote the file during the load (it initialised an
     ///   empty file, or a legacy upgrade created `bound`): the file as it is now;
-    /// * untouched since `before`: `before`;
+    /// * untouched since `before`: `before`, with the hash of the bytes that
+    ///   were read (`content_hash`);
     /// * it changed during the load and the editor did not write it: stale, so
     ///   the first save asks.
     pub(crate) fn record_baseline_after_load(
@@ -98,13 +136,16 @@ impl DesktopApp {
         bound: &Path,
         before: Option<DiskFingerprint>,
         editor_wrote_it: bool,
+        content_hash: Option<ContentHash>,
     ) {
         if bound != requested || editor_wrote_it {
             self.disk_baselines.record_from_disk(bound);
             return;
         }
         match (before, DiskFingerprint::capture(bound)) {
-            (Some(before), Ok(now)) if before == now => self.disk_baselines.record(bound, before),
+            (Some(before), Ok(now)) if before == now => self
+                .disk_baselines
+                .record(bound, DiskBaseline::new(before, content_hash)),
             _ => self.disk_baselines.mark_stale(bound),
         }
     }

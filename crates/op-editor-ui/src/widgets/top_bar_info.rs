@@ -203,6 +203,7 @@ impl TopBar {
             SaveState::Edited => self.label_edited,
             SaveState::Untitled => self.label_not_saved_yet,
             SaveState::Missing => self.label_not_on_disk,
+            SaveState::ChangedOnDisk => self.label_changed_on_disk,
         }
     }
 

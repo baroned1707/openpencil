@@ -1,5 +1,5 @@
 use super::*;
-use crate::disk_fingerprint::DiskFingerprint;
+use crate::disk_fingerprint::{DiskBaseline, DiskFingerprint};
 
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -12,10 +12,13 @@ fn scratch(tag: &str) -> PathBuf {
 }
 
 /// A saved document bound to `file`, plus the baseline of that file.
-fn saved_document(file: &Path) -> (EditorState, DiskFingerprint) {
+fn saved_document(file: &Path) -> (EditorState, DiskBaseline) {
     let state = EditorState::starter();
-    crate::doc_io::save_to_path(&state, file).expect("seed file");
-    let baseline = DiskFingerprint::capture(file).expect("baseline");
+    let hash = crate::doc_io::save_to_path_hashed(&state, file).expect("seed file");
+    let baseline = DiskBaseline::new(
+        DiskFingerprint::capture(file).expect("baseline"),
+        Some(hash),
+    );
     (state, baseline)
 }
 
@@ -41,7 +44,7 @@ fn save_in_place_writes_the_document_and_clears_dirty() {
     );
     // A second save from the new baseline is accepted (no false conflict).
     state.mark_document_changed();
-    assert!(save_in_place(&mut state, Some(&file), Some(&saved.fingerprint)).is_ok());
+    assert!(save_in_place(&mut state, Some(&file), Some(&saved.baseline())).is_ok());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -170,7 +173,7 @@ fn a_stale_baseline_refuses_as_changed_on_disk_never_as_a_transient_unknown() {
     let (mut state, _) = saved_document(&file);
     state.mark_document_changed();
     let before = std::fs::read(&file).unwrap();
-    let error = save_in_place(&mut state, Some(&file), Some(&DiskFingerprint::Stale))
+    let error = save_in_place(&mut state, Some(&file), Some(&DiskBaseline::stale()))
         .expect_err("a recovered document's first agent save must not overwrite");
     assert!(
         matches!(error, SaveInPlaceError::ChangedOnDisk { .. }),
@@ -197,7 +200,7 @@ fn an_in_place_save_keeps_the_replaced_bytes_attributed_to_mcp_or_the_outer_orig
     state.doc.name = Some("second".into());
     state.mark_document_changed();
     with_origin(WrittenBy::Autosave, || {
-        save_in_place(&mut state, Some(&file), Some(&saved.fingerprint))
+        save_in_place(&mut state, Some(&file), Some(&saved.baseline()))
     })
     .expect("saves again");
     let folder = versions_dir_for_document(&file).expect("settings dir");
@@ -214,5 +217,88 @@ fn an_in_place_save_keeps_the_replaced_bytes_attributed_to_mcp_or_the_outer_orig
         .collect();
     written_by.sort();
     assert_eq!(written_by, vec!["autosave".to_string(), "mcp".to_string()]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn set_mtime_ahead(file: &Path) {
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(300);
+    std::fs::File::options()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+}
+
+#[test]
+fn a_touched_file_with_the_same_bytes_is_not_a_conflict() {
+    let dir = scratch("touched");
+    let file = dir.join("a.op");
+    let (mut state, baseline) = saved_document(&file);
+    // A real edit, so the bytes to write differ from the disk's: only the
+    // content record can clear the file.
+    state.doc.name = Some("edited".into());
+    state.mark_document_changed();
+    set_mtime_ahead(&file);
+    assert_ne!(
+        DiskFingerprint::capture(&file).unwrap(),
+        baseline.fingerprint
+    );
+    let saved = save_in_place(&mut state, Some(&file), Some(&baseline)).expect("no conflict");
+    assert!(saved.content_hash.is_some(), "the write reports its hash");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_rename_over_with_the_same_bytes_is_not_a_conflict() {
+    let dir = scratch("renamed-over");
+    let file = dir.join("a.op");
+    let (mut state, baseline) = saved_document(&file);
+    // A real edit, so the bytes to write differ from the disk's: only the
+    // content record can clear the file.
+    state.doc.name = Some("edited".into());
+    state.mark_document_changed();
+    // What `git checkout` does: a new file with the same bytes (new inode).
+    let replacement = dir.join("replacement.tmp");
+    std::fs::copy(&file, &replacement).unwrap();
+    std::fs::rename(&replacement, &file).unwrap();
+    assert_ne!(
+        DiskFingerprint::capture(&file).unwrap(),
+        baseline.fingerprint
+    );
+    save_in_place(&mut state, Some(&file), Some(&baseline)).expect("no conflict");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_file_that_already_holds_the_version_to_write_is_not_a_conflict() {
+    let dir = scratch("same-as-mine");
+    let file = dir.join("a.op");
+    let (mut state, baseline) = saved_document(&file);
+    state.mark_document_changed();
+    // Somebody else produced exactly the bytes this save would write.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    crate::doc_io::save_to_path(&state, &file).unwrap();
+    assert_ne!(
+        DiskFingerprint::capture(&file).unwrap(),
+        baseline.fingerprint
+    );
+    save_in_place(&mut state, Some(&file), Some(&baseline)).expect("a no-op write is harmless");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_record_without_a_hash_still_refuses_a_touched_file() {
+    let dir = scratch("no-hash");
+    let file = dir.join("a.op");
+    let (mut state, baseline) = saved_document(&file);
+    // A real edit: otherwise the bytes to write equal the disk's.
+    state.doc.name = Some("edited".into());
+    state.mark_document_changed();
+    set_mtime_ahead(&file);
+    let unknown_content = DiskBaseline::from(baseline.fingerprint);
+    let error = save_in_place(&mut state, Some(&file), Some(&unknown_content))
+        .expect_err("today's behaviour for an entry without a hash");
+    assert!(matches!(error, SaveInPlaceError::ChangedOnDisk { .. }));
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -23,6 +23,7 @@ fn file(label: &str, open: Option<u64>, dirty: bool, active: bool) -> ProjectFil
         folder: String::new(),
         kind: ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: true,
     }
 }

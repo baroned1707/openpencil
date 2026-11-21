@@ -49,7 +49,11 @@ fn unique_sibling_temp_path(path: &Path) -> PathBuf {
 /// of a user's `.op` document uses this one.
 pub fn replace_file_keeping_previous(tmp: &Path, path: &Path) -> Result<(), DocIoError> {
     super::version_backup::backup_before_replace(path);
-    replace_file(tmp, path)
+    replace_file(tmp, path)?;
+    // So a burst of automatic writes can tell its own bytes from somebody
+    // else's (see `version_backup`).
+    super::version_backup::note_own_write(path);
+    Ok(())
 }
 
 #[cfg(not(windows))]

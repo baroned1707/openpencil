@@ -163,7 +163,7 @@ fn autosave_runs_when_last_run_of_a_dirty_bound_document_ends_successfully() {
     assert!(!app.document_is_dirty(), "autosave cleared the dirty mark");
     assert!(file_names(&paths[0]).contains(&"Saved by autosave".to_string()));
     assert_eq!(
-        app.disk_baselines.get(&paths[0]),
+        app.disk_baselines.get(&paths[0]).map(|b| b.fingerprint),
         DiskFingerprint::capture(&paths[0]).ok(),
         "the file as autosave left it is the new baseline"
     );
@@ -264,6 +264,31 @@ fn autosave_of_a_parked_document_does_not_switch_tabs() {
         !app.documents.tab_views(false, "")[1].dirty,
         "the parked tab's unsaved dot is gone"
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn autosave_is_not_stopped_by_a_file_that_was_only_rewritten_with_the_same_bytes() {
+    let _guard = lock();
+    let (mut app, paths, dir) = app_with_documents("autosave-touched", &["a.op"]);
+    first_frame(&mut app);
+    let run = start_run(&mut app);
+    let ack = run.insert("Saved after a touch");
+    app.pump_document_runs();
+    assert!(!ack.try_recv().expect("ran").is_error);
+    // What git does to an unchanged tracked file: same bytes, new inode.
+    let before = DiskFingerprint::capture(&paths[0]).unwrap();
+    let replacement = paths[0].with_extension("op.tmp");
+    std::fs::copy(&paths[0], &replacement).unwrap();
+    std::fs::rename(&replacement, &paths[0]).unwrap();
+    assert_ne!(DiskFingerprint::capture(&paths[0]).unwrap(), before);
+
+    run.finish();
+    app.pump_document_runs();
+
+    assert!(!app.document_is_dirty(), "the autosave went ahead");
+    assert!(file_names(&paths[0]).contains(&"Saved after a touch".to_string()));
+    assert_eq!(toast_key(&app), None, "and said nothing");
     let _ = std::fs::remove_dir_all(dir);
 }
 

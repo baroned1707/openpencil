@@ -348,6 +348,7 @@ fn for_editor_ui_makes_the_breadcrumb_clickable_only_for_a_listed_file() {
             folder: "designs".to_string(),
             kind: ProjectFileKind::Design,
             missing: false,
+            changed_on_disk: false,
             removable: true,
         }],
         ..ProjectView::default()

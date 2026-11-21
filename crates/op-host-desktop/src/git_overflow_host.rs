@@ -82,7 +82,9 @@ impl DesktopApp {
                 ) {
                     self.mark_document_saved();
                     let bound = self.current_path.clone().unwrap_or_else(|| path.clone());
-                    self.record_baseline_after_load(&path, &bound, before_load, false);
+                    let hash =
+                        crate::disk_baseline_host::hash_of_unchanged_file(before_load, &bound);
+                    self.record_baseline_after_load(&path, &bound, before_load, false, hash);
                 }
             }
             self.rebind_git_session_for_current_path();

@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use op_editor_core::EditorState;
+use op_host_services::disk_fingerprint::{DiskBaseline, DiskFingerprint};
 use op_host_services::doc_io::version_backup::{with_origin, WrittenBy};
 use winit::event_loop::EventLoopProxy;
 
@@ -20,6 +21,10 @@ use crate::DesktopEvent;
 pub(crate) mod conflict;
 #[path = "save_session/conflict_host.rs"]
 mod conflict_host;
+#[path = "save_session/conflict_keep_host.rs"]
+mod conflict_keep_host;
+#[path = "save_session/conflict_message.rs"]
+mod conflict_message;
 #[path = "save_session/error.rs"]
 mod error;
 pub(crate) use error::SaveError;
@@ -101,7 +106,8 @@ struct RunningSave {
     document_epoch: u64,
     generation: u64,
     revision: u64,
-    rx: Receiver<Result<(), SaveError>>,
+    /// The worker's answer: what the file looks like after the write.
+    rx: Receiver<Result<Option<DiskBaseline>, SaveError>>,
 }
 
 /// Result delivered back to the UI thread. A successful disk write is only a
@@ -114,6 +120,9 @@ pub(crate) struct SaveCompletion {
     pub(crate) generation: u64,
     pub(crate) revision: u64,
     pub(crate) result: Result<(), SaveError>,
+    /// The file as the worker left it, with the hash of the bytes it wrote:
+    /// the new disk baseline. `None` for a failed write.
+    pub(crate) baseline: Option<DiskBaseline>,
 }
 
 pub(crate) struct SaveSession {
@@ -353,7 +362,7 @@ impl SaveSession {
                 // bytes and rewrites only editorMeta.
                 let result = with_origin(written_by, || match &worker_snapshot.payload {
                     SavePayload::Canonical(snapshot) => {
-                        op_host_services::doc_io::save_snapshot_to_path(
+                        op_host_services::doc_io::save_snapshot_to_path_hashed(
                             snapshot.as_ref(),
                             &worker_path,
                         )
@@ -361,11 +370,19 @@ impl SaveSession {
                     SavePayload::CleanBoundOp {
                         source_path,
                         editor_meta,
-                    } => op_host_services::doc_io::copy_clean_document_with_editor_meta_to_path(
+                    } => op_host_services::doc_io::copy_clean_document_with_editor_meta_to_path_hashed(
                         source_path,
                         &worker_path,
                         editor_meta.clone(),
                     ),
+                })
+                // The hash came from the bytes as they were written; the
+                // fingerprint is taken right after the rename, here on the
+                // worker, so the UI thread never reads the file back.
+                .map(|hash| {
+                    DiskFingerprint::capture(&worker_path)
+                        .ok()
+                        .map(|fingerprint| DiskBaseline::new(fingerprint, Some(hash)))
                 })
                 // `doc_io` belongs to `op-host-services`, a crate this pass
                 // does not own; carry its message so the dialog text and the
@@ -398,7 +415,10 @@ impl SaveSession {
         });
     }
 
-    fn finish_running(&mut self, result: Result<(), SaveError>) -> Option<SaveCompletion> {
+    fn finish_running(
+        &mut self,
+        result: Result<Option<DiskBaseline>, SaveError>,
+    ) -> Option<SaveCompletion> {
         let Some(job) = self.running.take() else {
             // Both callers check `running` before calling; an ordering bug
             // here must not panic mid-save. Drop the stray result instead.
@@ -411,7 +431,8 @@ impl SaveSession {
             document_epoch: job.document_epoch,
             generation: job.generation,
             revision: job.revision,
-            result,
+            baseline: result.as_ref().ok().copied().flatten(),
+            result: result.map(|_| ()),
         };
         if let Some(next) = self.queued.take() {
             self.start(next);
@@ -497,6 +518,7 @@ impl crate::DesktopApp {
             generation,
             revision,
             result,
+            baseline,
         } = completion;
         let fork = self
             .collab_fork_saves
@@ -523,7 +545,10 @@ impl crate::DesktopApp {
         }
         // The editor wrote this file: its state is the baseline the next
         // in-place save (agent / autosave) is checked against.
-        self.disk_baselines.record_from_disk(&path);
+        match baseline {
+            Some(baseline) => self.disk_baselines.record(&path, baseline),
+            None => self.disk_baselines.record_from_disk(&path),
+        }
 
         let live_epoch = self.host.document_epoch();
         let live_generation = self.host.editor_state().document_generation();

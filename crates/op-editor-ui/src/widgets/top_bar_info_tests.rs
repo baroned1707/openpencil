@@ -349,7 +349,7 @@ fn nothing_overlaps_home_git_or_the_agent_chip_at_640_960_and_1440() {
     // layout to test: the CJK case below stands in for wide glyphs.
     let long = "an-extremely-long-file-name-that-keeps-going-and-going-for-the-title-bar.op";
     type Case = (&'static str, fn() -> TopBar);
-    let cases: [Case; 5] = [
+    let cases: [Case; 6] = [
         ("short", || info("", "", "a.op", SaveState::Saved, None)),
         ("untitled", || {
             info("", "", "Untitled", SaveState::Untitled, None)
@@ -365,6 +365,15 @@ fn nothing_overlaps_home_git_or_the_agent_chip_at_640_960_and_1440() {
         }),
         ("missing", || {
             info("shop", "x", "gone.op", SaveState::Missing, Some("main"))
+        }),
+        ("changed on disk", || {
+            info(
+                "shop",
+                "x",
+                "rewritten.op",
+                SaveState::ChangedOnDisk,
+                Some("main"),
+            )
         }),
         ("cjk", || {
             info(

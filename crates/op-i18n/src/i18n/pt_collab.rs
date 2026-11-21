@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "\"{{name}}\" foi alterado fora do editor desde que você o abriu ou o salvou pela última vez. Salvar agora substitui essa versão; uma cópia dela fica no histórico de versões do editor.\n\nSim = Sobrescrever · Não = Salvar uma cópia · Cancelar = Não salvar.",
         "dialog.saveConflictUnknownBody" => "O editor não consegue confirmar que \"{{name}}\" está inalterado no disco (o documento foi recuperado ou seu estado nunca foi registrado). Salvar agora substitui o arquivo; uma cópia da versão antiga fica no histórico de versões do editor.\n\nSim = Sobrescrever · Não = Salvar uma cópia · Cancelar = Não salvar.",
         "dialog.autosaveChangedOnDisk" => "Não salvo: \"{{name}}\" foi alterado no disco. Use Salvar para escolher o que fazer.",
+        "dialog.saveConflictOwnChangedBody" => "“{{name}}” foi alterado no disco às {{time}} ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "O editor não consegue confirmar que “{{name}}” ainda corresponde ao que você abriu (foi recuperado ou seu estado nunca foi registrado).",
+        "dialog.saveConflictSizes" => "Tamanho no disco: {{disk}} · sua versão: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Tamanho no disco: {{disk}}.",
+        "dialog.saveConflictGitHint" => "Um git checkout, merge ou pull foi executado neste repositório depois que você abriu o arquivo; ele pode tê-lo reescrito.",
+        "dialog.saveConflictOwnChoices" => "Sim = manter sua versão como “{{copy}}” e carregar a versão do disco nesta aba\nNão = sobrescrever o arquivo do disco com sua versão (a versão do disco fica no histórico de versões)\nCancelar = não fazer nada",
+        "projects.changedOnDisk" => "alterado no disco",
+        "dialog.reloadedFromDisk" => "{{name}} foi recarregado do disco (alterado fora do aplicativo).",
+        "dialog.keptCopyAndReloaded" => "Sua versão foi salva como “{{copy}}”; “{{name}}” foi recarregado do disco.",
         _ => return None,
     })
 }

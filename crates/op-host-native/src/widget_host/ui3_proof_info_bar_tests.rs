@@ -109,6 +109,7 @@ fn host_for(mode: ThemeMode, width: f32, scene: &Scene) -> WidgetHostNative {
             folder: scene.folder.to_string(),
             kind: ProjectFileKind::Design,
             missing: false,
+            changed_on_disk: false,
             removable: false,
         }],
         ..ProjectView::default()

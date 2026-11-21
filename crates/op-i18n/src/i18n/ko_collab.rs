@@ -680,6 +680,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "\"{{name}}\"은(는) 열었거나 마지막으로 저장한 이후 편집기 밖에서 변경되었습니다. 지금 저장하면 해당 버전이 대체되며, 대체된 버전의 사본은 편집기의 버전 기록에 보관됩니다.\n\n예 = 덮어쓰기 · 아니요 = 사본 저장 · 취소 = 저장 안 함",
         "dialog.saveConflictUnknownBody" => "\"{{name}}\"이(가) 디스크에서 변경되지 않았는지 편집기가 확인할 수 없습니다(복구된 문서이거나 상태가 기록된 적이 없습니다). 지금 저장하면 파일이 대체되며, 이전 버전의 사본은 편집기의 버전 기록에 보관됩니다.\n\n예 = 덮어쓰기 · 아니요 = 사본 저장 · 취소 = 저장 안 함",
         "dialog.autosaveChangedOnDisk" => "저장되지 않음: \"{{name}}\"이(가) 디스크에서 변경되었습니다. 저장을 눌러 처리 방법을 선택하세요.",
+        "dialog.saveConflictOwnChangedBody" => "“{{name}}”이(가) {{time}}에 디스크에서 변경되었습니다({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "편집기는 “{{name}}”이(가) 열었을 때의 내용과 같은지 확인할 수 없습니다(복구된 문서이거나 상태가 기록되지 않았습니다).",
+        "dialog.saveConflictSizes" => "디스크 크기: {{disk}} · 내 버전: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "디스크 크기: {{disk}}.",
+        "dialog.saveConflictGitHint" => "파일을 연 뒤 이 저장소에서 git checkout, merge 또는 pull이 실행되었습니다. 파일이 다시 쓰였을 수 있습니다.",
+        "dialog.saveConflictOwnChoices" => "예 = 내 버전을 “{{copy}}”(으)로 저장하고 디스크 버전을 이 탭에 불러오기\n아니요 = 디스크 파일을 내 버전으로 덮어쓰기(디스크 버전은 버전 기록에 남습니다)\n취소 = 아무것도 하지 않기",
+        "projects.changedOnDisk" => "디스크에서 변경됨",
+        "dialog.reloadedFromDisk" => "{{name}}을(를) 디스크에서 다시 불러왔습니다(앱 밖에서 변경됨).",
+        "dialog.keptCopyAndReloaded" => "내 버전을 “{{copy}}”(으)로 저장했으며 “{{name}}”을(를) 디스크에서 다시 불러왔습니다.",
         _ => return None,
     })
 }

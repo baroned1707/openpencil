@@ -664,6 +664,15 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictChangedBody" => "\"{{name}}\" se modificó fuera del editor desde que lo abriste o lo guardaste por última vez. Guardar ahora sustituye esa versión; se conserva una copia en el historial de versiones del editor.\n\nSí = Sobrescribir · No = Guardar una copia · Cancelar = No guardar.",
         "dialog.saveConflictUnknownBody" => "El editor no puede confirmar que \"{{name}}\" no haya cambiado en el disco (se recuperó, o nunca se registró su estado). Guardar ahora sustituye el archivo; se conserva una copia de la versión anterior en el historial de versiones del editor.\n\nSí = Sobrescribir · No = Guardar una copia · Cancelar = No guardar.",
         "dialog.autosaveChangedOnDisk" => "No guardado: \"{{name}}\" cambió en el disco. Pulsa Guardar para elegir qué hacer.",
+        "dialog.saveConflictOwnChangedBody" => "«{{name}}» cambió en el disco a las {{time}} ({{ago}}).",
+        "dialog.saveConflictOwnUnknownBody" => "El editor no puede confirmar que «{{name}}» siga igual que cuando lo abriste (se recuperó, o su estado nunca se registró).",
+        "dialog.saveConflictSizes" => "Tamaño en el disco: {{disk}} · tu versión: {{mine}}.",
+        "dialog.saveConflictDiskSize" => "Tamaño en el disco: {{disk}}.",
+        "dialog.saveConflictGitHint" => "Se ejecutó un git checkout, merge o pull en este repositorio después de abrir el archivo; puede haberlo reescrito.",
+        "dialog.saveConflictOwnChoices" => "Sí = guardar tu versión como «{{copy}}» y cargar la versión del disco en esta pestaña\nNo = sobrescribir el archivo del disco con tu versión (la versión del disco se conserva en el historial de versiones)\nCancelar = no hacer nada",
+        "projects.changedOnDisk" => "cambiado en el disco",
+        "dialog.reloadedFromDisk" => "Se recargó {{name}} desde el disco (cambió fuera de la aplicación).",
+        "dialog.keptCopyAndReloaded" => "Tu versión se guardó como «{{copy}}»; «{{name}}» se recargó desde el disco.",
         _ => return None,
     })
 }

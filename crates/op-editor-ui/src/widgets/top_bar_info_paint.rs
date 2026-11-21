@@ -171,7 +171,10 @@ impl TopBar {
                     .draw_text(&run, Point2D::new(cell.rect.origin.x, center_y + 4.0));
             }
             None => {
-                let color: Color = if self.info.save == SaveState::Missing {
+                let color: Color = if matches!(
+                    self.info.save,
+                    SaveState::Missing | SaveState::ChangedOnDisk
+                ) {
                     self.theme.status_warning
                 } else {
                     self.theme.foreground

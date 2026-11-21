@@ -41,6 +41,7 @@ fn file(label: &str) -> ProjectFileView {
         folder: "designs".to_string(),
         kind: op_editor_core::ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: false,
     }
 }

@@ -1,7 +1,8 @@
 //! Proof scenes for the Projects dock's file actions: the hover pencil + trash,
 //! the inline "Move to Trash?" question, "New design here" on a folder and on
 //! the project header, a freshly created row in rename mode, an open tab whose
-//! file is not on disk, and the Settings switch for autosave.
+//! file is not on disk, one changed on disk and left alone, and the Settings
+//! switch for autosave.
 //!
 //! Writes `.proof-of-work/95-<scene>-<theme>.png` when `OP_PROOF_DIR` is set.
 
@@ -28,6 +29,7 @@ fn file(folder: &str, label: &str, open: Option<u64>) -> ProjectFileView {
         folder: folder.to_string(),
         kind: ProjectFileKind::Design,
         missing: false,
+        changed_on_disk: false,
         removable: true,
     }
 }
@@ -136,6 +138,27 @@ fn an_open_tab_whose_file_left_the_disk_is_marked_proof() {
     files[1].dirty = true;
     scene("95-not-on-disk", storefront(files), |host| {
         hover(host, ProjectRowTarget::File(0, 2));
+    });
+}
+
+/// An open tab with unsaved edits whose file was rewritten by git: left alone,
+/// marked in the dock row AND in the info bar (the active file).
+#[test]
+fn an_open_tab_changed_on_disk_and_left_alone_is_marked_proof() {
+    let mut files = default_files();
+    files[1].changed_on_disk = true;
+    files[1].dirty = true;
+    files[2].open_id = Some(DocumentId(2));
+    files[2].changed_on_disk = true;
+    scene("95-changed-on-disk", storefront(files), |host| {
+        let ui = &mut host.editor_state_mut().editor_ui;
+        ui.file_name_display = Some("checkout.op".to_string());
+        ui.document_dirty = true;
+        assert_eq!(
+            op_editor_core::ActiveFileInfo::from_ui(ui, "").save,
+            op_editor_core::SaveState::ChangedOnDisk
+        );
+        hover(host, ProjectRowTarget::File(0, 3));
     });
 }
 

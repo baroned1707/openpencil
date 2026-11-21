@@ -78,7 +78,9 @@ impl DocumentResolver for DesktopDocumentResolver<'_> {
             (Some((baselines, in_flight)), Some(path)) => (baselines.get(path), *in_flight),
             (Some((_, in_flight)), None) => (None, *in_flight),
             (None, Some(path)) => (
-                op_host_services::disk_fingerprint::DiskFingerprint::capture(path).ok(),
+                op_host_services::disk_fingerprint::DiskFingerprint::capture(path)
+                    .ok()
+                    .map(op_host_services::disk_fingerprint::DiskBaseline::from),
                 false,
             ),
             (None, None) => (None, false),
