@@ -50,6 +50,7 @@ mod load;
 mod load_report;
 #[cfg(test)]
 mod load_report_tests;
+pub mod premerge_backup;
 mod streaming_save;
 pub mod version_backup;
 #[cfg(test)]

@@ -703,6 +703,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Да = сохранить вашу версию как «{{copy}}» и загрузить версию с диска в эту вкладку\nНет = перезаписать файл на диске вашей версией (версия с диска останется в истории версий)\nОтмена = ничего не делать",
         "projects.changedOnDisk" => "изменён на диске",
         "dialog.reloadedFromDisk" => "{{name}} перезагружен с диска (изменён вне приложения).",
+        "dialog.mergedFromDisk" => "Изменения с диска объединены: добавлено {{added}}, обновлено {{updated}}; конфликтов с сохранением вашей версии: {{conflicts}}",
         "dialog.keptCopyAndReloaded" => "Ваша версия сохранена как «{{copy}}»; «{{name}}» перезагружен с диска.",
         _ => return None,
     })

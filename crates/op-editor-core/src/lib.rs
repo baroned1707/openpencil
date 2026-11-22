@@ -96,6 +96,7 @@ pub mod export_batch;
 pub mod export_dialog_state;
 pub mod export_name;
 pub mod export_quick_menu_state;
+pub mod external_merge;
 pub mod figma_import_state;
 pub mod fill_order;
 pub mod fills;
@@ -182,12 +183,10 @@ pub mod selection;
 pub mod selection_resolve;
 pub mod share_routes;
 pub mod square_chrome;
-pub use document_scope::{DocumentScope, SessionDocument};
 pub use active_file_info::{ActiveFileInfo, RunningElsewhere, SaveState};
+pub use document_scope::{DocumentScope, SessionDocument};
 pub use document_tabs::{DocumentId, DocumentTabRequest, DocumentTabStatus, DocumentTabView};
-pub use image_credit::{
-    node_image_credit, node_image_source, set_node_image_credit, ImageCredit,
-};
+pub use image_credit::{node_image_credit, node_image_source, set_node_image_credit, ImageCredit};
 pub use project_rename::{
     ProjectRenameRequest, ProjectRenameState, RenameConfirm, RenameNameError,
 };
@@ -288,6 +287,8 @@ mod dirty_tests;
 mod document_install_tests;
 #[cfg(test)]
 mod edit_transaction_tests;
+#[cfg(test)]
+mod external_merge_tests;
 #[cfg(test)]
 mod fills_tests;
 #[cfg(test)]
@@ -500,8 +501,8 @@ pub use quality_report::{
     QualityTopicReport,
 };
 pub use render_backend::*;
-pub use selection::SelectionState;
 pub use run_baseline::RunBaseline;
+pub use selection::SelectionState;
 pub use state::EditorState;
 pub use statusbar_state::StatusBarButton;
 pub use theme_presets::ThemePreset;

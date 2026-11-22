@@ -342,6 +342,12 @@ pub struct AgentSettings {
     /// successfully (see `autosave::should_autosave_after_run` in the desktop
     /// host). On by default; switched in Settings > System. Persisted.
     pub autosave_on_agent_run_end: bool,
+    /// Merge a change somebody else made to a file into its open, unsaved
+    /// document instead of only marking the tab 'changed on disk' (see
+    /// `auto_merge_host` in the desktop host). On by default; no Settings UI:
+    /// switched by `auto_merge_external_changes` in the settings file.
+    /// Persisted.
+    pub auto_merge_external_changes: bool,
     /// Download missing Google Fonts families automatically when a document
     /// opens (only the public family names are sent, to Fontsource and
     /// GitHub). On by default; switched in Settings > Fonts. Persisted.
@@ -469,6 +475,7 @@ impl Default for AgentSettings {
             mcp_lean_profile: false,
             mcp_require_token: false,
             autosave_on_agent_run_end: true,
+            auto_merge_external_changes: true,
             auto_download_missing_fonts: true,
             mcp_client_config_copied_at_ms: None,
             hover_agent_settings_close: false,

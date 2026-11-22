@@ -241,7 +241,12 @@ impl DesktopApp {
         // (Overwrite / Save a copy / Cancel).
         if let Some(bound) = &bind_to {
             match plan.continuation {
-                Some(baseline) => self.disk_baselines.record(bound, baseline),
+                Some(baseline) => {
+                    self.disk_baselines.record(bound, baseline);
+                    // The file still holds the bytes the edits were made on: it
+                    // is the BASE of a later merge.
+                    self.adopt_file_as_base(bound, &baseline);
+                }
                 None => self.disk_baselines.mark_stale(bound),
             }
         }

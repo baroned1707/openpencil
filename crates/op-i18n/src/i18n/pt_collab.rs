@@ -673,6 +673,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Sim = manter sua versão como “{{copy}}” e carregar a versão do disco nesta aba\nNão = sobrescrever o arquivo do disco com sua versão (a versão do disco fica no histórico de versões)\nCancelar = não fazer nada",
         "projects.changedOnDisk" => "alterado no disco",
         "dialog.reloadedFromDisk" => "{{name}} foi recarregado do disco (alterado fora do aplicativo).",
+        "dialog.mergedFromDisk" => "Alterações do disco mescladas: {{added}} adicionados, {{updated}} atualizados; {{conflicts}} conflitos resolvidos com a sua versão",
         "dialog.keptCopyAndReloaded" => "Sua versão foi salva como “{{copy}}”; “{{name}}” foi recarregado do disco.",
         _ => return None,
     })

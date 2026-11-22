@@ -139,7 +139,7 @@ fn io_step(step: &'static str) -> impl FnOnce(io::Error) -> BackupError {
 }
 
 /// Serializes backup + prune, so two saves never prune under each other.
-static STORE_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static STORE_LOCK: Mutex<()> = Mutex::new(());
 
 /// The folder holding every file's versions, inside `settings_dir`.
 pub fn history_root(settings_dir: &Path) -> PathBuf {
@@ -185,7 +185,7 @@ pub fn versions_dir_for_document(document: &Path) -> Option<PathBuf> {
 }
 
 /// Create `dir` (one level) owner-only, or accept an existing real directory.
-fn ensure_private_dir(dir: &Path) -> Result<(), BackupError> {
+pub(super) fn ensure_private_dir(dir: &Path) -> Result<(), BackupError> {
     match std::fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_dir() => Ok(()),
         Ok(_) => Err(BackupError::UnsafeDirectory(dir.to_path_buf())),
@@ -218,7 +218,7 @@ fn ensure_private_dir(dir: &Path) -> Result<(), BackupError> {
     }
 }
 
-fn create_private_file(path: &Path) -> io::Result<std::fs::File> {
+pub(super) fn create_private_file(path: &Path) -> io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -227,7 +227,7 @@ fn create_private_file(path: &Path) -> io::Result<std::fs::File> {
 }
 
 /// `YYYYMMDDTHHMMSSmmmZ` for `unix_millis` (UTC), so names sort by time.
-fn utc_stamp(unix_millis: u128) -> String {
+pub(super) fn utc_stamp(unix_millis: u128) -> String {
     let millis = (unix_millis % 1000) as u32;
     let total_seconds = (unix_millis / 1000) as i64;
     let days = total_seconds.div_euclid(86_400);

@@ -689,6 +689,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "はい = あなたの版を「{{copy}}」として保存し、ディスクの版をこのタブに読み込む\nいいえ = ディスク上のファイルをあなたの版で上書きする（ディスクの版はバージョン履歴に残ります）\nキャンセル = 何もしない",
         "projects.changedOnDisk" => "ディスク上で変更済み",
         "dialog.reloadedFromDisk" => "{{name}} をディスクから再読み込みしました（アプリの外で変更されていました）。",
+        "dialog.mergedFromDisk" => "ディスク上の変更を統合しました：{{added}} 件追加、{{updated}} 件更新、競合 {{conflicts}} 件はあなたの内容を優先",
         "dialog.keptCopyAndReloaded" => "あなたの版を「{{copy}}」として保存し、「{{name}}」をディスクから再読み込みしました。",
         _ => return None,
     })

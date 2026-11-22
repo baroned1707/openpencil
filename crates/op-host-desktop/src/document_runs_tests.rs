@@ -705,5 +705,17 @@ mod autosave_tests;
 #[path = "external_change_host_tests.rs"]
 mod external_change_tests;
 
+#[path = "auto_merge_fixtures.rs"]
+mod auto_merge_fixtures;
+
+#[path = "disk_base_host_tests.rs"]
+mod disk_base_tests;
+
+#[path = "auto_merge_host_tests.rs"]
+mod auto_merge_tests;
+
+#[path = "auto_merge_bench_tests.rs"]
+mod auto_merge_bench;
+
 #[path = "document_runs_background_tests.rs"]
 mod background_tests;

@@ -673,6 +673,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Ja = Ihre Version als „{{copy}}“ behalten und die Version vom Datenträger in diesen Tab laden\nNein = die Datei auf dem Datenträger mit Ihrer Version überschreiben (die Version vom Datenträger bleibt im Versionsverlauf)\nAbbrechen = nichts tun",
         "projects.changedOnDisk" => "auf dem Datenträger geändert",
         "dialog.reloadedFromDisk" => "{{name}} wurde vom Datenträger neu geladen (außerhalb der App geändert).",
+        "dialog.mergedFromDisk" => "Änderungen von der Festplatte zusammengeführt: {{added}} hinzugefügt, {{updated}} aktualisiert; bei {{conflicts}} Konflikten bleibt deine Version",
         "dialog.keptCopyAndReloaded" => "Ihre Version wurde als „{{copy}}“ gespeichert; „{{name}}“ wurde vom Datenträger neu geladen.",
         _ => return None,
     })

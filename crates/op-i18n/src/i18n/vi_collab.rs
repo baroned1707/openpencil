@@ -685,6 +685,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Có = giữ bản của bạn thành “{{copy}}” và tải bản trên đĩa vào tab này\nKhông = ghi đè tệp trên đĩa bằng bản của bạn (bản trên đĩa vẫn còn trong lịch sử phiên bản)\nHủy = không làm gì",
         "projects.changedOnDisk" => "đã đổi trên đĩa",
         "dialog.reloadedFromDisk" => "Đã tải lại {{name}} từ đĩa (bị thay đổi bên ngoài ứng dụng).",
+        "dialog.mergedFromDisk" => "Đã hợp nhất thay đổi từ đĩa: thêm {{added}}, cập nhật {{updated}}; {{conflicts}} xung đột giữ phiên bản của bạn",
         "dialog.keptCopyAndReloaded" => "Bản của bạn đã được lưu thành “{{copy}}”; “{{name}}” đã được tải lại từ đĩa.",
         _ => return None,
     })

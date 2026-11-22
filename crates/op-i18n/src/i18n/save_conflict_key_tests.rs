@@ -2,7 +2,7 @@
 
 #[test]
 fn save_conflict_keys_exist_in_every_locale_and_name_the_file() {
-    const KEYS: [&str; 13] = [
+    const KEYS: [&str; 14] = [
         "dialog.saveConflictTitle",
         "dialog.saveConflictChangedBody",
         "dialog.saveConflictUnknownBody",
@@ -16,6 +16,7 @@ fn save_conflict_keys_exist_in_every_locale_and_name_the_file() {
         "projects.changedOnDisk",
         "dialog.reloadedFromDisk",
         "dialog.keptCopyAndReloaded",
+        "dialog.mergedFromDisk",
     ];
     // The title is shared by both prompts and names no file.
     const NAMES_THE_FILE: [&str; 6] = [

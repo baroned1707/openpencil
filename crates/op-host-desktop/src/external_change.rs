@@ -78,6 +78,10 @@ pub(crate) struct ExternalWatch {
     /// left conflict markers in it, say): a file that cannot be parsed is not
     /// parsed again until it changes.
     reload_failed: HashMap<PathBuf, DiskFingerprint>,
+    /// The fingerprint at which an automatic merge was judged impossible (an
+    /// abort, an unparsable file, a failed backup): it is not parsed and merged
+    /// again until the file changes.
+    merge_declined: HashMap<PathBuf, DiskFingerprint>,
     /// How many reloads were attempted (a parse of the whole file each).
     reload_attempts: u32,
     queue: VecDeque<PathBuf>,
@@ -124,11 +128,21 @@ impl ExternalWatch {
         self.reload_failed.get(path) == Some(&observed)
     }
 
+    pub(crate) fn note_merge_declined(&mut self, path: &Path, observed: DiskFingerprint) {
+        self.merge_declined.insert(path.to_path_buf(), observed);
+    }
+
+    /// Whether merging `path` was already judged impossible at exactly this state.
+    pub(crate) fn merge_declined_at(&self, path: &Path, observed: DiskFingerprint) -> bool {
+        self.merge_declined.get(path) == Some(&observed)
+    }
+
     /// The disk and the record agree again (reload, save, touch): forget it.
     pub(crate) fn clear(&mut self, path: &Path) {
         self.marked.remove(path);
         self.known_changed.remove(path);
         self.reload_failed.remove(path);
+        self.merge_declined.remove(path);
     }
 
     /// Drop everything about files no tab holds any more.
@@ -136,6 +150,7 @@ impl ExternalWatch {
         self.marked.retain(|path| open.contains(path));
         self.known_changed.retain(|path, _| open.contains(path));
         self.reload_failed.retain(|path, _| open.contains(path));
+        self.merge_declined.retain(|path, _| open.contains(path));
         self.queue.retain(|path| open.contains(path));
         self.deferred.retain(|path| open.contains(path));
     }

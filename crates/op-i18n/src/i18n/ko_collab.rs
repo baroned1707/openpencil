@@ -689,6 +689,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "예 = 내 버전을 “{{copy}}”(으)로 저장하고 디스크 버전을 이 탭에 불러오기\n아니요 = 디스크 파일을 내 버전으로 덮어쓰기(디스크 버전은 버전 기록에 남습니다)\n취소 = 아무것도 하지 않기",
         "projects.changedOnDisk" => "디스크에서 변경됨",
         "dialog.reloadedFromDisk" => "{{name}}을(를) 디스크에서 다시 불러왔습니다(앱 밖에서 변경됨).",
+        "dialog.mergedFromDisk" => "디스크의 변경 사항을 병합했습니다: {{added}}개 추가, {{updated}}개 업데이트, 충돌 {{conflicts}}건은 내 변경을 유지",
         "dialog.keptCopyAndReloaded" => "내 버전을 “{{copy}}”(으)로 저장했으며 “{{name}}”을(를) 디스크에서 다시 불러왔습니다.",
         _ => return None,
     })

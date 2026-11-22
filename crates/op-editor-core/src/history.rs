@@ -88,6 +88,9 @@ pub struct EditorSnapshot {
 pub struct History {
     pub past: VecDeque<EditorSnapshot>,
     pub future: VecDeque<EditorSnapshot>,
+    /// Watches the undo step an external-change merge left behind (see
+    /// [`crate::external_merge`]). Reset with the history.
+    pub(crate) merge_guard: crate::external_merge::MergeUndoGuard,
 }
 
 impl History {
@@ -248,6 +251,7 @@ impl EditorState {
         let Some(previous) = self.history.past.pop_back() else {
             return false;
         };
+        self.history.merge_guard.note_undo(previous.revision);
         let current = self.snapshot_for_history_with_anchor(Some(&previous));
         self.history.future.push_back(current);
         self.restore(previous);

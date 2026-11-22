@@ -181,3 +181,33 @@ fn a_manifest_from_before_the_base_existed_stays_unverified() {
     );
     assert_eq!(questions_asked_by_the_first_save(&mut app, &original), 1);
 }
+
+#[test]
+fn a_continuation_gets_the_file_as_its_merge_base_and_a_changed_file_does_not() {
+    let work = temp_dir("base-merge-work");
+    let recovery = temp_dir("base-merge-store");
+    let original = crashed_previous_run(&work, &recovery);
+
+    let (app, _) = recover(&recovery);
+
+    let record = app.disk_baselines.get(&original).expect("recorded");
+    let base = app
+        .disk_baselines
+        .bases
+        .paired(&original, &record)
+        .expect("the file the edits were made on is the base");
+    assert_ne!(
+        base.materialize().name.as_deref(),
+        Some("recovered-a"),
+        "the base is the file, not the recovered edits"
+    );
+
+    // A file that differs from the snapshot's base proves nothing: no base.
+    let work = temp_dir("base-merge-changed-work");
+    let recovery = temp_dir("base-merge-changed-store");
+    let original = crashed_previous_run(&work, &recovery);
+    std::fs::write(&original, b"{\"version\":\"1.0\",\"children\":[]}").unwrap();
+    set_modified(&original, SystemTime::now() + Duration::from_secs(120));
+    let (app, _) = recover(&recovery);
+    assert_eq!(app.disk_baselines.bases.len(), 0);
+}

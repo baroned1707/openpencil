@@ -49,7 +49,8 @@ impl CanonicalSaveSnapshot {
         }
     }
 
-    pub(crate) fn document(&self) -> &SharedDoc {
+    /// The shared document this snapshot will write.
+    pub fn document(&self) -> &SharedDoc {
         &self.document
     }
 

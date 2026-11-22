@@ -197,6 +197,8 @@ impl DesktopApp {
         if self.save_session.targets_path(path) {
             return SaveGuard::Proceed;
         }
+        // An undone merge must have made the record `Stale` before it is read.
+        self.guard_merge_undo();
         let state = self.host.editor_state();
         let assessment = assess(self.disk_baselines.get(path), path, || {
             op_host_services::doc_io::probe_save_bytes(state).ok()

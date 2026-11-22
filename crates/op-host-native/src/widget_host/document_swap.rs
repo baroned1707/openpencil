@@ -433,6 +433,56 @@ impl ParkedDocument {
     }
 }
 
+impl WidgetHostNative {
+    /// Install the three-way merge of the document on screen and a changed
+    /// file as ONE undo step (`EditorState::install_merged_document`): the view
+    /// and surviving selection stay, the document stays dirty. Like a reload it
+    /// gives the host a new epoch, so async work and MCP writes captured for
+    /// the old content are refused, and it resumes the node id counter above
+    /// every id the merged document holds.
+    pub fn merge_document_in_place(
+        &mut self,
+        merged: jian_ops_schema::PenDocument,
+        remapped_ids: &[(String, String)],
+    ) {
+        self.drop_preview_runtime();
+        self.cancel_document_gestures();
+        self.editor_state
+            .install_merged_document(merged, remapped_ids);
+        if let Ok(next) = op_editor_core::next_sequential_counter(&self.editor_state.doc) {
+            self.next_node_id = self.next_node_id.max(next);
+        }
+        self.document_epoch = next_document_epoch();
+        self.layout_transition = None;
+        self.scene_cache.invalidate();
+        self.editor_state_dirty = true;
+        self.force_rotate_layer_panel_owner();
+        self.arm_missing_fonts_detection();
+    }
+}
+
+impl ParkedDocument {
+    /// [`WidgetHostNative::merge_document_in_place`] for a document that is not
+    /// on screen: nothing visible changes. The document is unpacked into a
+    /// scratch state, merged there, and packed back; the caches are rebuilt
+    /// (the node id counter never goes down) and the epoch changes. Its
+    /// thumbnail registry is left alone.
+    pub fn merge_document_in_place(
+        &mut self,
+        merged: jian_ops_schema::PenDocument,
+        remapped_ids: &[(String, String)],
+    ) {
+        let mut scratch = op_editor_core::EditorState::new();
+        scratch.exchange_document_scope(&mut self.scope);
+        scratch.install_merged_document(merged, remapped_ids);
+        let previous_counter = self.caches.next_node_id;
+        self.caches = DocumentCaches::fresh(&scratch.doc);
+        self.caches.next_node_id = self.caches.next_node_id.max(previous_counter);
+        scratch.exchange_document_scope(&mut self.scope);
+        self.epoch = next_document_epoch();
+    }
+}
+
 #[cfg(test)]
 #[path = "document_swap_tests.rs"]
 mod tests;
@@ -448,3 +498,7 @@ mod collab_tests;
 #[cfg(test)]
 #[path = "document_swap_reload_tests.rs"]
 mod reload_tests;
+
+#[cfg(test)]
+#[path = "document_swap_merge_tests.rs"]
+mod merge_tests;

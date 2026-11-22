@@ -6,6 +6,8 @@
 //! (see `disk_verdict`), and at most one file is judged per frame. The decision
 //! is the pure `external_change::decide`; this file gathers its facts and acts.
 
+use std::time::SystemTime;
+
 use op_editor_core::editor_toast::EditorToastLevel;
 use op_host_services::disk_fingerprint::DiskFingerprint;
 use op_host_services::disk_verdict::{judge_observed, DiskVerdict};
@@ -37,6 +39,16 @@ impl DesktopApp {
         if let Some(path) = self.current_path.clone() {
             self.disk_baselines.external.request_first(&path);
         }
+    }
+
+    /// Judge one file now, outside the per-frame queue: an agent run on it just
+    /// ended and its autosave must not meet a stale record. Returns whether the
+    /// screen needs a repaint.
+    pub(crate) fn check_external_change_now(&mut self, path: &std::path::Path) -> bool {
+        matches!(
+            self.check_external_change(path),
+            Checked::Judged { repaint: true }
+        )
     }
 
     /// Run the checks that are due. Call once per frame, after the background
@@ -128,8 +140,24 @@ impl DesktopApp {
                 marked_before
             }
             ExternalAction::MarkChanged => {
-                self.disk_baselines.external.mark(path);
-                !marked_before
+                match self.try_auto_merge(index, path, current, &facts, SystemTime::now()) {
+                    Ok(summary) => {
+                        if summary.is_worth_a_toast() {
+                            self.toast_merged_from_disk(&summary);
+                        }
+                        true
+                    }
+                    Err(decline) => {
+                        if decline.is_worth_logging() {
+                            eprintln!("[merge] {}: not merged: {decline}", path.display());
+                        }
+                        self.disk_baselines.external.mark(path);
+                        if decline.is_a_short_wait() {
+                            return Checked::Deferred;
+                        }
+                        !marked_before
+                    }
+                }
             }
             ExternalAction::Reload => {
                 self.disk_baselines.external.note_reload_attempt();

@@ -673,6 +673,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Evet = sürümünüzü “{{copy}}” olarak sakla ve diskteki sürümü bu sekmeye yükle\nHayır = diskteki dosyanın üzerine sürümünüzü yaz (diskteki sürüm sürüm geçmişinde kalır)\nİptal = hiçbir şey yapma",
         "projects.changedOnDisk" => "diskte değişti",
         "dialog.reloadedFromDisk" => "{{name}} diskten yeniden yüklendi (uygulama dışında değiştirilmişti).",
+        "dialog.mergedFromDisk" => "Diskteki değişiklikler birleştirildi: {{added}} eklendi, {{updated}} güncellendi; {{conflicts}} çakışmada sizin sürümünüz korundu",
         "dialog.keptCopyAndReloaded" => "Sürümünüz “{{copy}}” olarak kaydedildi; “{{name}}” diskten yeniden yüklendi.",
         _ => return None,
     })

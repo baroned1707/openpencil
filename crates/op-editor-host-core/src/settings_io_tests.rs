@@ -1,6 +1,8 @@
 use super::*;
 use op_editor_core::ImageTestStatus;
 
+#[path = "settings_io_auto_merge_tests.rs"]
+mod auto_merge_tests;
 #[path = "settings_io_autosave_tests.rs"]
 mod autosave_tests;
 #[path = "settings_io_checked_tests.rs"]

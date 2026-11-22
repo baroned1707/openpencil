@@ -295,6 +295,7 @@ fn stale_epoch_ack_cannot_rebind_save_as_to_a_replaced_document() {
         revision: old_revision,
         result: Ok(()),
         baseline: None,
+        written: None,
     });
 
     assert!(applied);
@@ -328,6 +329,7 @@ fn registered_stale_fork_completion_cannot_leave_the_live_collaboration() {
         revision: old_revision,
         result: Ok(()),
         baseline: None,
+        written: None,
     }));
 
     assert!(app.collab_fork_saves.is_empty());

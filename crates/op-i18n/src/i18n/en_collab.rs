@@ -713,6 +713,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Yes = keep your version as \"{{copy}}\" and load the disk version into this tab\nNo = overwrite the disk file with your version (the disk version stays in the version history)\nCancel = do nothing",
         "projects.changedOnDisk" => "changed on disk",
         "dialog.reloadedFromDisk" => "Reloaded {{name}} from disk (changed outside the app).",
+        "dialog.mergedFromDisk" => "Merged changes from disk: {{added}} added, {{updated}} updated; {{conflicts}} conflicts kept yours",
         "dialog.keptCopyAndReloaded" => "Your version was saved as \"{{copy}}\"; \"{{name}}\" was reloaded from disk.",
         _ => return None,
     })

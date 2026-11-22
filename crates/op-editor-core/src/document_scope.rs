@@ -111,6 +111,11 @@ impl DocumentScope {
         }
     }
 
+    /// See [`EditorState::take_merge_undone`], for a document that is parked.
+    pub fn take_merge_undone(&mut self) -> bool {
+        self.history.merge_guard.take_undone()
+    }
+
     /// True when this document changed since its last saved baseline.
     pub fn is_dirty(&self) -> bool {
         self.revision != self.saved_revision

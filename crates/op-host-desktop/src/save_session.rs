@@ -123,6 +123,9 @@ pub(crate) struct SaveCompletion {
     /// The file as the worker left it, with the hash of the bytes it wrote:
     /// the new disk baseline. `None` for a failed write.
     pub(crate) baseline: Option<DiskBaseline>,
+    /// The document exactly as the worker wrote it (`None` for a failed write
+    /// and for a clean copy of the source file): the BASE of a later merge.
+    pub(crate) written: Option<op_editor_core::SharedDoc>,
 }
 
 pub(crate) struct SaveSession {
@@ -431,6 +434,13 @@ impl SaveSession {
             generation: job.generation,
             revision: job.revision,
             baseline: result.as_ref().ok().copied().flatten(),
+            written: if result.is_ok() {
+                job.snapshot
+                    .canonical()
+                    .map(|snapshot| snapshot.document().clone())
+            } else {
+                None
+            },
             result: result.map(|_| ()),
         };
         if let Some(next) = self.queued.take() {
@@ -518,6 +528,7 @@ impl crate::DesktopApp {
             revision,
             result,
             baseline,
+            written,
         } = completion;
         let fork = self
             .collab_fork_saves
@@ -548,8 +559,16 @@ impl crate::DesktopApp {
         // would be swallowed); a completion without a baseline cannot vouch for
         // the file, so the next save asks.
         match baseline {
-            Some(baseline) => self.disk_baselines.record(&path, baseline),
-            None => self.disk_baselines.mark_stale(&path),
+            Some(baseline) => {
+                self.disk_baselines.record(&path, baseline);
+                self.disk_baselines
+                    .bases
+                    .note_written(&path, &baseline, written);
+            }
+            None => {
+                self.disk_baselines.mark_stale(&path);
+                self.disk_baselines.bases.forget(&path);
+            }
         }
 
         let live_epoch = self.host.document_epoch();

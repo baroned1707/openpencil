@@ -160,6 +160,12 @@ fn a_parked_clean_tab_is_reloaded_without_showing_it() {
 fn a_tab_with_unsaved_edits_is_never_reloaded_only_marked_and_the_next_save_asks() {
     let _guard = lock();
     let (mut app, paths, dir) = app_with_documents("ext-dirty", &["a.op"]);
+    // The automatic merge has its own tests; this one pins the old behaviour.
+    app.host
+        .editor_state_mut()
+        .editor_ui
+        .agent_settings
+        .auto_merge_external_changes = false;
     edit_name(&mut app, "mine");
     rewrite_as(&paths[0], "theirs");
 
@@ -313,6 +319,11 @@ fn at_most_one_changed_file_is_judged_per_frame() {
 fn a_judged_changed_file_is_not_read_again_on_every_tick() {
     let _guard = lock();
     let (mut app, paths, dir) = app_with_documents("ext-memo", &["a.op"]);
+    app.host
+        .editor_state_mut()
+        .editor_ui
+        .agent_settings
+        .auto_merge_external_changes = false;
     edit_name(&mut app, "mine");
     rewrite_as(&paths[0], "theirs");
     assert!(check_all(&mut app));

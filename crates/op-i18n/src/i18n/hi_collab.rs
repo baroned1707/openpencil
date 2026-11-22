@@ -677,6 +677,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "हाँ = आपका संस्करण “{{copy}}” के रूप में रखें और डिस्क का संस्करण इस टैब में लोड करें\nनहीं = डिस्क की फ़ाइल को आपके संस्करण से अधिलेखित करें (डिस्क का संस्करण संस्करण इतिहास में रहता है)\nरद्द करें = कुछ न करें",
         "projects.changedOnDisk" => "डिस्क पर बदला गया",
         "dialog.reloadedFromDisk" => "{{name}} डिस्क से फिर लोड किया गया (ऐप के बाहर बदला गया)।",
+        "dialog.mergedFromDisk" => "डिस्क के बदलाव मर्ज किए गए: {{added}} जोड़े गए, {{updated}} अपडेट किए गए; {{conflicts}} टकरावों में आपका संस्करण रखा गया",
         "dialog.keptCopyAndReloaded" => "आपका संस्करण “{{copy}}” के रूप में सहेजा गया; “{{name}}” डिस्क से फिर लोड किया गया।",
         _ => return None,
     })

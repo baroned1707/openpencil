@@ -20,6 +20,12 @@ use op_host_services::disk_fingerprint::{DiskBaseline, DiskFingerprint};
 
 use crate::DesktopApp;
 
+#[path = "auto_merge.rs"]
+pub(crate) mod auto_merge;
+#[path = "auto_merge_host.rs"]
+mod auto_merge_host;
+#[path = "disk_base_host.rs"]
+pub(crate) mod disk_base_host;
 #[path = "external_change.rs"]
 pub(crate) mod external_change;
 #[path = "external_change_host.rs"]
@@ -27,6 +33,7 @@ mod external_change_host;
 #[path = "external_reload_host.rs"]
 pub(crate) mod external_reload_host;
 
+use disk_base_host::DiskBases;
 use external_change::ExternalWatch;
 
 /// The recorded on-disk state of every file an open tab is bound to.
@@ -35,6 +42,9 @@ pub(crate) struct DiskBaselines {
     entries: HashMap<PathBuf, DiskBaseline>,
     /// What the external-change check knows (`external_change.rs`).
     pub(crate) external: ExternalWatch,
+    /// The document each file held when the editor last read or wrote it, the
+    /// BASE of an automatic merge (`disk_base_host.rs`).
+    pub(crate) bases: DiskBases,
 }
 
 impl DiskBaselines {
@@ -43,6 +53,7 @@ impl DiskBaselines {
     pub(crate) fn sweep(&mut self, open: &[PathBuf]) {
         self.entries.retain(|path, _| open.contains(path));
         self.external.retain_open(open);
+        self.bases.retain_open(open);
         for path in open {
             if !self.entries.contains_key(path) {
                 if let Ok(fingerprint) = DiskFingerprint::capture(path) {
@@ -95,6 +106,7 @@ impl DiskBaselines {
             self.entries.insert(to.to_path_buf(), record);
         }
         self.external.rename(from, to);
+        self.bases.rename(from, to);
     }
 
     pub(crate) fn get(&self, path: &Path) -> Option<DiskBaseline> {
@@ -158,9 +170,11 @@ impl DesktopApp {
     /// when nothing changed; call it once per frame before anything that may
     /// save a document in place.
     pub(crate) fn sweep_disk_baselines(&mut self) {
+        self.guard_merge_undo();
         self.sync_active_slot();
         let open: Vec<PathBuf> = self.documents.slot_paths().into_iter().flatten().collect();
         self.disk_baselines.sweep(&open);
+        self.refresh_disk_bases();
     }
 }
 

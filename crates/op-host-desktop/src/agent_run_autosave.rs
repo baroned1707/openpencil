@@ -139,6 +139,9 @@ impl DesktopApp {
         }
         self.sweep_disk_baselines();
         for mut pending in waiting {
+            // A file somebody else changed while the run worked is merged into
+            // the document first; else the autosave refuses `ChangedOnDisk`.
+            changed |= self.merge_changed_file_before_autosave(pending.id);
             match self.try_autosave(pending.id, pending.end) {
                 AutosaveAttempt::Done => changed = true,
                 AutosaveAttempt::Retry => {
@@ -157,6 +160,16 @@ impl DesktopApp {
             }
         }
         changed
+    }
+
+    fn merge_changed_file_before_autosave(&mut self, id: DocumentId) -> bool {
+        let Some(index) = self.documents.index_of(id) else {
+            return false;
+        };
+        let Some(path) = self.documents.slot_paths().get(index).cloned().flatten() else {
+            return false;
+        };
+        self.check_external_change_now(&path)
     }
 
     fn try_autosave(&mut self, id: DocumentId, run_end: RunEnd) -> AutosaveAttempt {

@@ -128,6 +128,7 @@ struct SettingsPayload {
     mcp_require_token: Option<bool>,
     #[serde(default)]
     autosave_on_agent_run_end: Option<bool>,
+    auto_merge_external_changes: Option<bool>,
     #[serde(default)]
     auto_download_missing_fonts: Option<bool>,
     #[serde(default)]
@@ -240,6 +241,7 @@ fn to_payload(state: &EditorState) -> SettingsPayload {
         mcp_lean_profile: Some(eui.agent_settings.mcp_lean_profile),
         mcp_require_token: Some(eui.agent_settings.mcp_require_token),
         autosave_on_agent_run_end: Some(eui.agent_settings.autosave_on_agent_run_end),
+        auto_merge_external_changes: Some(eui.agent_settings.auto_merge_external_changes),
         auto_download_missing_fonts: Some(eui.agent_settings.auto_download_missing_fonts),
         images_advanced_open: Some(eui.agent_settings.images_advanced_open),
         openverse_oauth: openverse_oauth_to_payload(&eui.agent_settings),
@@ -329,6 +331,9 @@ fn apply_payload_with_options(
     // An absent field keeps the default (on).
     if let Some(autosave) = payload.autosave_on_agent_run_end {
         eui.agent_settings.autosave_on_agent_run_end = autosave;
+    }
+    if let Some(merge) = payload.auto_merge_external_changes {
+        eui.agent_settings.auto_merge_external_changes = merge;
     }
     if let Some(download) = payload.auto_download_missing_fonts {
         eui.agent_settings.auto_download_missing_fonts = download;
@@ -774,16 +779,14 @@ fn resolve_persisted_locale(current: Locale, persisted: Option<&str>) -> Locale 
 }
 
 #[cfg(test)]
-#[path = "settings_io_tests.rs"]
-mod settings_io_tests;
-
-#[cfg(test)]
 #[path = "settings_io_chat_agent_tests.rs"]
 mod settings_io_chat_agent_tests;
-
 #[cfg(test)]
 #[path = "settings_io_guard_tests.rs"]
 mod settings_io_guard_tests;
+#[cfg(test)]
+#[path = "settings_io_tests.rs"]
+mod settings_io_tests;
 
 #[cfg(test)]
 #[path = "settings_io_chat_model_tests.rs"]

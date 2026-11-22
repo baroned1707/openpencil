@@ -673,6 +673,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "是 = 將你的版本儲存為「{{copy}}」，並把磁碟版本載入此分頁\n否 = 以你的版本覆蓋磁碟檔案（磁碟版本仍保存在版本歷史中）\n取消 = 不做任何事",
         "projects.changedOnDisk" => "已在磁碟上修改",
         "dialog.reloadedFromDisk" => "已從磁碟重新載入 {{name}}（在應用程式之外被修改）。",
+        "dialog.mergedFromDisk" => "已合併磁碟上的變更：新增 {{added}} 項，更新 {{updated}} 項；{{conflicts}} 處衝突保留了你的版本",
         "dialog.keptCopyAndReloaded" => "你的版本已儲存為「{{copy}}」；「{{name}}」已從磁碟重新載入。",
         _ => return None,
     })

@@ -673,6 +673,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.saveConflictOwnChoices" => "Ya = simpan versi Anda sebagai “{{copy}}” dan muat versi disk ke tab ini\nTidak = timpa file di disk dengan versi Anda (versi disk tetap ada di riwayat versi)\nBatal = jangan lakukan apa pun",
         "projects.changedOnDisk" => "berubah di disk",
         "dialog.reloadedFromDisk" => "{{name}} dimuat ulang dari disk (diubah di luar aplikasi).",
+        "dialog.mergedFromDisk" => "Perubahan dari disk digabungkan: {{added}} ditambahkan, {{updated}} diperbarui; {{conflicts}} konflik memakai versi Anda",
         "dialog.keptCopyAndReloaded" => "Versi Anda disimpan sebagai “{{copy}}”; “{{name}}” dimuat ulang dari disk.",
         _ => return None,
     })

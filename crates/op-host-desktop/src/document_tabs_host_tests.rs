@@ -206,6 +206,7 @@ fn save_ack_marks_origin_slot_clean() {
         revision,
         result: Ok(()),
         baseline: None,
+        written: None,
     });
 
     assert!(
@@ -231,6 +232,7 @@ fn a_stale_save_ack_for_a_closed_tab_changes_nothing() {
         revision: 0,
         result: Ok(()),
         baseline: None,
+        written: None,
     });
     assert!(app.document_is_dirty());
     let _ = std::fs::remove_dir_all(dir);
