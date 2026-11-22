@@ -375,15 +375,36 @@ fn the_live_server_sheds_connections_beyond_its_cap() {
     let server = McpLiveServer::start_with_wake(0, || {}).expect("start");
     let address = ("127.0.0.1", server.port());
     // Idle connections hold their slots (the server waits for a request).
+    // The cap equals the listener backlog, so a burst of connects on a loaded
+    // machine can be reset before the accept loop drains it: retry that one
+    // transient error instead of failing the test.
     let held: Vec<TcpStream> = (0..MAX_LIVE_CONNS)
-        .map(|_| TcpStream::connect(address).expect("connect"))
+        .map(|_| {
+            let mut last = None;
+            for _ in 0..50 {
+                match TcpStream::connect(address) {
+                    Ok(stream) => return stream,
+                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {
+                        last = Some(error);
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(error) => panic!("connect: {error}"),
+                }
+            }
+            panic!("connect kept being reset: {last:?}")
+        })
         .collect();
     let mut shed = None;
     for _ in 0..100 {
-        let mut extra = TcpStream::connect(address).expect("connect");
-        extra
-            .set_read_timeout(Some(Duration::from_millis(200)))
-            .expect("timeout");
+        // With the listener backlog full the OS may reset the connect itself:
+        // that is also "busy, retry", so keep trying until a 503 is read.
+        let Ok(mut extra) = TcpStream::connect(address) else {
+            thread::sleep(Duration::from_millis(50));
+            continue;
+        };
+        // macOS refuses the option (EINVAL) once the server has already shed
+        // and closed this socket; the 503 is then waiting in the buffer.
+        let _ = extra.set_read_timeout(Some(Duration::from_millis(200)));
         let mut reply = String::new();
         let _ = extra.read_to_string(&mut reply);
         if reply.starts_with("HTTP/1.1 503") {
