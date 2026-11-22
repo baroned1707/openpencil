@@ -19,6 +19,8 @@
 //! dropped. Structural *auto-merge* (applying a one-sided reorder,
 //! grafting a remotely-added node) is left to the resolution step.
 
+pub mod typed;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::{Map, Value};
