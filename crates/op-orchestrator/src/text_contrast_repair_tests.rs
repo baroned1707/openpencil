@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::VecDocSink;
+use crate::test_support::{document_for_lint, VecDocSink};
 use op_design_lint::node_util::Variables;
 use op_editor_core::{EditorCommand, NodeId};
 use serde_json::json;

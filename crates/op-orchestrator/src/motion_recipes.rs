@@ -254,7 +254,7 @@ fn collect_document_order(node: &PenNode, order: &mut HashMap<String, usize>, ne
 }
 
 fn resolved_sizes(state: &EditorState) -> HashMap<String, (f64, f64)> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let mut sizes = HashMap::new();
     if let Some(page) = scene.active_page() {
         collect_resolved_sizes(&page.children, &mut sizes);

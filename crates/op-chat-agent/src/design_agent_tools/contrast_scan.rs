@@ -151,6 +151,9 @@ pub(super) fn collect_contrast_candidates(
     out: &mut Vec<ContrastCandidate>,
     uncertain: &mut Vec<ContrastUncertain>,
 ) {
+    if !op_orchestrator::work_budget::tick(1) {
+        return;
+    }
     let opacity = resolved_node_opacity(node, variables, theme);
     let pushed = container_backdrop(node, variables, theme, backdrops.last(), opacity);
     if let Some(backdrop) = pushed.as_ref() {

@@ -98,7 +98,7 @@ fn collect(
 }
 
 pub(crate) fn repair_headline_tails(sink: &mut dyn DocSink, root_id: &str) -> usize {
-    repair_headline_tails_measured(sink, root_id, resolved_rects)
+    repair_headline_tails_measured(sink, root_id, |state| (*resolved_rects(state)).clone())
 }
 
 fn repair_headline_tails_measured(

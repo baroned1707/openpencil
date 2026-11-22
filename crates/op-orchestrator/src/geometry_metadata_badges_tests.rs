@@ -220,7 +220,7 @@ fn metadata_badges_do_not_rewrite_tables_absolute_stacks_or_oversized_individual
         let before = tree(&sink);
         if kind == "one-too-wide" {
             for (backend, rects) in [
-                ("native", resolved_rects(sink.state())),
+                ("native", (*resolved_rects(sink.state())).clone()),
                 ("estimate", estimated_rects(&sink, width as f32)),
             ] {
                 let row = by_id(&before, "n201").unwrap();

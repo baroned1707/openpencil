@@ -5,7 +5,7 @@
 //! whether the author wanted a scroller, a grid, media, or decoration.
 //! The design model must see the evidence and make that choice in-loop.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 use jian_ops_schema::node::{ContainerProps, LayoutMode, NumberOrExpression, Padding, PenNode};
 use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
@@ -32,8 +32,16 @@ pub fn collect_batch_design_diagnostics(state: &EditorState) -> BatchDesignDiagn
     );
     let mut out = BatchDesignDiagnostics::default();
     for root in state.active_children() {
+        // The whole root is serialised ONCE and each node reads its own slice
+        // of it: serialising every node with its subtree is O(nodes * depth).
+        // Once the variable list is full no further node reads it, so the
+        // serialisation is skipped too.
+        let root_value = (out.variable_issues.len() < LIMIT)
+            .then(|| serde_json::to_value(root).ok())
+            .flatten();
         walk(
             root,
+            root_value.as_ref(),
             &rects,
             state.doc.variables.as_ref(),
             &effective_theme,
@@ -47,14 +55,28 @@ pub fn collect_batch_design_diagnostics(state: &EditorState) -> BatchDesignDiagn
     out
 }
 
+/// `node_value` is `node` serialised with its descendants (`None` once the
+/// variable scan has nothing left to read).
 fn walk(
     node: &PenNode,
+    node_value: Option<&serde_json::Value>,
     rects: &HashMap<String, (f64, f64)>,
     variables: Option<&BTreeMap<String, VariableDefinition>>,
     theme: &BTreeMap<String, String>,
     out: &mut BatchDesignDiagnostics,
 ) {
-    scan_variable_refs(node, variables, theme, &mut out.variable_issues);
+    if !op_orchestrator::work_budget::tick(1) {
+        return;
+    }
+    if let Some(value) = node_value {
+        crate::design_agent_variable_refs::scan_variable_refs(
+            node,
+            value,
+            variables,
+            theme,
+            &mut out.variable_issues,
+        );
+    }
     scan_container_intent(node, rects, &mut out.intent_questions);
     scan_absolute_stack_order(node, rects, &mut out.layout_issues);
 
@@ -64,8 +86,12 @@ fn walk(
     scan_image_slot_candidates(children, rects, &mut out.image_slot_candidates);
     scan_stray_image(children, &mut out.intent_questions);
     scan_duplicate_image_carriers(children, &mut out.intent_questions);
-    for child in children {
-        walk(child, rects, variables, theme, out);
+    let child_values = node_value
+        .and_then(|value| value.get("children"))
+        .and_then(serde_json::Value::as_array);
+    for (index, child) in children.iter().enumerate() {
+        let child_value = child_values.and_then(|values| values.get(index));
+        walk(child, child_value, rects, variables, theme, out);
     }
 }
 
@@ -367,65 +393,8 @@ fn is_bound_image_node(node: &PenNode) -> bool {
             || image.image_search_query.as_deref().is_some_and(|query| !query.trim().is_empty()))
 }
 
-fn scan_variable_refs(
-    node: &PenNode,
-    variables: Option<&BTreeMap<String, VariableDefinition>>,
-    theme: &BTreeMap<String, String>,
-    out: &mut Vec<String>,
-) {
-    if out.len() >= LIMIT {
-        return;
-    }
-    let Ok(value) = serde_json::to_value(node) else {
-        return;
-    };
-    let mut refs = BTreeSet::new();
-    for key in ["fill", "stroke"] {
-        if let Some(value) = value.get(key) {
-            collect_ref_strings(value, &mut refs);
-        }
-    }
-    for reference in refs {
-        if !reference.starts_with('$') {
-            continue;
-        }
-        let valid_color =
-            op_editor_core::variables_resolve::resolve_color_ref(&reference, variables, theme)
-                .is_some_and(|color| op_editor_core::parse_hex_rgb(&color).is_some());
-        if valid_color {
-            continue;
-        }
-        out.push(format!(
-            "{}: variable reference {} does not resolve to a valid color for the current theme. Keep the node unchanged, then replace the reference with an existing semantic color token or an explicit value after checking the intended contrast.",
-            label(node), reference
-        ));
-        if out.len() >= LIMIT {
-            break;
-        }
-    }
-}
-
-fn collect_ref_strings(value: &serde_json::Value, out: &mut BTreeSet<String>) {
-    match value {
-        serde_json::Value::String(value) if value.starts_with('$') => {
-            out.insert(value.clone());
-        }
-        serde_json::Value::Array(values) => {
-            for value in values {
-                collect_ref_strings(value, out);
-            }
-        }
-        serde_json::Value::Object(values) => {
-            for value in values.values() {
-                collect_ref_strings(value, out);
-            }
-        }
-        _ => {}
-    }
-}
-
 pub(crate) fn resolved_sizes(state: &EditorState) -> HashMap<String, (f64, f64)> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = op_orchestrator::layout_memo::active_page_scene(state);
     let mut out = HashMap::new();
     fn walk(
         nodes: &[op_editor_ui::layout_scene::SceneNode],
@@ -630,7 +599,7 @@ fn horizontal_padding(container: &ContainerProps) -> f64 {
     }
 }
 
-fn label(node: &PenNode) -> String {
+pub(crate) fn label(node: &PenNode) -> String {
     format!(
         "{} ({})",
         node.base().name.as_deref().unwrap_or("node"),

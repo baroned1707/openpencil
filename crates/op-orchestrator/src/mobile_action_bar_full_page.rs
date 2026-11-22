@@ -367,7 +367,7 @@ fn measure(
     scratch.ui.variables.active_theme = context.ui.variables.active_theme.clone();
     scratch.editor_ui.preserve_authored_geometry = context.editor_ui.preserve_authored_geometry;
     scratch.doc.children = vec![parent];
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(&scratch);
+    let scene = crate::layout_memo::active_page_scene(&scratch);
     let page = scene.active_page()?;
     let mut rects = HashMap::new();
     fn collect(

@@ -217,7 +217,7 @@ mod tests {
         plan.root_frame.height = 1440.0;
         let mut sink = crate::loop_finalize::StateDocSink { state: &mut state };
         repair(&mut sink, "root", &plan);
-        let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+        let scene = crate::layout_memo::active_page_scene(sink.state());
         let page = scene.active_page().unwrap();
         for id in ["root", "body", "grid", "dot", "rule", "title"] {
             assert!(page.find(id).is_some(), "{id}");
@@ -300,7 +300,7 @@ mod tests {
         repaired.sort_by(|a, b| a.0.cmp(&b.0));
         assert!(!original.is_empty());
         assert_eq!(original, repaired);
-        let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+        let scene = crate::layout_memo::active_page_scene(sink.state());
         let page = scene.active_page().unwrap();
         let board = page.find(root.id_str()).unwrap().bounds;
         for (id, _) in &repaired {

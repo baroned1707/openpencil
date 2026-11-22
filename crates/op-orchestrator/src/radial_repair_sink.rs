@@ -47,7 +47,7 @@ pub fn repair_radial_stacks(sink: &mut dyn crate::types::DocSink, root_id: &str)
 }
 
 fn resolved_rects(state: &EditorState) -> HashMap<String, Rect> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let mut map = HashMap::new();
     if let Some(page) = scene.active_page() {
         collect_rects(&page.children, &mut map);

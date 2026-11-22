@@ -6,7 +6,11 @@
 //! only to serve it.
 
 use super::*;
+use crate::layout_memo::{with_layout_memo, LiveState};
+use crate::work_budget::{self, Budget, Stopped, FINALIZE_BUDGET};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::time::Duration;
 
 /// A successfully recorded whole-document loop finalization.
 ///
@@ -28,13 +32,34 @@ pub struct RecordedLoopFinalize {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordLoopFinalizeError {
     message: String,
+    stopped: bool,
 }
 
 impl RecordLoopFinalizeError {
     fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            stopped: false,
         }
+    }
+
+    /// The finalize ran out of its time budget and was abandoned; nothing was
+    /// applied to the caller's document.
+    fn stopped(stop: &Stopped, limit: Duration) -> Self {
+        Self {
+            message: format!(
+                "finalize_design stopped after {} s at stage {}; nothing was changed",
+                limit.as_secs(),
+                stop.stage
+            ),
+            stopped: true,
+        }
+    }
+
+    /// Whether this is a budget stop (not a parity failure): the caller may
+    /// retry with `root_ids` naming fewer sections.
+    pub fn is_stopped(&self) -> bool {
+        self.stopped
     }
 }
 
@@ -122,6 +147,43 @@ pub fn record_loop_finalize_scoped(
     input: &EditorState,
     scope: &crate::run_scope::RunScope,
 ) -> Result<RecordedLoopFinalize, RecordLoopFinalizeError> {
+    let budget = Rc::new(Budget::new(FINALIZE_BUDGET));
+    record_loop_finalize_with_budget(input, scope, &budget)
+}
+
+/// [`record_loop_finalize_scoped`] under an explicit budget (tests inject a
+/// clock). All the work runs on a clone of `input`, so when the budget runs
+/// out the result is an error and nothing was applied anywhere.
+pub fn record_loop_finalize_with_budget(
+    input: &EditorState,
+    scope: &crate::run_scope::RunScope,
+    budget: &Rc<Budget>,
+) -> Result<RecordedLoopFinalize, RecordLoopFinalizeError> {
+    let outcome = work_budget::with_budget(budget, || record_loop_finalize_inner(input, scope));
+    match budget.stopped() {
+        // A stopped budget makes every later pass see an empty layout, so the
+        // recorded commands are not the finalizer's: never return them.
+        Some(stop) => Err(RecordLoopFinalizeError::stopped(&stop, budget.limit())),
+        None => outcome,
+    }
+}
+
+/// `Err` once the ambient budget is spent (checked between phases).
+fn budget_gate() -> Result<(), RecordLoopFinalizeError> {
+    match work_budget::current().and_then(|budget| (!budget.check()).then_some(budget)) {
+        Some(budget) => Err(RecordLoopFinalizeError::stopped(
+            &budget.stopped().expect("a failed check records the stop"),
+            budget.limit(),
+        )),
+        None => Ok(()),
+    }
+}
+
+fn record_loop_finalize_inner(
+    input: &EditorState,
+    scope: &crate::run_scope::RunScope,
+) -> Result<RecordedLoopFinalize, RecordLoopFinalizeError> {
+    work_budget::set_stage("clone");
     let mut state = input.clone();
     let mut summary = RepairSummary::default();
     let mut commands = Vec::new();
@@ -142,6 +204,8 @@ pub fn record_loop_finalize_scoped(
         }
     }
 
+    work_budget::set_stage("replay check");
+    budget_gate()?;
     let mut replay = input.clone();
     if !commands.is_empty()
         && !replay.apply(EditorCommand::Batch {
@@ -177,16 +241,21 @@ fn record_whole_page_phases(
     summary: &mut RepairSummary,
     commands: &mut Vec<EditorCommand>,
 ) -> Result<(), RecordLoopFinalizeError> {
-    {
+    work_budget::set_stage("prelude");
+    let live = LiveState::of(state);
+    with_layout_memo(live, || {
         let mut sink = RecordingStateDocSink {
             state: &mut *state,
             commands: &mut *commands,
         };
         run_loop_finalize_prelude(&mut sink, summary);
-    }
+    });
+    budget_gate()?;
     if !state.active_children().is_empty() {
+        work_budget::set_stage("semantic passes");
         let before_direct = state.clone();
         let canvas_width = run_loop_finalize_direct_passes(state, summary);
+        budget_gate()?;
         commands.extend(record_same_id_shallow_patches(
             &before_direct,
             state,
@@ -205,14 +274,18 @@ fn record_whole_page_phases(
             commands.push(command);
         }
 
-        {
+        work_budget::set_stage("cleanup");
+        let live = LiveState::of(state);
+        with_layout_memo(live, || {
             let mut sink = RecordingStateDocSink {
                 state: &mut *state,
                 commands: &mut *commands,
             };
             run_loop_finalize_cleanup(&mut sink, canvas_width, summary);
-        }
+        });
+        budget_gate()?;
 
+        work_budget::set_stage("text fill");
         let before_text_fill = state.clone();
         run_loop_finalize_text_fill(state);
         commands.extend(record_same_id_shallow_patches(
@@ -237,8 +310,10 @@ fn record_scoped_phases(
     commands: &mut Vec<EditorCommand>,
 ) -> Result<(), RecordLoopFinalizeError> {
     use loop_finalize_scoped as scoped;
+    work_budget::set_stage("semantic passes");
     let before_direct = state.clone();
     scoped::direct_passes(state, sections, summary);
+    budget_gate()?;
     commands.extend(record_same_id_shallow_patches(
         &before_direct,
         state,
@@ -257,15 +332,19 @@ fn record_scoped_phases(
         commands.push(command);
     }
 
-    {
+    work_budget::set_stage("image slots");
+    let live = LiveState::of(state);
+    with_layout_memo(live, || {
         let mut sink = RecordingStateDocSink {
             state: &mut *state,
             commands: &mut *commands,
         };
         scoped::image_slots(&mut sink, sections);
         scoped::contract_sweep(&mut sink, summary);
-    }
+    });
+    budget_gate()?;
 
+    work_budget::set_stage("text fill");
     let before_text_fill = state.clone();
     scoped::text_fill(state, sections);
     commands.extend(record_same_id_shallow_patches(
@@ -451,75 +530,113 @@ fn direct_child_ids(children: &Option<Option<Vec<String>>>) -> &[String] {
         .unwrap_or_default()
 }
 
+/// One shallow snapshot per node of the active page.
+///
+/// Each top-level root is serialised ONCE and its JSON is taken apart as the
+/// tree is walked: serialising every node together with its subtree would be
+/// O(nodes * depth) in time and in memory (each stored value would carry its
+/// whole subtree, which the comparison never reads). A stored value keeps its
+/// `children` key only when it is `null` or an empty array: that is the wire
+/// normalisation the patch builder compares; a non-empty list is reduced to
+/// the child ids in `children_wire`.
 fn snapshot_direct_nodes(
     state: &EditorState,
     phase: &str,
 ) -> Result<(BTreeMap<String, DirectNodeSnapshot>, Vec<String>), RecordLoopFinalizeError> {
-    fn walk(
-        nodes: &[PenNode],
+    fn visit(
+        node: &PenNode,
+        value: Value,
         parent: Option<&str>,
+        index: usize,
         out: &mut BTreeMap<String, DirectNodeSnapshot>,
         order: &mut Vec<String>,
         phase: &str,
     ) -> Result<(), RecordLoopFinalizeError> {
-        for (index, node) in nodes.iter().enumerate() {
-            let id = node.id_str().to_string();
-            let value = serde_json::to_value(node).map_err(|error| {
-                RecordLoopFinalizeError::new(format!("serialize node {id} during {phase}: {error}"))
-            })?;
-            let Value::Object(object) = value else {
-                return Err(RecordLoopFinalizeError::new(format!(
-                    "node {id} did not serialize as an object during {phase}"
-                )));
-            };
-            let children_wire = match object.get("children") {
-                None => None,
-                Some(Value::Null) => Some(None),
-                Some(Value::Array(children)) => {
-                    let mut ids = Vec::with_capacity(children.len());
-                    for child in children {
-                        let Some(child_id) = child.get("id").and_then(Value::as_str) else {
-                            return Err(RecordLoopFinalizeError::new(format!(
-                                "child without id below {id} during {phase}"
-                            )));
-                        };
-                        ids.push(child_id.to_string());
+        let id = node.id_str().to_string();
+        let Value::Object(mut object) = value else {
+            return Err(RecordLoopFinalizeError::new(format!(
+                "node {id} did not serialize as an object during {phase}"
+            )));
+        };
+        let mut child_values = Vec::new();
+        let children_wire = match object.get("children") {
+            None => None,
+            Some(Value::Null) => Some(None),
+            Some(Value::Array(children)) => {
+                let mut ids = Vec::with_capacity(children.len());
+                for child in children {
+                    let Some(child_id) = child.get("id").and_then(Value::as_str) else {
+                        return Err(RecordLoopFinalizeError::new(format!(
+                            "child without id below {id} during {phase}"
+                        )));
+                    };
+                    ids.push(child_id.to_string());
+                }
+                if !children.is_empty() {
+                    if let Some(Value::Array(items)) = object.remove("children") {
+                        child_values = items;
                     }
-                    Some(Some(ids))
                 }
-                Some(_) => {
-                    return Err(RecordLoopFinalizeError::new(format!(
-                        "non-array children on node {id} during {phase}"
-                    )));
-                }
-            };
-            if out
-                .insert(
-                    id.clone(),
-                    DirectNodeSnapshot {
-                        parent: parent.map(str::to_string),
-                        index,
-                        is_container: node.is_container(),
-                        value: object,
-                        children_wire,
-                    },
-                )
-                .is_some()
-            {
+                Some(Some(ids))
+            }
+            Some(_) => {
                 return Err(RecordLoopFinalizeError::new(format!(
-                    "duplicate node id {id} during {phase}"
+                    "non-array children on node {id} during {phase}"
                 )));
             }
-            order.push(id.clone());
-            if let Some(children) = node.children() {
-                walk(children, Some(&id), out, order, phase)?;
-            }
+        };
+        if out
+            .insert(
+                id.clone(),
+                DirectNodeSnapshot {
+                    parent: parent.map(str::to_string),
+                    index,
+                    is_container: node.is_container(),
+                    value: object,
+                    children_wire,
+                },
+            )
+            .is_some()
+        {
+            return Err(RecordLoopFinalizeError::new(format!(
+                "duplicate node id {id} during {phase}"
+            )));
+        }
+        order.push(id.clone());
+        let children = node.children().map_or(&[][..], Vec::as_slice);
+        if children.len() != child_values.len() {
+            return Err(RecordLoopFinalizeError::new(format!(
+                "node {id} serialized {} children for {} during {phase}",
+                child_values.len(),
+                children.len()
+            )));
+        }
+        for (child_index, (child, child_value)) in children.iter().zip(child_values).enumerate() {
+            visit(
+                child,
+                child_value,
+                Some(&id),
+                child_index,
+                out,
+                order,
+                phase,
+            )?;
         }
         Ok(())
     }
 
     let mut out = BTreeMap::new();
     let mut order = Vec::new();
-    walk(state.active_children(), None, &mut out, &mut order, phase)?;
+    for (index, root) in state.active_children().iter().enumerate() {
+        let id = root.id_str();
+        let value = serde_json::to_value(root).map_err(|error| {
+            RecordLoopFinalizeError::new(format!("serialize node {id} during {phase}: {error}"))
+        })?;
+        visit(root, value, None, index, &mut out, &mut order, phase)?;
+    }
     Ok((out, order))
 }
+
+#[cfg(test)]
+#[path = "loop_finalize_budget_tests.rs"]
+mod budget_tests;

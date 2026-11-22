@@ -99,9 +99,7 @@ pub(crate) fn repair_chip_text_contrast(sink: &mut dyn DocSink, root_id: &str) -
     else {
         return 0;
     };
-    let doc = document_for_lint(sink.state());
-    let variables = doc.variables.clone().unwrap_or_default();
-    let theme = op_design_lint::node_util::default_theme(doc.themes.as_ref());
+    let (variables, theme) = lint_tables(sink.state());
     let rects = resolved_rects(sink.state());
 
     let mut offenders: Vec<ContrastOffender> = Vec::new();
@@ -587,13 +585,14 @@ struct ResolvedRect {
     h: f64,
 }
 
-fn resolved_rects(state: &EditorState) -> HashMap<String, ResolvedRect> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
-    let mut map = HashMap::new();
-    if let Some(page) = scene.active_page() {
-        collect_sizes(&page.children, &mut map);
-    }
-    map
+fn resolved_rects(state: &EditorState) -> std::rc::Rc<HashMap<String, ResolvedRect>> {
+    crate::layout_memo::derived(state, |scene| {
+        let mut map = HashMap::new();
+        if let Some(page) = scene.active_page() {
+            collect_sizes(&page.children, &mut map);
+        }
+        map
+    })
 }
 
 fn collect_sizes(nodes: &[SceneNode], map: &mut HashMap<String, ResolvedRect>) {
@@ -672,9 +671,7 @@ pub(crate) fn repair_text_contrast(sink: &mut dyn DocSink, root_id: &str) -> usi
     else {
         return 0;
     };
-    let doc = document_for_lint(sink.state());
-    let variables = doc.variables.clone().unwrap_or_default();
-    let theme = op_design_lint::node_util::default_theme(doc.themes.as_ref());
+    let (variables, theme) = lint_tables(sink.state());
     let rects = resolved_rects(sink.state());
     let mut offenders = Vec::new();
     collect_contrast_offenders(root, &[], &variables, &theme, &rects, &mut offenders);
@@ -773,18 +770,22 @@ fn token_hex(
     hex.starts_with('#').then_some(hex)
 }
 
-/// The lint crate reads a `PenDocument`; the orchestrator holds an
-/// `EditorState`. Project just enough for the detector: its walk needs the
-/// node tree plus the variable and theme tables.
-fn document_for_lint(state: &op_editor_core::EditorState) -> jian_ops_schema::PenDocument {
-    // Clone the document and swap in the ACTIVE page's nodes: the detector
-    // walks `children`, and the orchestrator may be working on a page that is
-    // not the document's first. Cloning rather than rebuilding field-by-field
-    // keeps this correct when the schema grows a field.
-    let mut doc = state.doc.clone();
-    doc.children = state.active_children().to_vec();
-    doc.pages = None;
-    doc
+/// The variable and theme tables the contrast detectors read.
+///
+/// These used to be taken from a clone of the whole document (every node of
+/// every page, twice), once per root and per pass: on a page with hundreds of
+/// roots that was thousands of full-document clones and drops, and the
+/// detectors read only these two tables.
+pub(super) fn lint_tables(
+    state: &op_editor_core::EditorState,
+) -> (
+    op_design_lint::node_util::Variables,
+    op_design_lint::node_util::Theme,
+) {
+    (
+        state.doc.variables.clone().unwrap_or_default(),
+        op_design_lint::node_util::default_theme(state.doc.themes.as_ref()),
+    )
 }
 
 #[cfg(test)]

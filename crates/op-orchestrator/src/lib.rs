@@ -143,6 +143,7 @@ pub mod concurrent;
 mod first_viewport;
 pub mod geometry_validation;
 pub(crate) mod hero_bleed;
+pub mod layout_memo;
 pub mod loop_finalize;
 mod loop_finalize_palette;
 pub(crate) mod map_viewport;
@@ -196,6 +197,7 @@ pub(crate) mod unify_shared_status_bar;
 pub mod variants;
 pub mod variants_run;
 pub mod wire_screen_navigation;
+pub mod work_budget;
 
 #[cfg(test)]
 mod cleanup_media_strip_tests;

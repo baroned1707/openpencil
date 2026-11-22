@@ -88,7 +88,21 @@ fn collect_design_quality_with_structure_cap(
     state: &EditorState,
     structure_cap: usize,
 ) -> DesignQualityDiagnostics {
-    let geometry_issues = op_orchestrator::geometry_validation::geometry_diagnostics(state);
+    collect_design_quality_staged(state, structure_cap).0
+}
+
+/// The detect-only scans, one stage each, plus the `diagnosticsSkipped` notes
+/// of the stages an ambient request budget cut short (always empty when no
+/// budget is installed).
+fn collect_design_quality_staged(
+    state: &EditorState,
+    structure_cap: usize,
+) -> (DesignQualityDiagnostics, Vec<String>) {
+    let page = state.active_children();
+    let mut stages = scan_stages::ScanStages::new(page);
+    let geometry_issues = stages.run("layout", || {
+        op_orchestrator::geometry_validation::geometry_diagnostics(state)
+    });
     let effective_theme = op_editor_core::variables_resolve::effective_theme(
         &state.doc,
         &state.ui.variables.active_theme,
@@ -96,22 +110,26 @@ fn collect_design_quality_with_structure_cap(
     let ContrastScan {
         issues: mut contrast_issues,
         uncertain: mut contrast_uncertain,
-    } = contrast_scan::scan_contrast(
-        state.active_children(),
-        state.doc.variables.as_ref(),
-        &effective_theme,
-    );
+    } = stages.run("contrast", || {
+        contrast_scan::scan_contrast(page, state.doc.variables.as_ref(), &effective_theme)
+    });
     contrast_issues.truncate(MAX_CONTRAST_ISSUES);
     contrast_uncertain.truncate(MAX_CONTRAST_ISSUES);
-    let icon_issues = scan_icon_issues(state.active_children());
-    let mut structure_issues = scan_duplicate_root_issues(state.active_children());
-    structure_issues.extend(scan_ring_issues(state.active_children()));
-    structure_issues.extend(scan_header_icon_row_issues(state.active_children()));
+    let icon_issues = stages.run("icon", || scan_icon_issues(page));
+    let (mut structure_issues, empty_shells) = stages.run("structure", || {
+        let mut issues = scan_duplicate_root_issues(page);
+        issues.extend(scan_ring_issues(page));
+        issues.extend(scan_header_icon_row_issues(page));
+        (issues, scan_empty_shells(page))
+    });
     structure_issues.truncate(structure_cap);
-    let empty_shells = scan_empty_shells(state.active_children());
-    let diagnostics = crate::design_agent_diagnostics::collect_batch_design_diagnostics(state);
-    let nav_issues = op_orchestrator::nav_issues::scan_nav_issues(state);
-    DesignQualityDiagnostics {
+    let diagnostics = stages.run("intent", || {
+        crate::design_agent_diagnostics::collect_batch_design_diagnostics(state)
+    });
+    let nav_issues = stages.run("nav", || {
+        op_orchestrator::nav_issues::scan_nav_issues(state)
+    });
+    let report = DesignQualityDiagnostics {
         geometry_issues,
         layout_issues: diagnostics.layout_issues,
         contrast_issues,
@@ -123,7 +141,8 @@ fn collect_design_quality_with_structure_cap(
         variable_issues: diagnostics.variable_issues,
         image_slots: diagnostics.image_slot_candidates,
         nav_issues,
-    }
+    };
+    (report, stages.into_notes())
 }
 
 /// Auth level for a design tool name (`None` = not in the design set).
@@ -526,6 +545,7 @@ mod icon_names;
 mod post_write_diagnostics;
 mod quality_scans;
 mod root_seed;
+mod scan_stages;
 
 pub use contrast_scan::*;
 pub use font_catalog_file::with_font_catalog_file;
@@ -545,6 +565,10 @@ mod seed_tests;
 #[cfg(test)]
 #[path = "design_agent_tools_scan_tests.rs"]
 mod scan_tests;
+
+#[cfg(test)]
+#[path = "design_agent_tools_budget_tests.rs"]
+mod budget_tests;
 
 #[cfg(test)]
 #[path = "design_agent_tools_continuation_tests.rs"]

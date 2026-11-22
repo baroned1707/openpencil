@@ -58,7 +58,7 @@ pub(crate) fn root_trailing_void_ratio(state: &EditorState, root_id: &str) -> Op
     // overflowing board as "full".
     let authored_w = root.width_px().filter(|width| *width > 0.0)?;
     let authored_h = root.height_px().filter(|height| *height > 0.0)?;
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let page = scene.active_page()?;
     let root_scene = find_scene_node(&page.children, root_id)?;
     let board = Rect {

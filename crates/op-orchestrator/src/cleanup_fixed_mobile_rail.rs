@@ -54,7 +54,7 @@ fn move_footer(sink: &mut dyn DocSink, footer: &str, parent: &str) -> bool {
 fn candidate(state: &EditorState, root_id: &str) -> Option<Candidate> {
     let root = find_root(state, root_id)?;
     let mut tail = root.children()?.last()?;
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let page = scene.active_page()?;
     let board = page.find(root_id)?;
     let mut gutter = 0.0;

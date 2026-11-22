@@ -135,16 +135,38 @@ pub(crate) fn contract_sweep(
     roots: &[&str],
     summary: &mut RepairSummary,
 ) -> bool {
+    contract_sweep_with_focus(sink, roots, summary, true)
+}
+
+/// [`contract_sweep`]; `focus` lays out only the root being swept for each
+/// pass (the default) instead of the whole page (the reference behaviour the
+/// tests compare against). Both passes read and fix one root.
+pub(crate) fn contract_sweep_with_focus(
+    sink: &mut dyn DocSink,
+    roots: &[&str],
+    summary: &mut RepairSummary,
+    focus: bool,
+) -> bool {
     if roots.is_empty() {
         return false;
     }
     let mut counter = RepairCounter::new();
     let mut counting = counter.wrap(sink);
     let sink: &mut dyn DocSink = &mut counting;
-    for root_id in roots {
-        crate::text_contrast_repair::repair_text_contrast(sink, root_id);
-        counter.checkpoint(summary, CheckCategory::Layout, "text_contrast_repair");
-        crate::geometry_validation::geometry_validate_and_fix(sink, root_id);
+    for (index, root_id) in roots.iter().enumerate() {
+        if !crate::work_budget::enter_root("contract sweep", index, roots.len()) {
+            break;
+        }
+        let mut sweep = |sink: &mut dyn DocSink, counter: &mut RepairCounter| {
+            crate::text_contrast_repair::repair_text_contrast(sink, root_id);
+            counter.checkpoint(summary, CheckCategory::Layout, "text_contrast_repair");
+            crate::geometry_validation::geometry_validate_and_fix(sink, root_id);
+        };
+        if focus {
+            crate::layout_memo::with_root_focus(root_id, || sweep(sink, &mut counter));
+        } else {
+            sweep(sink, &mut counter);
+        }
         counter.checkpoint(
             summary,
             CheckCategory::Overflow,
@@ -157,3 +179,7 @@ pub(crate) fn contract_sweep(
 #[cfg(test)]
 #[path = "repair_scope_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "repair_scope_focus_tests.rs"]
+pub(crate) mod focus_tests;

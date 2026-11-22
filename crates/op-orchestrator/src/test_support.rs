@@ -335,3 +335,14 @@ impl LlmClient for DelayedLlm {
 pub(crate) use crate::stub_providers::{
     SkippedPreValidator, SkippedScreenshotProvider, SkippedVisionLlmClient,
 };
+
+/// The lint crate reads a `PenDocument`: the document with the ACTIVE page's
+/// nodes as `children`. For tests that call the lint detectors directly.
+pub(crate) fn document_for_lint(
+    state: &op_editor_core::EditorState,
+) -> jian_ops_schema::PenDocument {
+    let mut doc = state.doc.clone();
+    doc.children = state.active_children().to_vec();
+    doc.pages = None;
+    doc
+}

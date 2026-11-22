@@ -54,7 +54,7 @@ fn compact_near_fit_table(sink: &mut dyn DocSink, section: &Value, viewport_id: 
     let Some(table_id) = table.get("id").and_then(Value::as_str) else {
         return false;
     };
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+    let scene = crate::layout_memo::active_page_scene(sink.state());
     let Some(page) = scene.active_page() else {
         return false;
     };

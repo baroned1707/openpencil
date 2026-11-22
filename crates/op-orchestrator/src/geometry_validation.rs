@@ -146,17 +146,18 @@ struct Rect {
 
 /// EditorState → resolved absolute rect (w, h) per node id, via the SAME jian
 /// flex pass `snapshot_layout` uses.
-fn resolved_rects(state: &EditorState) -> HashMap<String, Rect> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
-    let mut map = HashMap::new();
-    if let Some(page) = scene.active_page() {
-        collect_rects(&page.children, &mut map);
-    }
-    map
+fn resolved_rects(state: &EditorState) -> std::rc::Rc<HashMap<String, Rect>> {
+    crate::layout_memo::derived(state, |scene| {
+        let mut map = HashMap::new();
+        if let Some(page) = scene.active_page() {
+            collect_rects(&page.children, &mut map);
+        }
+        map
+    })
 }
 
 pub(crate) fn resolved_node_height(state: &EditorState, node_id: &str) -> Option<f64> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let page = scene.active_page()?;
     let root = find_scene_node(&page.children, node_id)?;
     resolved_subtree_height(root)

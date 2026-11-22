@@ -25,6 +25,7 @@ pub mod chat_modify_sanitize;
 pub mod chat_tool_result;
 pub mod design_agent_diagnostics;
 pub mod design_agent_tools;
+mod design_agent_variable_refs;
 pub mod design_context;
 pub mod design_eval_judge;
 pub mod design_eval_metrics;

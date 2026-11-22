@@ -22,9 +22,15 @@
 
 use serde_json::{json, Map, Value};
 
+use std::rc::Rc;
+
+use op_orchestrator::layout_memo::{self, LiveState};
+use op_orchestrator::work_budget::{self, Budget, FEEDBACK_BUDGET};
+
 use super::contrast_scan::ContrastUncertain;
 use super::font_issues::{scan_font_issues, FontKnowledge};
 use super::quality_scans::{contrast_hint, ContrastIssue};
+use super::scan_stages::ScanStages;
 use super::*;
 
 /// Facts only the in-app wrapper knows: what its own repair passes just did
@@ -94,6 +100,11 @@ const TRUNCATED_KEY: &str = "diagnosticsTruncated";
 /// Run the detect-only scans on the active page of `state` and return the JSON
 /// keys to merge into a write result. The map is empty when the page is clean.
 ///
+/// The scans run under a [`FEEDBACK_BUDGET`] (8 s): a stage the budget cuts
+/// short is named in `diagnosticsSkipped` (only present when non-empty) and
+/// the rest of the feedback is returned as usual. A page that is scanned in
+/// time returns the same bytes as before.
+///
 /// `state` must already carry the write and any repair passes the caller runs;
 /// this function reads it and never mutates it.
 pub fn post_write_diagnostics(
@@ -101,7 +112,33 @@ pub fn post_write_diagnostics(
     extras: PostWriteExtras,
     caps: Option<&FeedbackCaps>,
 ) -> Map<String, Value> {
-    let report = collect_design_quality_uncapped(state);
+    // A budget the caller already installed (a test, or a host that bounds
+    // the whole request) wins over the default one.
+    let budget = work_budget::current().unwrap_or_else(|| Rc::new(Budget::new(FEEDBACK_BUDGET)));
+    post_write_diagnostics_with_budget(state, extras, caps, &budget)
+}
+
+/// [`post_write_diagnostics`] under an explicit budget (tests inject a clock).
+pub fn post_write_diagnostics_with_budget(
+    state: &EditorState,
+    extras: PostWriteExtras,
+    caps: Option<&FeedbackCaps>,
+    budget: &Rc<Budget>,
+) -> Map<String, Value> {
+    work_budget::with_budget(budget, || {
+        // One layout scene serves every scan: the state is only read here.
+        layout_memo::with_layout_memo(LiveState::of(state), || {
+            post_write_diagnostics_scans(state, extras, caps)
+        })
+    })
+}
+
+fn post_write_diagnostics_scans(
+    state: &EditorState,
+    extras: PostWriteExtras,
+    caps: Option<&FeedbackCaps>,
+) -> Map<String, Value> {
+    let (report, mut skipped) = collect_design_quality_staged(state, usize::MAX);
     let mut layout_issues = report.geometry_issues;
     layout_issues.extend(report.layout_issues);
     let mut structure_issues = report.structure_issues;
@@ -111,8 +148,14 @@ pub fn post_write_diagnostics(
     let unresolved_icon_issues = report.icon_issues.clone();
     let mut icon_issues = extras.icon_notes;
     icon_issues.extend(report.icon_issues);
-    let mut font_issues =
-        scan_font_issues(state.active_children(), &FontKnowledge::from_state(state));
+    let mut font_issues = {
+        let mut stages = ScanStages::new(state.active_children());
+        let found = stages.run("font", || {
+            scan_font_issues(state.active_children(), &FontKnowledge::from_state(state))
+        });
+        skipped.extend(stages.into_notes());
+        found
+    };
     let mut intent_questions = report.intent_questions;
     let mut variable_issues = report.variable_issues;
     let mut image_slots = report.image_slots;
@@ -135,6 +178,7 @@ pub fn post_write_diagnostics(
         && image_slots.is_empty()
         && nav_issues.is_empty()
         && root_seed_hint.is_none()
+        && skipped.is_empty()
     {
         return out;
     }
@@ -219,6 +263,9 @@ pub fn post_write_diagnostics(
     if !hints.is_empty() {
         out.insert("layoutHint".into(), json!(hints.join(" ")));
     }
+    if !skipped.is_empty() {
+        out.insert("diagnosticsSkipped".into(), json!(skipped));
+    }
     if let Some(caps) = caps {
         truncated |= fit_total_bytes(&mut out, caps.max_total_bytes);
         if truncated {
@@ -226,13 +273,6 @@ pub fn post_write_diagnostics(
         }
     }
     out
-}
-
-/// The detect-only scans with no per-key cap on `structureIssues` (the public
-/// `get_design_quality` tool trims that list to 12; a write result is capped
-/// later, and only for external callers).
-fn collect_design_quality_uncapped(state: &EditorState) -> DesignQualityDiagnostics {
-    collect_design_quality_with_structure_cap(state, usize::MAX)
 }
 
 fn hints(

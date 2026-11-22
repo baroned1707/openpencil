@@ -136,7 +136,7 @@ pub(super) fn unify_transparent_section_margins(sink: &mut dyn DocSink, root_id:
 
     // Gate 5 — the REAL layout must prove content flush against the canvas
     // edge. No geometry proof, no repair.
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+    let scene = crate::layout_memo::active_page_scene(sink.state());
     let Some(page) = scene.active_page() else {
         return false;
     };

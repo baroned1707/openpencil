@@ -134,7 +134,7 @@ impl ReferenceSkeleton {
     pub fn from_state(state: &EditorState, source: &str) -> Option<Self> {
         let root = state.active_children().first()?;
         let mut sized = root.clone();
-        let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+        let scene = crate::layout_memo::active_page_scene(state);
         if let Some(page) = scene.active_page() {
             let mut sizes = HashMap::new();
             collect_resolved_sizes(&page.children, &mut sizes);

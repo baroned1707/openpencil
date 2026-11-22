@@ -24,7 +24,7 @@ fn viewport(state: &EditorState) -> Value {
 }
 
 fn rects(state: &EditorState) -> HashMap<String, Rect> {
-    super::super::super::resolved_rects(state)
+    (*super::super::super::resolved_rects(state)).clone()
 }
 
 fn collect(state: &EditorState) -> Vec<EditorCommand> {

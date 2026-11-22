@@ -153,3 +153,18 @@ fn the_verdict_rides_the_mcp_wire_response() {
     assert_eq!(text["verdict"], "warn");
     assert!(text["next"].is_string());
 }
+
+/// A scan the write budget skipped must not let the verdict read `pass`, and
+/// the `next` line must say the scans did not run.
+#[test]
+fn skipped_scans_keep_the_verdict_off_pass() {
+    use crate::mcp_serve::finalize_tool::verdict_and_next_for_tests as verdict;
+    let skipped: serde_json::Map<String, Value> = serde_json::from_value(serde_json::json!({
+        "diagnosticsSkipped": ["layout: page has 30000 nodes, budget 8 s exceeded; run lint_document"]
+    }))
+    .unwrap();
+    let (verdict_name, next) = verdict(true, 0, &skipped);
+    assert_eq!(verdict_name, "warn");
+    assert!(next.contains("skipped"), "{next}");
+    assert!(!next.contains("Open issues ()"), "{next}");
+}

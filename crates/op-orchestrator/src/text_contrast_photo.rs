@@ -170,7 +170,7 @@ fn tint_background(mut color: String, tints: &[[u8; 4]]) -> String {
 }
 
 pub(super) fn repair(sink: &mut dyn DocSink, root_id: &str) -> usize {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+    let scene = crate::layout_memo::active_page_scene(sink.state());
     let Some(page) = scene.active_page() else {
         return 0;
     };
@@ -183,9 +183,7 @@ pub(super) fn repair(sink: &mut dyn DocSink, root_id: &str) -> usize {
         return 0;
     };
     let root = root.clone();
-    let doc = document_for_lint(sink.state());
-    let variables = doc.variables.clone().unwrap_or_default();
-    let theme = op_design_lint::node_util::default_theme(doc.themes.as_ref());
+    let (variables, theme) = lint_tables(sink.state());
     visit(sink, &root, page, &variables, &theme)
 }
 

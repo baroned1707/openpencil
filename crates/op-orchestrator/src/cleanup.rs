@@ -427,7 +427,10 @@ fn run_cleanup_passes_with_summary_and_policy(
     // (surface discipline, geometry text fills) sees the repaired palette.
     intent_theme_variable_polarity(sink, summary);
     counter.checkpoint(summary, CheckCategory::Palette, "theme-variable-polarity");
-    for root_id in &effective_root_ids {
+    for (index, root_id) in effective_root_ids.iter().enumerate() {
+        if !crate::work_budget::enter_root("cleanup", index, effective_root_ids.len()) {
+            break;
+        }
         debug_probe_child_height(sink, root_id, "cleanup-entry");
         // FIRST: whole-root structural restructures, shared by BOTH the
         // orchestrator (per-subtask role passes already ran) and the agentic

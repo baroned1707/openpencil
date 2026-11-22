@@ -155,6 +155,16 @@ impl EditorState {
             return false;
         };
         let patch_names_image_credit = patch.contains_key("imageCredit");
+        // A patch that leaves the node's tag, id and children alone touches
+        // only the node's own fields: apply it without serialising the
+        // subtree below the node (a page wrapper holds every node of the
+        // page, and the finalizer sends one patch per changed node).
+        if !["children", "type", "id"]
+            .iter()
+            .any(|key| patch.contains_key(*key))
+        {
+            return self.patch_own_fields(node_id, patch, patch_names_image_credit);
+        }
         let Some(current) = walkers::find_node(self.active_children(), node_id) else {
             return false;
         };
@@ -185,6 +195,56 @@ impl EditorState {
         }
         let mut slot = Some(replacement);
         replace_node_in_children(self.active_children_mut(), node_id, &mut slot)
+    }
+
+    /// [`Self::cmd_patch_node_data`] for a patch without `children`, `type` or
+    /// `id`: the node's descendants are parked while it is serialised, patched
+    /// and rebuilt, then handed to the rebuilt node, so the cost does not grow
+    /// with the subtree and the descendants are untouched (`None` stays `None`,
+    /// `[]` stays `[]`). On any failure the node is left exactly as it was.
+    fn patch_own_fields(
+        &mut self,
+        node_id: &NodeId,
+        patch: serde_json::Map<String, serde_json::Value>,
+        patch_names_image_credit: bool,
+    ) -> bool {
+        let Some(slot) = walkers::find_node_mut(self.active_children_mut(), node_id) else {
+            return false;
+        };
+        let parked = children_option_mut(slot).map(std::mem::take);
+        let before_source: Vec<String> = crate::node_image_source(slot)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let rebuilt = (|| {
+            let serde_json::Value::Object(mut fields) = serde_json::to_value(&*slot).ok()? else {
+                return None;
+            };
+            fields.extend(patch);
+            let replacement =
+                serde_json::from_value::<PenNode>(serde_json::Value::Object(fields)).ok()?;
+            (!replacement.id_str().is_empty()).then_some(replacement)
+        })();
+        let Some(mut replacement) = rebuilt else {
+            if let (Some(kids), Some(target)) = (parked, children_option_mut(slot)) {
+                *target = kids;
+            }
+            return false;
+        };
+        // The tag is unchanged, so the replacement has the same child slot.
+        if let (Some(kids), Some(target)) = (parked, children_option_mut(&mut replacement)) {
+            *target = kids;
+        }
+        if !patch_names_image_credit
+            && before_source
+                .iter()
+                .map(String::as_str)
+                .ne(crate::node_image_source(&replacement))
+        {
+            crate::set_node_image_credit(&mut replacement, None);
+        }
+        *slot = replacement;
+        true
     }
 
     /// `DeleteNode` — remove a node + descendants from the active page.
@@ -586,3 +646,21 @@ impl EditorState {
         Ok(Some(root_ids))
     }
 }
+
+/// The `children` field of a container variant, without the
+/// `get_or_insert_with` that [`PenNodeExt::children_mut`] applies (which
+/// would turn an omitted list into an empty one).
+fn children_option_mut(node: &mut PenNode) -> Option<&mut Option<Vec<PenNode>>> {
+    match node {
+        PenNode::Frame(n) => Some(&mut n.children),
+        PenNode::Group(n) => Some(&mut n.children),
+        PenNode::Rectangle(n) => Some(&mut n.children),
+        PenNode::Tabs(n) => Some(&mut n.children),
+        PenNode::Ref(n) => Some(&mut n.children),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "patch_own_fields_tests.rs"]
+mod patch_own_fields_tests;

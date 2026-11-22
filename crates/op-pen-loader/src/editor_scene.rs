@@ -113,6 +113,27 @@ pub fn editor_state_to_active_page_layout_scene(
         state,
         state.editor_ui.workspace.visible,
         normal_presentation(state),
+        None,
+    )
+}
+
+/// [`editor_state_to_active_page_layout_scene`] for ONE top-level root of the
+/// active page: the page's scene holds only that root.
+///
+/// Every page root is laid out by its own engine (`build_page_with_measure`),
+/// so the root's nodes get exactly the rects the whole-page scene gives them,
+/// at the cost of that root alone. Per-root repair loops use it instead of
+/// rebuilding a many-thousand-node page for each root. An id that is not a
+/// top-level root of the active page yields the whole-page scene.
+pub fn editor_state_to_active_page_root_layout_scene(
+    state: &op_editor_core::EditorState,
+    root_id: &str,
+) -> LayoutScene {
+    active_scene(
+        state,
+        state.editor_ui.workspace.visible,
+        normal_presentation(state),
+        Some(root_id),
     )
 }
 pub fn editor_state_to_active_page_export_layout_scene(
@@ -132,7 +153,7 @@ pub fn editor_state_to_active_page_full_content_export_layout_scene(
 }
 
 fn active_export_scene(state: &op_editor_core::EditorState, full_content: bool) -> LayoutScene {
-    let scene = active_scene(state, true, full_content);
+    let scene = active_scene(state, true, full_content, None);
     if state.selection_count() == 1
         && state.selection.anchor.is_real()
         && scene
@@ -140,7 +161,7 @@ fn active_export_scene(state: &op_editor_core::EditorState, full_content: bool) 
             .is_some_and(|page| page.find(state.selection.anchor.as_str()).is_none())
     {
         // A specifically selected record remains exportable outside page one.
-        active_scene(state, false, full_content)
+        active_scene(state, false, full_content, None)
     } else {
         scene
     }
@@ -149,6 +170,7 @@ fn active_scene(
     state: &op_editor_core::EditorState,
     paged: bool,
     full_content: bool,
+    only_root: Option<&str>,
 ) -> LayoutScene {
     let (mut pages, active_page_index, roots): (
         Vec<ScenePage>,
@@ -195,6 +217,15 @@ fn active_scene(
         )
     };
 
+    // One root of the page, when asked for and present: roots lay out
+    // independently, so the rest need not be prepared at all.
+    let roots = only_root
+        .and_then(|id| {
+            roots
+                .iter()
+                .position(|root| op_editor_core::PenNodeExt::id_str(root) == id)
+        })
+        .map_or(roots, |index| &roots[index..=index]);
     let mut prepared = std::borrow::Cow::Borrowed(roots);
     if op_editor_core::ref_resolve::roots_have_refs(prepared.as_ref()) {
         prepared = std::borrow::Cow::Owned(if state.document_revision() == 0 {

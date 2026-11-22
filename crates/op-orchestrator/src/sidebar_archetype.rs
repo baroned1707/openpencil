@@ -340,7 +340,7 @@ fn apply_repairs(sink: &mut dyn DocSink, repairs: Repairs) -> bool {
 }
 
 fn resolved_widths(state: &EditorState) -> HashMap<String, f64> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let mut out = HashMap::new();
     if let Some(page) = scene.active_page() {
         collect_widths(&page.children, &mut out);

@@ -76,6 +76,11 @@ impl McpTool for FinalizeDesignTool {
         };
         let recorded = match op_orchestrator::record_loop_finalize_scoped(&self.state, &scope) {
             Ok(recorded) => recorded,
+            // A budget stop is a retryable tool failure (nothing was
+            // changed), not a replay-parity fault.
+            Err(error) if error.is_stopped() => {
+                return ToolOutcome::Err(ToolErrorCode::ToolFailed, error.to_string())
+            }
             Err(error) => {
                 return ToolOutcome::Err(
                     ToolErrorCode::Internal,
@@ -256,7 +261,9 @@ fn remaining_write_time_issues(state: &EditorState) -> serde_json::Map<String, s
         contrast_as_lines: true,
     };
     let mut all = post_write_diagnostics(state, PostWriteExtras::default(), Some(&counting_caps));
-    WARN_KEYS
+    // A scan the write budget skipped must keep the verdict off `pass`.
+    let skipped = all.remove("diagnosticsSkipped");
+    let mut remaining: serde_json::Map<String, serde_json::Value> = WARN_KEYS
         .iter()
         .filter_map(|key| {
             let value = all.remove(*key)?;
@@ -265,7 +272,11 @@ fn remaining_write_time_issues(state: &EditorState) -> serde_json::Map<String, s
                 .is_some_and(|items| !items.is_empty())
                 .then(|| (key.to_string(), value))
         })
-        .collect()
+        .collect();
+    if let Some(skipped) = skipped.filter(|v| v.as_array().is_some_and(|a| !a.is_empty())) {
+        remaining.insert("diagnosticsSkipped".to_string(), skipped);
+    }
+    remaining
 }
 
 /// The verdict a finalize result gives and the one line telling the caller
@@ -318,6 +329,10 @@ fn verdict_and_next(
             "Text sits on an image, gradient or translucent fill ({}): check it with get_screenshot and finish if it reads well; add a scrim or solid backing if not.",
             counts(false)
         )
+    } else if counts(false).is_empty() {
+        // Only `diagnosticsSkipped`: the scans did not run, so "no issues"
+        // would be a claim nobody checked.
+        "Some write-time scans were skipped for time (see remainingIssues.diagnosticsSkipped): run lint_document or get_design_quality, or finalize with root_ids naming fewer sections.".to_string()
     } else {
         format!(
             "Open issues ({}), listed under remainingIssues: fix them with batch_design or update_node, then call finalize_design again.",
@@ -325,6 +340,16 @@ fn verdict_and_next(
         )
     };
     ("warn", next)
+}
+
+/// Test seam for the verdict rules (kept out of the public surface).
+#[cfg(test)]
+pub(crate) fn verdict_and_next_for_tests(
+    complete: bool,
+    blocking_advisory_count: usize,
+    remaining: &serde_json::Map<String, serde_json::Value>,
+) -> (&'static str, String) {
+    verdict_and_next(complete, blocking_advisory_count, remaining)
 }
 
 /// `remaining` with each list cut to [`REMAINING_LINES_PER_KEY`] lines.

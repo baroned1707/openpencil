@@ -327,7 +327,7 @@ pub(super) fn scan_icon_issues(nodes: &[PenNode]) -> Vec<String> {
     let mut out = Vec::new();
     fn walk(nodes: &[PenNode], out: &mut Vec<String>) {
         for node in nodes {
-            if out.len() >= 12 {
+            if out.len() >= 12 || !op_orchestrator::work_budget::tick(1) {
                 return;
             }
             if let PenNode::IconFont(icon) = node {

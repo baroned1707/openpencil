@@ -43,7 +43,7 @@ pub(super) fn repair(sink: &mut dyn DocSink, root_id: &str) -> bool {
     let Some(nav_id) = nav.get("id").and_then(Value::as_str) else {
         return false;
     };
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+    let scene = crate::layout_memo::active_page_scene(sink.state());
     let Some(page) = scene.active_page() else {
         return false;
     };
@@ -186,7 +186,7 @@ fn repair_intrinsic_action_inset(sink: &mut dyn DocSink, root_id: &str, root: &V
     if closing_inset + outer >= 24.0 {
         return false;
     }
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+    let scene = crate::layout_memo::active_page_scene(sink.state());
     let Some(page) = scene.active_page() else {
         return false;
     };
@@ -275,7 +275,7 @@ fn repair_without_footer(sink: &mut dyn DocSink, root_id: &str, value: &Value) -
     {
         return false;
     }
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+    let scene = crate::layout_memo::active_page_scene(sink.state());
     let Some(board) = scene.active_page().and_then(|page| page.find(root_id)) else {
         return false;
     };

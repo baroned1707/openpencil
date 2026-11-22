@@ -20,7 +20,7 @@ pub struct ResolvedRect {
 }
 
 pub fn resolved_rects(state: &EditorState) -> HashMap<String, ResolvedRect> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let mut rects = HashMap::new();
     if let Some(page) = scene.active_page() {
         collect_rects(&page.children, &mut rects);

@@ -64,6 +64,10 @@ mod smoke_post_error;
 mod smoke_save;
 mod smoke_support;
 mod variants_mode;
+#[cfg(test)]
+mod wedge_bench;
+#[cfg(test)]
+mod wedge_bench_synth;
 
 use agent::provider::anthropic::AnthropicProvider;
 use agent::provider::openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};

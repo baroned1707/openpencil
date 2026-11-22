@@ -183,34 +183,43 @@ fn allocate_with(
 /// validated but deeply nested imported tree does not consume the call stack.
 pub fn collect_document_ids(doc: &PenDocument) -> HashSet<NodeId> {
     let mut ids = HashSet::new();
+    for_each_document_id(doc, |id| {
+        if let Some(id) = NodeId::new_opt(id) {
+            ids.insert(id);
+        }
+    });
+    ids
+}
+
+/// Call `visit` with every page id and node id of the document, without
+/// allocating. Same walk as [`collect_document_ids`] (iterative).
+fn for_each_document_id(doc: &PenDocument, mut visit: impl FnMut(&str)) {
     let mut stack: Vec<_> = doc.children.iter().collect();
     if let Some(pages) = doc.pages.as_ref() {
         for page in pages {
-            if let Some(id) = NodeId::new_opt(page.id.as_str()) {
-                ids.insert(id);
-            }
+            visit(page.id.as_str());
             stack.extend(page.children.iter());
         }
     }
     while let Some(node) = stack.pop() {
-        if let Some(id) = NodeId::new_opt(node.id_str()) {
-            ids.insert(id);
-        }
+        visit(node.id_str());
         if let Some(children) = node.children() {
             stack.extend(children.iter());
         }
     }
-    ids
 }
 
 /// First standalone counter above every canonical `n{counter}` id.
+///
+/// `EditorState::apply` asks for this on EVERY command, so it must not build
+/// an id set (one `String` per node): it only reads each id in place.
 pub fn next_sequential_counter(doc: &PenDocument) -> Result<u64, IdAllocError> {
     let mut max = None;
-    for id in collect_document_ids(doc) {
-        if let Some(counter) = crate::walkers::parse_n_id(id.as_str()) {
+    for_each_document_id(doc, |id| {
+        if let Some(counter) = crate::walkers::parse_n_id(id) {
             max = Some(max.map_or(counter, |current: u64| current.max(counter)));
         }
-    }
+    });
     match max {
         Some(max) => max.checked_add(1).ok_or(IdAllocError::CounterExhausted),
         None => Ok(1),

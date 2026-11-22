@@ -682,7 +682,7 @@ pub(crate) fn navigate_patch(verb: &str, path: &str) -> String {
 }
 
 fn resolved_y_offsets(state: &EditorState) -> HashMap<String, f64> {
-    let scene = op_pen_loader::editor_state_to_active_page_layout_scene(state);
+    let scene = crate::layout_memo::active_page_scene(state);
     let mut out = HashMap::new();
     if let Some(page) = scene.active_page() {
         collect_y_offsets(&page.children, &mut out);

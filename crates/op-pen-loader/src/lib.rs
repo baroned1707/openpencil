@@ -91,8 +91,8 @@ pub mod variables;
 pub use editor_scene::{
     editor_state_to_active_page_export_layout_scene,
     editor_state_to_active_page_full_content_export_layout_scene,
-    editor_state_to_active_page_layout_scene, editor_state_to_export_layout_scene,
-    editor_state_to_layout_scene,
+    editor_state_to_active_page_layout_scene, editor_state_to_active_page_root_layout_scene,
+    editor_state_to_export_layout_scene, editor_state_to_layout_scene,
 };
 pub use layout_scene::{
     pen_document_to_layout_scene, pen_document_to_layout_scene_for_preview,

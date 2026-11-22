@@ -112,7 +112,7 @@ fn intrinsic_groups_preserve_fitting_wide_rows_scrollers_and_tables() {
         // row ids in this table-only predicate fixture are never inserted.
         let (s, _) = sink(eta_fixture(327.0));
         let measured = doc(&s);
-        let mut rects = resolved_rects(s.state());
+        let mut rects = (*resolved_rects(s.state())).clone();
         fn copy_rects(a: &Value, b: &Value, rects: &mut HashMap<String, Rect>) {
             if let (Some(a), Some(b)) = (
                 a.get("id").and_then(Value::as_str),

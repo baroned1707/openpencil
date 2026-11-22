@@ -86,7 +86,7 @@ fn fit_spacing(sink: &mut dyn DocSink, root_id: &str, bottom_floor: f64) -> bool
             return false;
         };
         let width = value.get("width").and_then(Value::as_f64).unwrap_or(0.0);
-        let scene = op_pen_loader::editor_state_to_active_page_layout_scene(sink.state());
+        let scene = crate::layout_memo::active_page_scene(sink.state());
         let Some(board) = scene.active_page().and_then(|p| p.find(root_id)) else {
             return false;
         };
