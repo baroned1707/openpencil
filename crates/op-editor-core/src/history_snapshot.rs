@@ -185,6 +185,28 @@ impl jian_ops_schema::image_table::SaveImageOrder for SharedDoc {
 impl Serialize for SharedDoc {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let doc = &self.skeleton;
+        // Exhaustive destructure (no `..`): a new `PenDocument` field fails to
+        // compile here until it is written below, so a save can never drop it
+        // silently (`motion` was dropped this way).
+        let PenDocument {
+            version: _,
+            name: _,
+            themes: _,
+            variables: _,
+            pages: _,
+            children: _,
+            format_version: _,
+            id: _,
+            app: _,
+            routes: _,
+            state: _,
+            lifecycle: _,
+            logic_modules: _,
+            design_md: _,
+            conversion: _,
+            motion: _,
+            responsive: _,
+        } = doc;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("version", &doc.version)?;
         serialize_option(&mut map, "name", &doc.name)?;
@@ -204,6 +226,7 @@ impl Serialize for SharedDoc {
         serialize_option(&mut map, "logicModules", &doc.logic_modules)?;
         serialize_option(&mut map, "designMd", &doc.design_md)?;
         serialize_option(&mut map, "conversion", &doc.conversion)?;
+        serialize_option(&mut map, "motion", &doc.motion)?;
         map.end()
     }
 }

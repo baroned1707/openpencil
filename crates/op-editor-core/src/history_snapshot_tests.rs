@@ -266,6 +266,21 @@ fn materialize_round_trips_the_document() {
     assert_eq!(shared2.materialize(), edited);
 }
 
+/// The streaming save writes a `SharedDoc` directly, so its serializer must
+/// emit every document-level field. Compares against the owned document's
+/// own JSON so a newly added metadata field cannot be dropped silently.
+#[test]
+fn shared_doc_serializes_like_the_owned_document() {
+    let mut state = state_with(many_roots(3));
+    state.doc.name = Some("Doc".into());
+    state.doc.motion = Some(jian_ops_schema::motion::MotionPreference::Reduced);
+    let shared = SharedDoc::capture(&state.doc, None);
+    let from_shared = serde_json::to_value(&shared).expect("serialize shared");
+    let from_owned = serde_json::to_value(&state.doc).expect("serialize owned");
+    assert_eq!(from_shared, from_owned);
+    assert_eq!(from_shared["motion"], "reduced");
+}
+
 // --- Arc sharing (ptr_eq) --------------------------------------------
 
 #[test]
