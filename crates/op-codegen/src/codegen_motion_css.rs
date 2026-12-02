@@ -2,7 +2,9 @@
 
 use super::{node_children, node_hidden, root_nodes};
 use crate::{fmt_num, html_escape};
-use jian_ops_schema::motion::{Easing, MotionTrigger, NodeAnimation, NodeAnimationFillMode};
+use jian_ops_schema::motion::{
+    Easing, MotionTrigger, NodeAnimation, NodeAnimationFillMode, Transition,
+};
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use op_editor_core::PenNodeExt;
@@ -134,20 +136,8 @@ fn render_node_rules(out: &mut String, nodes: &[&PenNode]) {
 fn node_declarations(node: &PenNode) -> Vec<(&'static str, String)> {
     let (transition, animations) = node.motion_declarations();
     let mut declarations = Vec::new();
-    if let Some(transition) = transition {
-        let properties = transition
-            .properties
-            .as_ref()
-            .map(|properties| properties.join(" "))
-            .unwrap_or_else(|| "all".to_string());
-        declarations.push((
-            "transition",
-            format!(
-                "{properties} {}ms {}",
-                transition.duration_ms,
-                easing_to_css(&transition.easing)
-            ),
-        ));
+    if let Some(css) = transition.and_then(transition_css) {
+        declarations.push(("transition", css));
     }
     if let Some(animations) = animations.filter(|items| !items.is_empty()) {
         let list = animations
@@ -175,6 +165,51 @@ fn node_declarations(node: &PenNode) -> Vec<(&'static str, String)> {
         }
     }
     declarations
+}
+
+/// CSS `transition` value: one `property duration easing` entry per CSS
+/// property, comma-separated. `None` when the node lists only properties
+/// CSS cannot transition.
+fn transition_css(transition: &Transition) -> Option<String> {
+    let properties: Vec<&'static str> = match &transition.properties {
+        None => vec!["all"],
+        Some(names) => {
+            let mut css_names: Vec<&'static str> = Vec::new();
+            for name in names {
+                if let Some(css) = transition_property(name) {
+                    if !css_names.contains(&css) {
+                        css_names.push(css);
+                    }
+                }
+            }
+            css_names
+        }
+    };
+    if properties.is_empty() {
+        return None;
+    }
+    let easing = easing_to_css(&transition.easing);
+    Some(
+        properties
+            .iter()
+            .map(|property| format!("{property} {}ms {easing}", transition.duration_ms))
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
+}
+
+/// CSS property that carries a motion property. Translate, scale and
+/// rotation all live in `transform` until the keyframes use individual
+/// transform properties.
+fn transition_property(name: &str) -> Option<&'static str> {
+    match name {
+        "opacity" => Some("opacity"),
+        "translateX" | "translateY" | "scaleX" | "scaleY" | "rotation" => Some("transform"),
+        "fill" => Some("background-color"),
+        "stroke" => Some("border-color"),
+        "cornerRadius" => Some("border-radius"),
+        _ => None,
+    }
 }
 
 /// Stable selector attribute for an element with a motion declaration.

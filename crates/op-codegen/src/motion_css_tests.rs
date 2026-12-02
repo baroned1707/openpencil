@@ -165,3 +165,47 @@ fn authored_reduced_block_also_comes_after_the_node_rule() {
         .expect("authored reduced block");
     assert!(node_rule < authored);
 }
+
+fn transition_doc(properties: &str) -> String {
+    format!(
+        r#"{{"version":"1.0","children":[
+          {{"type":"rectangle","id":"t","width":10,"height":10,
+           "transition":{{"durationMs":150,"easing":"linear","properties":{properties}}}}}
+        ]}}"#
+    )
+}
+
+#[test]
+fn transition_uses_css_property_names_one_timing_each() {
+    let html = export(&transition_doc(
+        r#"["opacity","fill","stroke","cornerRadius","translateX","translateY","rotation"]"#,
+    ));
+    assert!(style_block(&html).contains(concat!(
+        "  transition: opacity 150ms linear, background-color 150ms linear, ",
+        "border-color 150ms linear, border-radius 150ms linear, transform 150ms linear;\n"
+    )));
+}
+
+#[test]
+fn transition_without_a_property_list_covers_all() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"t","width":10,"height":10,"transition":{"durationMs":150}}
+    ]}"#;
+    let html = export(json);
+    assert!(style_block(&html).contains("  transition: all 150ms "));
+}
+
+#[test]
+fn transition_skips_properties_css_cannot_transition() {
+    let html = export(&transition_doc(r#"["width","opacity"]"#));
+    let css = style_block(&html);
+    assert!(css.contains("  transition: opacity 150ms linear;\n"));
+    assert!(!css.contains("width 150ms"));
+}
+
+#[test]
+fn transition_with_only_unknown_properties_emits_no_rule() {
+    let html = export(&transition_doc(r#"["width"]"#));
+    assert!(!style_block(&html).contains("transition: width"));
+    assert!(!style_block(&html).contains("[data-op-motion-node=\"t\"] {\n}"));
+}
