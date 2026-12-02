@@ -214,6 +214,7 @@ mod canvas_viewport_paint_pop_tests;
 mod canvas_viewport_text;
 pub(crate) mod canvas_viewport_widget;
 pub mod preview_device_switcher;
+pub mod preview_transport_bar;
 pub mod scene_paint_options;
 pub mod screen_switcher_pills;
 
