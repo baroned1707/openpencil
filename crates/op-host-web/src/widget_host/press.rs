@@ -281,6 +281,10 @@ impl WidgetHost {
             return true;
         }
 
+        // Review is not interactive: the Live runtime gets no pointer.
+        if self.transport_in_review() {
+            return false;
+        }
         let doc_point =
             match self.preview_screen_to_scene_point(screen_x, screen_y, viewport_w, viewport_h) {
                 Some(p) => p,
@@ -340,6 +344,10 @@ impl WidgetHost {
             return true;
         }
 
+        // Review is not interactive: the Live runtime gets no pointer.
+        if self.transport_in_review() {
+            return false;
+        }
         let Some(_session) = self.preview.as_mut() else {
             return false;
         };

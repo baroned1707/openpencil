@@ -174,6 +174,9 @@ mod press_surface_tiers;
 mod preview_frame;
 mod preview_frame_teardown;
 mod preview_slideshow;
+mod preview_transport;
+#[cfg(test)]
+mod preview_transport_tests;
 #[cfg(feature = "canvaskit")]
 mod preview_video;
 #[cfg(test)]
@@ -466,6 +469,10 @@ pub struct WidgetHost {
     /// on exit and be driven from the paint loop.
     #[cfg(feature = "canvaskit")]
     pub(in crate::widget_host) preview_mode_transition: Option<op_preview_core::ModeTransition>,
+    /// The Preview transport bar's review session, strips and pointer state
+    /// (the controller is shared with the native host).
+    pub(in crate::widget_host) preview_transport:
+        op_editor_host_core::preview_transport::PreviewTransportController,
     /// Current pointer position for slideshow gesture tracking (swipe detection).
     pub(in crate::widget_host) slideshow_cursor: Option<(f32, f32)>,
     /// Pointer-down position for slideshow board press, used to distinguish
@@ -520,9 +527,15 @@ impl WidgetHost {
     /// The preview-only wake deadline used by the browser frame pump and the
     /// paint-side self-perpetuating clause.
     pub(crate) fn preview_wake_deadline_ms(&self) -> Option<u64> {
-        self.preview
+        let live = self
+            .preview
             .as_ref()
-            .and_then(|preview| preview.next_wake_deadline_ms())
+            .and_then(|preview| preview.next_wake_deadline_ms());
+        // A playing (or catching-up) review session wakes the next frame too.
+        match (live, self.transport_wake_deadline_ms()) {
+            (Some(live), Some(bar)) => Some(live.min(bar)),
+            (live, bar) => live.or(bar),
+        }
     }
 
     /// Next absolute millisecond at which this host owes a repaint.

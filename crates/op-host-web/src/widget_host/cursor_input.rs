@@ -42,6 +42,11 @@ impl WidgetHost {
             let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
             self.preview_switcher_hover(x, y, vw, vh);
             self.screen_switcher_hover(x, y, vw, vh);
+            // Over the transport bar (or while its ruler is dragged) the move
+            // is the bar's, not Preview content's.
+            if self.transport_hover(x, y, vw, vh) {
+                return true;
+            }
             return self.preview_dispatch_move(x, y, vw, vh);
         }
         // Pointer-capture drags + the modal surfaces, in `cursor_input_modals`.

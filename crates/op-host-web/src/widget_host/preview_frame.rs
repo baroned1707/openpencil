@@ -289,7 +289,8 @@ impl super::WidgetHost {
         backend: &mut dyn op_editor_ui::RenderBackend,
         canvas_rect: Rect,
     ) {
-        let Some(session) = self.preview.as_ref() else {
+        // While the transport bar is in Review the frame paints the review session.
+        let Some(session) = self.preview_paint_session() else {
             return;
         };
         let Some(steady_frame) = self.preview_device_frame.as_ref() else {
@@ -605,6 +606,14 @@ impl super::WidgetHost {
     /// Returns `true` when consumed by a focused widget. No-op (false)
     /// when not in preview.
     pub(in crate::widget_host) fn preview_dispatch_text(&mut self, text: &str) -> bool {
+        // Space belongs to the transport bar while it has focus; Review is
+        // not interactive, so the Live runtime takes no text meanwhile.
+        if text == " " && self.preview_transport_key(text, false) {
+            return true;
+        }
+        if self.transport_in_review() {
+            return false;
+        }
         let consumed = self.preview.as_mut().is_some_and(|p| p.dispatch_text(text));
         if consumed {
             self.mark_dirty();
@@ -616,6 +625,9 @@ impl super::WidgetHost {
     /// (`shift=true`) focusable widget in the live preview runtime —
     /// Tab / Shift+Tab. Returns `true` while in preview.
     pub(in crate::widget_host) fn preview_focus(&mut self, shift: bool) -> bool {
+        if self.transport_in_review() {
+            return false;
+        }
         let Some(preview) = self.preview.as_mut() else {
             return false;
         };
@@ -632,6 +644,14 @@ impl super::WidgetHost {
     /// Shift+Tab focus traversal. Returns `true` when the runtime emitted
     /// any semantic event.
     pub(in crate::widget_host) fn preview_dispatch_key(&mut self, key: &str, shift: bool) -> bool {
+        // The transport bar takes its keys while it has focus; Review is not
+        // interactive, so the Live runtime gets no other key meanwhile.
+        if self.preview_transport_key(key, shift) {
+            return true;
+        }
+        if self.transport_in_review() {
+            return false;
+        }
         // Presenting a deck: the arrow keys move through the slides. They
         // are checked before the runtime sees them because during a
         // presentation that IS what they mean — a slide's widgets are being

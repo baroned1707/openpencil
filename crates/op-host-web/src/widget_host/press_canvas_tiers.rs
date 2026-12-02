@@ -31,7 +31,10 @@ impl WidgetHost {
             // Preview chrome paints over the presentation, so it gets the
             // press first — otherwise a tap on a switcher pill would fall
             // through into the previewed screen underneath it.
-            if self.preview_switcher_press(x, y, viewport_width, viewport_height)
+            // The transport bar floats over the presentation too; a press on
+            // its pill is the bar's.
+            if self.transport_press(x, y, viewport_width, viewport_height)
+                || self.preview_switcher_press(x, y, viewport_width, viewport_height)
                 || self.screen_switcher_press(x, y, viewport_width, viewport_height)
             {
                 self.mark_dirty();

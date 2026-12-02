@@ -41,6 +41,7 @@ impl WidgetHost {
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             if self.preview_switcher_release(viewport_w, viewport_h)
                 || self.screen_switcher_release(viewport_w, viewport_h)
+                || self.transport_release()
             {
                 self.preview_surface_capture = None;
                 return true;

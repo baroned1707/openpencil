@@ -114,6 +114,10 @@ impl WidgetHost {
                 }
                 switched = outcome.switched;
             }
+            // The transport bar's clock: Live was just pumped at the host
+            // clock; the review session never gets it, the bar advances its
+            // own playhead from this frame's delta.
+            let _ = self.transport_tick();
             if switched {
                 if self.device_mode_active() {
                     // The new screen has its own root, nav strip and scroll
@@ -326,7 +330,7 @@ impl WidgetHost {
                     // with the screen's bottom nav and top status bar pinned
                     // out of the scroll flow.
                     self.paint_device_frame(backend, canvas_rect);
-                } else if let Some(session) = self.preview.as_ref() {
+                } else if let Some(session) = self.preview_paint_session() {
                     // Canvas segment — the raw scene at the editor's own
                     // pan/zoom. Painting at a hard-coded identity transform
                     // would draw the document at its own origin instead of
@@ -342,6 +346,7 @@ impl WidgetHost {
                 }
                 // Chrome paints over the presentation in every segment.
                 self.paint_preview_switcher(backend, canvas_rect);
+                self.paint_preview_transport(backend, canvas_rect);
                 self.paint_screen_switcher(backend, canvas_rect);
             } else {
                 // NORMAL PAINT path — the canvas reads editor state + the

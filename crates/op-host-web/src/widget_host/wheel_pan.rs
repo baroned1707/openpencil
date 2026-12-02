@@ -186,6 +186,10 @@ impl WidgetHost {
         #[cfg(feature = "canvaskit")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             self.last_viewport_h = viewport_height;
+            // The wheel over the transport bar scrolls its node rows.
+            if self.transport_scroll(x, y, delta_y, viewport_width, viewport_height) {
+                return true;
+            }
             if self.device_mode_active() {
                 return self.apply_device_scroll(delta_y);
             }

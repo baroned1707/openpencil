@@ -208,6 +208,7 @@ impl WidgetHost {
                 session.set_now_ms(self.now_ms);
                 self.editor_state.editor_ui.enter_preview();
                 self.editor_state.editor_ui.preview.warnings = session.warnings().to_vec();
+                self.transport_clear();
                 self.preview = Some(session);
                 self.initialize_device_preview(viewport_w, viewport_h);
                 if !self.device_mode_active() {
