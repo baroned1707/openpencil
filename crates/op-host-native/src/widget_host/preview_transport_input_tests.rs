@@ -230,7 +230,12 @@ fn keys_act_only_while_the_bar_has_focus_and_escape_still_exits() {
     host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
     assert!(!host.preview_dispatch_key("Escape", false));
     assert!(host.apply_escape());
-    assert!(!host.preview_active() || host.preview_transport.review.is_none());
+    let exiting = host.preview.is_none()
+        || matches!(
+            host.preview_mode_transition.as_ref().map(|t| t.kind()),
+            Some(crate::preview::ModeTransitionKind::Exit)
+        );
+    assert!(exiting, "Escape started leaving Preview");
 }
 
 #[test]

@@ -295,3 +295,63 @@ fn the_host_wakes_while_review_moves_and_rests_when_paused_and_caught_up() {
     frame(&mut host, 16);
     assert_eq!(host.transport_wake_deadline_ms(), None);
 }
+
+fn image_document(src: &str) -> jian_ops_schema::PenDocument {
+    serde_json::from_value(serde_json::json!({"version":"1.1","children":[{
+        "type":"frame","id":"screen","width":375,"height":812,"children":[{
+            "type":"image","id":"photo","x":20,"y":20,"width":120,"height":120,"src":src,
+            "opacity":1,
+            "animations":[{"trigger":"mount","durationMs":500,"easing":"linear","keyframes":[
+                {"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}]}]
+        }]
+    }]}))
+    .expect("image fixture")
+}
+
+fn review_image_src(host: &WidgetHostNative) -> Option<String> {
+    host.preview_transport
+        .review
+        .as_ref()
+        .expect("review session")
+        .sampled_scene()
+        .active_page()
+        .and_then(|page| page.find("photo"))
+        .and_then(|photo| photo.image_src.as_deref().map(str::to_owned))
+}
+
+#[test]
+fn an_image_accepted_during_review_reaches_the_review_session() {
+    let mut host = WidgetHostNative::new();
+    host.install_imported_state(EditorState::from_document(image_document(
+        "placeholder://image-search-failed",
+    )));
+    host.last_viewport_w = VIEWPORT.0;
+    host.last_viewport_h = VIEWPORT.1;
+    assert!(host.enter_preview(VIEWPORT));
+    host.refresh_layout_scene();
+    frame(&mut host, 300);
+    host.transport_apply(TransportCommand::SeekTo(200));
+    frame(&mut host, 16);
+    assert_eq!(
+        review_image_src(&host).as_deref(),
+        Some("placeholder://image-search-failed")
+    );
+
+    // The background enrichment completes: in-place mutation, no new preview.
+    let accepted = "op-image:accepted-photo";
+    host.editor_state.doc = image_document(accepted);
+    host.editor_state.mark_document_changed();
+    host.mark_editor_state_dirty();
+    host.refresh_layout_scene();
+    assert_eq!(review_image_src(&host).as_deref(), Some(accepted));
+    assert_eq!(
+        host.preview_transport.builds, 1,
+        "synced in place, not rebuilt"
+    );
+
+    // A review rebuilt later (backward seek) reads the same source.
+    host.transport_apply(TransportCommand::SeekTo(50));
+    frame(&mut host, 0);
+    assert_eq!(host.preview_transport.builds, 2);
+    assert_eq!(review_image_src(&host).as_deref(), Some(accepted));
+}

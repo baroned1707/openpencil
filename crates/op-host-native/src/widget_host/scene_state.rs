@@ -50,6 +50,16 @@ impl WidgetHostNative {
                         self.editor_state.document_generation(),
                     );
                 }
+                // The transport bar's review session is retained too; it takes
+                // accepted images in place the same way (a rebuilt one reads
+                // them from the seed the Live sync keeps current).
+                if let Some(review) = self.preview_transport.review.as_mut() {
+                    review.sync_image_assets(
+                        &self.editor_state.doc,
+                        self.document_epoch,
+                        self.editor_state.document_generation(),
+                    );
+                }
                 // A rebuilt scene invalidates the pan bitmap cache
                 // (covers the font-generation path, which bypasses
                 // `mark_dirty`).
