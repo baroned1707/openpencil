@@ -482,3 +482,17 @@ fn the_bar_floats_above_the_status_bar() {
     click(&mut host, play);
     assert_eq!(state(&host).mode, PreviewTransportMode::Review);
 }
+
+#[test]
+fn a_document_that_requests_reduced_motion_shows_the_chip() {
+    let chip = |host: &WidgetHost| {
+        let canvas = host.preview_transport_canvas(VIEWPORT.0, VIEWPORT.1);
+        host.with_transport_view(|view| view.layout(canvas).expect("bar fits").chip.is_some())
+            .expect("bar visible")
+    };
+    assert!(!chip(&live_host(true)), "control");
+
+    let mut requesting = document(true, None);
+    requesting.motion = Some(jian_ops_schema::motion::MotionPreference::Reduced);
+    assert!(chip(&live_host_with(requesting)));
+}

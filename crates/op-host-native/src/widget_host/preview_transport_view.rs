@@ -1,9 +1,7 @@
 //! Paint glue of the Preview transport bar: builds the bar's view from the
 //! host and paints it next to the device switcher.
 
-use crate::widget_host::mode_transition_host::host_motion_preference;
 use crate::widget_host::WidgetHostNative;
-use jian_ops_schema::motion::MotionPreference;
 use op_editor_host_core::preview_transport::{bar_stage, BarContext};
 use op_editor_ui::widgets::preview_transport_bar::PreviewTransportView;
 use op_editor_ui::widgets::PaintCx;
@@ -17,10 +15,8 @@ impl WidgetHostNative {
         use_view: impl FnOnce(&PreviewTransportView<'_>) -> R,
     ) -> Option<R> {
         let context = BarContext {
-            live_present: self.preview.is_some(),
+            live: self.preview.as_ref(),
             slideshow_active: self.preview_slideshow_active(),
-            reduced_motion: host_motion_preference(self.editor_state.editor_ui.reduced_motion)
-                == MotionPreference::Reduced,
         };
         self.preview_transport
             .with_view(&self.editor_state, context, use_view)

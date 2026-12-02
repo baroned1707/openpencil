@@ -12,7 +12,6 @@
 //! there too, right after Live was pumped (see `paint.rs`).
 
 use super::WidgetHost;
-use jian_ops_schema::motion::MotionPreference;
 use op_editor_host_core::preview_transport::{
     bar_stage, BarContext, BarPoint, PreviewTransportController, TransportEnv, TransportOutcome,
 };
@@ -96,16 +95,9 @@ impl WidgetHost {
         &self,
         use_view: impl FnOnce(&PreviewTransportView<'_>) -> R,
     ) -> Option<R> {
-        // The chip follows the Live session's own motion rule (host preference
-        // or document), so the view path never asks the browser.
-        let reduced_motion = self
-            .preview
-            .as_ref()
-            .is_some_and(|live| live.effective_motion_preference() == MotionPreference::Reduced);
         let context = BarContext {
-            live_present: self.preview.is_some(),
+            live: self.preview.as_ref(),
             slideshow_active: self.preview_slideshow_active(),
-            reduced_motion,
         };
         self.preview_transport
             .with_view(&self.editor_state, context, use_view)

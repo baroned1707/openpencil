@@ -9,6 +9,7 @@ description = "Transport-free editor host state machines shared by OpenPencil ho
 [dependencies]
 # `preview-transport` only: the key names `key_to_action` takes.
 jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.0.1", optional = true }
+# `codegen` and `preview-transport` (the `MotionPreference` the chip follows).
 jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema", optional = true }
 op-ai = { path = "../op-ai", optional = true }
 op-ai-skills = { path = "../op-ai-skills", optional = true }
@@ -55,6 +56,7 @@ design = ["dep:op-orchestrator"]
 # input routing). wasm32-clean; enabled by op-host-native and op-host-web.
 preview-transport = [
   "dep:jian-core",
+  "dep:jian-ops-schema",
   "dep:op-editor-ui",
   "dep:op-i18n",
   "dep:op-preview-core",

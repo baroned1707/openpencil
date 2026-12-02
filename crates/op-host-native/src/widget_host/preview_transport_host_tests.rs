@@ -43,8 +43,13 @@ fn document(animated: bool) -> jian_ops_schema::PenDocument {
 
 /// A host in Live Preview whose lifecycle has begun, with the late host clock.
 pub(super) fn live_host(animated: bool) -> WidgetHostNative {
+    live_host_with(document(animated))
+}
+
+/// Like [`live_host`], for a given document.
+pub(super) fn live_host_with(document: jian_ops_schema::PenDocument) -> WidgetHostNative {
     let mut host = WidgetHostNative::new();
-    host.install_imported_state(EditorState::from_document(document(animated)));
+    host.install_imported_state(EditorState::from_document(document));
     host.last_viewport_w = VIEWPORT.0;
     host.last_viewport_h = VIEWPORT.1;
     host.set_now_ms(LATE_CLOCK_MS);
@@ -153,4 +158,33 @@ fn an_image_accepted_during_review_reaches_the_review_session() {
     frame(&mut host, 0);
     assert_eq!(host.preview_transport.builds(), 2);
     assert_eq!(review_image_src(&host).as_deref(), Some(accepted));
+}
+
+/// Whether the bar offers the "Reduce motion" chip in this host's view.
+fn shows_reduced_motion_chip(host: &WidgetHostNative) -> bool {
+    let canvas = host.preview_transport_canvas(VIEWPORT.0, VIEWPORT.1);
+    host.with_transport_view(|view| view.layout(canvas).expect("bar fits").chip.is_some())
+        .expect("bar visible")
+}
+
+#[test]
+fn a_document_that_requests_reduced_motion_shows_the_chip() {
+    assert!(!shows_reduced_motion_chip(&live_host(true)), "control");
+
+    let mut requesting = document(true);
+    requesting.motion = Some(jian_ops_schema::motion::MotionPreference::Reduced);
+    assert!(shows_reduced_motion_chip(&live_host_with(requesting)));
+}
+
+#[test]
+fn the_host_preference_shows_the_chip_for_a_document_that_does_not_ask() {
+    let mut host = WidgetHostNative::new();
+    host.install_imported_state(EditorState::from_document(document(true)));
+    host.editor_state.editor_ui.reduced_motion = true;
+    host.last_viewport_w = VIEWPORT.0;
+    host.last_viewport_h = VIEWPORT.1;
+    host.set_now_ms(LATE_CLOCK_MS);
+    assert!(host.enter_preview(VIEWPORT));
+    frame(&mut host, 300);
+    assert!(shows_reduced_motion_chip(&host));
 }
