@@ -107,6 +107,7 @@ impl WidgetHostNative {
                 session.set_now_ms(self.now_ms);
                 self.editor_state.editor_ui.enter_preview();
                 self.editor_state.editor_ui.preview.warnings = session.warnings().to_vec();
+                self.transport_clear();
                 self.preview = Some(session);
                 self.initialize_device_preview();
                 // A deck presents instead of running interactively: this
@@ -210,6 +211,8 @@ impl WidgetHostNative {
     /// the animation finishes. Calling `exit_preview` again while the
     /// exit animation is already playing is a no-op (idempotent).
     pub fn exit_preview(&mut self) {
+        // The review session must not paint through the merge-out animation.
+        self.transport_clear();
         let Some(settled) = self.preview_device_frame.as_ref().map(|f| f.frame) else {
             // No device frame on screen (Canvas-mode preview, or
             // preview was never entered) — nothing to merge back into,
@@ -293,6 +296,7 @@ impl WidgetHostNative {
     /// path also calls it once its deferred animation has finished.
     pub(in crate::widget_host) fn drop_preview_runtime(&mut self) {
         self.preview = None;
+        self.transport_clear();
         self.clear_device_preview_state();
         self.preview_pressed_pids.clear();
         self.preview_last_doc_by_pid.clear();

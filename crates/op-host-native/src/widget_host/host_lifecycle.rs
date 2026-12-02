@@ -87,6 +87,7 @@ impl WidgetHostNative {
             preview_scroll_y: 0.0,
             preview_manual_pick: None,
             preview_surface_capture: None,
+            preview_transport: Default::default(),
             preview_mode_transition: None,
             preview_pressed_pids: Vec::new(),
             preview_edge_swipe_pid: None,
@@ -276,9 +277,14 @@ impl WidgetHostNative {
     /// Returns whether the session wants a repaint.
     pub fn pump_preview(&mut self) -> bool {
         let now_ms = self.now_ms;
-        self.preview
+        let live_needs_redraw = self
+            .preview
             .as_mut()
-            .is_some_and(|preview| preview.pump(now_ms).needs_redraw)
+            .is_some_and(|preview| preview.pump(now_ms).needs_redraw);
+        // The transport bar's review session never gets the host clock; the
+        // bar advances its own playhead from the frame delta here.
+        let transport_needs_redraw = self.transport_tick();
+        live_needs_redraw || transport_needs_redraw
     }
 }
 

@@ -242,6 +242,10 @@ impl WidgetHostNative {
                 .and_then(|preview| preview.next_wake_deadline_ms()),
             self.now_ms,
         );
+        // A playing (or catching-up) review session wakes the next frame.
+        if let Some(deadline_ms) = self.transport_wake_deadline_ms() {
+            next = bookkeeping::earliest(next, deadline_ms);
+        }
         // Enter has no runtime animation deadline until the canvas/device
         // merge settles and begins lifecycle. Exit also needs its final frame
         // to tear down the runtime, even when the document itself is static.

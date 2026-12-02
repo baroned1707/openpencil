@@ -212,7 +212,6 @@ mod preview_edge_swipe;
 #[cfg(all(test, not(target_os = "windows")))]
 mod preview_edge_swipe_tests;
 mod preview_frame;
-#[cfg(test)]
 #[cfg(all(test, not(target_os = "windows")))]
 mod preview_frame_tests;
 #[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
@@ -227,6 +226,7 @@ mod preview_slideshow;
 mod preview_slideshow_tests;
 #[cfg(all(test, not(target_os = "windows")))]
 mod preview_swipe_tests;
+mod preview_transport_host;
 mod projects_dock;
 #[cfg(test)]
 mod prompt_center_host_tests;
@@ -569,13 +569,13 @@ pub struct WidgetHostNative {
     pub(in crate::widget_host) preview_scroll_y: f32,
     pub(in crate::widget_host) preview_manual_pick: Option<PreviewDeviceKind>,
     pub(in crate::widget_host) preview_surface_capture: Option<preview_frame::PreviewSurface>,
+    pub(in crate::widget_host) preview_transport: preview_transport_host::PreviewTransportHost,
     /// Track M-1: an in-flight canvas ↔ device-frame merge animation —
     /// `Some(Enter)` for the brief window right after `enter_preview`
-    /// installed `self.preview`; `Some(Exit)` for the window between
-    /// `exit_preview` being CALLED and the runtime actually dropping
-    /// (see `exit_preview`'s doc — the drop is deferred to
-    /// `settle_mode_transition` so the merge-back animation has
-    /// something live to paint). `None` the rest of the time.
+    /// installed `self.preview`; `Some(Exit)` between `exit_preview` being
+    /// CALLED and the runtime actually dropping (see `exit_preview`'s doc —
+    /// the drop is deferred to `settle_mode_transition` so the merge-back
+    /// animation has something live to paint). `None` the rest of the time.
     pub(in crate::widget_host) preview_mode_transition: Option<crate::preview::ModeTransition>,
     /// Live preview pressed-pointer ids (R4 Canonical PreviewInput):
     /// one entry per pointer between its canvas Down and Up, so
