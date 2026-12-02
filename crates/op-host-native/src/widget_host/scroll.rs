@@ -620,6 +620,9 @@ impl WidgetHostNative {
         if self.mobile_sheet_owns_point(Point2D::new(x, y), viewport_width, viewport_height) {
             return true;
         }
+        if self.transport_scroll(x, y, delta_y, viewport_width, viewport_height) {
+            return true;
+        }
         // A device frame owns every wheel over the canvas. Branch on
         // mode, not cached geometry, so missing geometry fails closed.
         if self.device_mode_active() && self.over_canvas(x, y, viewport_width, viewport_height) {

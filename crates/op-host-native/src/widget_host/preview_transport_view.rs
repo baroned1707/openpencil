@@ -50,9 +50,9 @@ impl WidgetHostNative {
             reduced_motion: host_motion_preference(self.editor_state.editor_ui.reduced_motion)
                 == MotionPreference::Reduced,
             notice,
-            scroll_rows: 0,
-            hover: TransportHit::None,
-            pressed: TransportHit::None,
+            scroll_rows: host.scroll_rows,
+            hover: host.hover.unwrap_or(TransportHit::None),
+            pressed: host.pressed.unwrap_or(TransportHit::None),
         };
         Some(use_view(&view))
     }

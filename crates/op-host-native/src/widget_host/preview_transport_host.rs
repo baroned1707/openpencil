@@ -17,15 +17,13 @@
 //!   Going forward advances the existing session; going backward rebuilds it.
 //! * A failed build returns to Live and raises `build_failed` for the bar.
 
-// Paint and pointer / key input are wired by the next two changes.
-#![allow(dead_code)]
-
 use super::WidgetHostNative;
 use crate::preview::{PreviewEnterError, PreviewSession};
 use op_editor_core::editor_ui_state::{PlaybackSpeed, PreviewTransportMode, PreviewTransportState};
 use op_editor_core::motion_timeline_projection::{project, TimelineStrip};
 use op_editor_core::walkers::find_node;
 use op_editor_core::NodeId;
+use op_editor_ui::widgets::preview_transport_bar::TransportHit;
 
 /// Longest real time one frame may add to the playhead. A stalled event loop
 /// must not make Review jump forward when it wakes up.
@@ -71,6 +69,14 @@ pub(in crate::widget_host) struct PreviewTransportHost {
     strips_generation: Option<u64>,
     /// Host clock at the previous tick, for the frame's `dt`.
     last_tick_ms: Option<u64>,
+    /// Region under the pointer (`None` outside the bar).
+    pub(in crate::widget_host) hover: Option<TransportHit>,
+    /// Region held down by the pointer.
+    pub(in crate::widget_host) pressed: Option<TransportHit>,
+    /// The bar was pressed last, so keys go to it (never to Preview content).
+    pub(in crate::widget_host) bar_focused: bool,
+    /// Index of the first visible node row of the strips.
+    pub(in crate::widget_host) scroll_rows: usize,
     /// How many times a review session was built (rebuilds are the cost to watch).
     #[cfg(test)]
     pub(in crate::widget_host) builds: u32,
@@ -298,6 +304,8 @@ impl WidgetHostNative {
     }
 }
 
+#[path = "preview_transport_input.rs"]
+mod input;
 #[path = "preview_transport_view.rs"]
 mod view;
 
@@ -308,3 +316,7 @@ mod tests;
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "preview_transport_paint_tests.rs"]
 mod paint_tests;
+
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "preview_transport_input_tests.rs"]
+mod input_tests;

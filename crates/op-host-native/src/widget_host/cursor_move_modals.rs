@@ -183,6 +183,10 @@ impl WidgetHostNative {
             } else {
                 self.screen_switcher_hover(x, y, self.last_viewport_w, self.last_viewport_h);
                 self.preview_switcher_hover(x, y, self.last_viewport_w, self.last_viewport_h);
+                // Over the transport bar the move is the bar's, not Preview content's.
+                if self.transport_hover(x, y, self.last_viewport_w, self.last_viewport_h) {
+                    return Some(true);
+                }
             }
             if self.preview_dispatch_move(x, y) {
                 return Some(true);

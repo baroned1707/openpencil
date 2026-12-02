@@ -110,6 +110,14 @@ impl WidgetHostNative {
     /// Returns `true` when consumed by a focused widget. No-op (false)
     /// when not in preview.
     pub fn preview_dispatch_text(&mut self, text: &str) -> bool {
+        // Space belongs to the transport bar while it has focus; Review is
+        // not interactive, so the Live runtime takes no text meanwhile.
+        if text == " " && self.preview_transport_key(text, false) {
+            return true;
+        }
+        if self.transport_in_review() {
+            return false;
+        }
         let consumed = self.preview.as_mut().is_some_and(|p| p.dispatch_text(text));
         if consumed {
             self.mark_dirty();
@@ -178,7 +186,7 @@ impl WidgetHostNative {
         // mid-merge — same "discard, don't queue" call
         // `PreviewSession::transition_active` makes for a screen-switch
         // slide, for the same reason (no stable target to land on).
-        if self.mode_transition_active() {
+        if self.mode_transition_active() || self.transport_in_review() {
             return false;
         }
         let Some(doc) = self.preview_doc_point(screen_x, screen_y, viewport_w, viewport_h) else {
@@ -238,6 +246,9 @@ impl WidgetHostNative {
         screen_y: f32,
     ) -> bool {
         use jian_core::gesture::pointer::{PointerKind, PointerPhase};
+        if self.transport_in_review() {
+            return false;
+        }
         let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
         let held = self.preview_pressed_pids.contains(&pointer_id);
         if self.over_topmost_panel(screen_x, screen_y, vw, vh) {
@@ -372,6 +383,9 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
+        if self.transport_in_review() {
+            return false;
+        }
         let Some(doc) = self.preview_doc_point(screen_x, screen_y, viewport_w, viewport_h) else {
             return false;
         };
@@ -391,6 +405,9 @@ impl WidgetHostNative {
     /// clicking (the desktop runner otherwise drops Tab as a control
     /// char). Returns `true` while in preview so the caret repaints.
     pub fn preview_focus(&mut self, shift: bool) -> bool {
+        if self.transport_in_review() {
+            return false;
+        }
         let Some(preview) = self.preview.as_mut() else {
             return false;
         };
@@ -408,6 +425,14 @@ impl WidgetHostNative {
     /// runtime emitted any semantic event.
     pub fn preview_dispatch_key(&mut self, key: &str, shift: bool) -> bool {
         use jian_core::gesture::pointer::Modifiers;
+        // The transport bar takes its keys while it has focus; Review is not
+        // interactive, so the Live runtime gets no other key meanwhile.
+        if self.preview_transport_key(key, shift) {
+            return true;
+        }
+        if self.transport_in_review() {
+            return false;
+        }
         // Presenting a deck: the arrow keys move through the slides. They
         // are checked before the runtime sees them because during a
         // presentation that IS what they mean — a slide's widgets are being

@@ -53,6 +53,9 @@ impl WidgetHostNative {
         if self.preview_switcher_release() {
             return true;
         }
+        if self.transport_release() {
+            return true;
+        }
         // Presenting a deck: the toolbar's own release first, then the
         // board's click-to-advance. Both precede the runtime release below,
         // which a presentation never arms.
