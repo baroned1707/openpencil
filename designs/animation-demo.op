@@ -1,0 +1,620 @@
+{
+  "version": "1.1",
+  "formatVersion": "1.1",
+  "children": [
+    {
+      "type": "frame",
+      "id": "anim-demo",
+      "name": "Animation demo",
+      "width": 1100,
+      "height": "fit_content",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": [
+        64,
+        64
+      ],
+      "fill": [
+        {
+          "type": "solid",
+          "color": "#0B0B14"
+        }
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "eyebrow",
+          "name": "Eyebrow",
+          "width": "fit_content",
+          "height": "fit_content",
+          "layout": "horizontal",
+          "padding": [
+            7,
+            16
+          ],
+          "cornerRadius": 999,
+          "fill": [
+            {
+              "type": "solid",
+              "color": "#1A1533"
+            }
+          ],
+          "animations": [
+            {
+              "trigger": "mount",
+              "durationMs": 500,
+              "delayMs": 0,
+              "easing": "ease-out",
+              "iterations": 1,
+              "fillMode": "forwards",
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "values": {
+                    "opacity": 0,
+                    "translateY": 16
+                  }
+                },
+                {
+                  "offset": 1,
+                  "values": {
+                    "opacity": 1,
+                    "translateY": 0
+                  }
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "eyebrow-t",
+              "name": "Eyebrow text",
+              "width": "fit_content",
+              "height": "fit_content",
+              "content": "PREVIEW MODE  \u00b7  Cmd+P",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": 700,
+              "lineHeight": 1.25,
+              "textGrowth": "auto",
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#C4B5FD"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "name": "Title",
+          "width": "fit_content",
+          "height": "fit_content",
+          "content": "Motion you can review in Preview",
+          "fontFamily": "Inter",
+          "fontSize": 52,
+          "fontWeight": 800,
+          "lineHeight": 1.25,
+          "textGrowth": "auto",
+          "fill": [
+            {
+              "type": "solid",
+              "color": "#F5F3FF"
+            }
+          ],
+          "animations": [
+            {
+              "trigger": "mount",
+              "durationMs": 700,
+              "delayMs": 100,
+              "easing": "ease-out",
+              "iterations": 1,
+              "fillMode": "forwards",
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "values": {
+                    "opacity": 0,
+                    "translateY": 32
+                  }
+                },
+                {
+                  "offset": 1,
+                  "values": {
+                    "opacity": 1,
+                    "translateY": 0
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "subtitle",
+          "name": "Subtitle",
+          "width": "fit_content",
+          "height": "fit_content",
+          "content": "Every block below animates on mount, with its own delay, easing and property.",
+          "fontFamily": "Inter",
+          "fontSize": 20,
+          "fontWeight": 400,
+          "lineHeight": 1.25,
+          "textGrowth": "auto",
+          "fill": [
+            {
+              "type": "solid",
+              "color": "#A5A3C2"
+            }
+          ],
+          "animations": [
+            {
+              "trigger": "mount",
+              "durationMs": 700,
+              "delayMs": 250,
+              "easing": "ease-out",
+              "iterations": 1,
+              "fillMode": "forwards",
+              "keyframes": [
+                {
+                  "offset": 0,
+                  "values": {
+                    "opacity": 0,
+                    "translateY": 24
+                  }
+                },
+                {
+                  "offset": 1,
+                  "values": {
+                    "opacity": 1,
+                    "translateY": 0
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cards",
+          "name": "Cards",
+          "width": "fit_content",
+          "height": "fit_content",
+          "layout": "horizontal",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "card-1",
+              "name": "Card Mount",
+              "width": 320,
+              "height": 170,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": [
+                24,
+                24
+              ],
+              "cornerRadius": 20,
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#17172A"
+                }
+              ],
+              "stroke": {
+                "thickness": 1,
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#2B2B4A"
+                  }
+                ]
+              },
+              "animations": [
+                {
+                  "trigger": "mount",
+                  "durationMs": 650,
+                  "delayMs": 300,
+                  "easing": "emphasizedDecelerate",
+                  "iterations": 1,
+                  "fillMode": "forwards",
+                  "keyframes": [
+                    {
+                      "offset": 0,
+                      "values": {
+                        "opacity": 0,
+                        "scaleX": 0.85,
+                        "scaleY": 0.85
+                      }
+                    },
+                    {
+                      "offset": 1,
+                      "values": {
+                        "opacity": 1,
+                        "scaleX": 1,
+                        "scaleY": 1
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "card-1-t",
+                  "name": "Mount title",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Mount",
+                  "fontFamily": "Inter",
+                  "fontSize": 22,
+                  "fontWeight": 700,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#F5F3FF"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "card-1-b",
+                  "name": "Mount body",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Plays once when the screen appears.",
+                  "fontFamily": "Inter",
+                  "fontSize": 15,
+                  "fontWeight": 400,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#A5A3C2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "card-2",
+              "name": "Card Stagger",
+              "width": 320,
+              "height": 170,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": [
+                24,
+                24
+              ],
+              "cornerRadius": 20,
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#17172A"
+                }
+              ],
+              "stroke": {
+                "thickness": 1,
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#2B2B4A"
+                  }
+                ]
+              },
+              "animations": [
+                {
+                  "trigger": "mount",
+                  "durationMs": 650,
+                  "delayMs": 450,
+                  "easing": "emphasizedDecelerate",
+                  "iterations": 1,
+                  "fillMode": "forwards",
+                  "keyframes": [
+                    {
+                      "offset": 0,
+                      "values": {
+                        "opacity": 0,
+                        "scaleX": 0.85,
+                        "scaleY": 0.85
+                      }
+                    },
+                    {
+                      "offset": 1,
+                      "values": {
+                        "opacity": 1,
+                        "scaleX": 1,
+                        "scaleY": 1
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "card-2-t",
+                  "name": "Stagger title",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Stagger",
+                  "fontFamily": "Inter",
+                  "fontSize": 22,
+                  "fontWeight": 700,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#F5F3FF"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "card-2-b",
+                  "name": "Stagger body",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Each card starts 150 ms after the last.",
+                  "fontFamily": "Inter",
+                  "fontSize": 15,
+                  "fontWeight": 400,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#A5A3C2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "card-3",
+              "name": "Card Easing",
+              "width": 320,
+              "height": 170,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": [
+                24,
+                24
+              ],
+              "cornerRadius": 20,
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#17172A"
+                }
+              ],
+              "stroke": {
+                "thickness": 1,
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#2B2B4A"
+                  }
+                ]
+              },
+              "animations": [
+                {
+                  "trigger": "mount",
+                  "durationMs": 650,
+                  "delayMs": 600,
+                  "easing": "emphasizedDecelerate",
+                  "iterations": 1,
+                  "fillMode": "forwards",
+                  "keyframes": [
+                    {
+                      "offset": 0,
+                      "values": {
+                        "opacity": 0,
+                        "scaleX": 0.85,
+                        "scaleY": 0.85
+                      }
+                    },
+                    {
+                      "offset": 1,
+                      "values": {
+                        "opacity": 1,
+                        "scaleX": 1,
+                        "scaleY": 1
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "card-3-t",
+                  "name": "Easing title",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Easing",
+                  "fontFamily": "Inter",
+                  "fontSize": 22,
+                  "fontWeight": 700,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#F5F3FF"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "card-3-b",
+                  "name": "Easing body",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Emphasized decelerate: fast start, soft landing.",
+                  "fontFamily": "Inter",
+                  "fontSize": 15,
+                  "fontWeight": 400,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#A5A3C2"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "live-row",
+          "name": "Live row",
+          "width": "fit_content",
+          "height": "fit_content",
+          "layout": "horizontal",
+          "gap": 24,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "live-pill",
+              "name": "Live pill",
+              "width": "fit_content",
+              "height": "fit_content",
+              "layout": "horizontal",
+              "gap": 10,
+              "padding": [
+                10,
+                18
+              ],
+              "alignItems": "center",
+              "cornerRadius": 999,
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#14261C"
+                }
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "live-dot",
+                  "name": "Live dot",
+                  "width": 12,
+                  "height": 12,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#22C55E"
+                    }
+                  ],
+                  "animations": [
+                    {
+                      "trigger": "mount",
+                      "durationMs": 800,
+                      "delayMs": 900,
+                      "easing": "ease-in-out",
+                      "iterations": 3,
+                      "fillMode": "forwards",
+                      "keyframes": [
+                        {
+                          "offset": 0,
+                          "values": {
+                            "fill": "#22C55E"
+                          }
+                        },
+                        {
+                          "offset": 0.5,
+                          "values": {
+                            "fill": "#BBF7D0"
+                          }
+                        },
+                        {
+                          "offset": 1,
+                          "values": {
+                            "fill": "#22C55E"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "live-text",
+                  "name": "Live text",
+                  "width": "fit_content",
+                  "height": "fit_content",
+                  "content": "Color keyframes, repeated 3 times",
+                  "fontFamily": "Inter",
+                  "fontSize": 15,
+                  "fontWeight": 600,
+                  "lineHeight": 1.25,
+                  "textGrowth": "auto",
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#BBF7D0"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rectangle",
+              "id": "spinner",
+              "name": "Spinner",
+              "width": 44,
+              "height": 44,
+              "cornerRadius": 10,
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#7C3AED"
+                }
+              ],
+              "animations": [
+                {
+                  "trigger": "mount",
+                  "durationMs": 1200,
+                  "delayMs": 900,
+                  "easing": "linear",
+                  "iterations": 2,
+                  "fillMode": "forwards",
+                  "keyframes": [
+                    {
+                      "offset": 0,
+                      "values": {
+                        "rotation": 0
+                      }
+                    },
+                    {
+                      "offset": 1,
+                      "values": {
+                        "rotation": 360
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

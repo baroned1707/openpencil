@@ -115,3 +115,35 @@ fn sampling_is_repeatable() {
     assert_eq!(first.opacity, second.opacity);
     assert_eq!(first.fill, second.fill);
 }
+
+fn demo_document() -> jian_ops_schema::PenDocument {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../designs/animation-demo.op");
+    let text = std::fs::read_to_string(&path).expect("designs/animation-demo.op");
+    jian_ops_schema::load_str(&text).expect("demo loads").value
+}
+
+#[test]
+fn the_shipped_animation_demo_loads_and_plays_every_kind_of_motion() {
+    let doc = demo_document();
+    let at = |ms| sample(&doc, MotionPreference::Full, ms);
+
+    // Fade-up title: invisible at 0, fully visible well after 100 + 700 ms.
+    assert!(node(&at(0), "title").opacity < 0.01);
+    assert!((node(&at(1500), "title").opacity - 1.0).abs() < 0.001);
+    // Staggered cards: the last card has not started when the first is mid-way.
+    assert!(node(&at(0), "card-3").opacity < 0.01);
+    let first_mid = node(&at(600), "card-1").opacity;
+    assert!(
+        first_mid > 0.05 && first_mid < 1.0,
+        "first card mid {first_mid}"
+    );
+    assert!(node(&at(600), "card-3").opacity < 0.05);
+    assert!((node(&at(2000), "card-3").opacity - 1.0).abs() < 0.001);
+    // Spinner rotates, then settles back at a full turn.
+    assert!(node(&at(1500), "spinner").rotation.abs() > 0.1);
+    // The live dot's colour moves during its first cycle.
+    let start = node(&at(950), "live-dot").fill.unwrap();
+    let mid = node(&at(1300), "live-dot").fill.unwrap();
+    assert!(mid.r > start.r + 0.2, "{start:?} -> {mid:?}");
+}
