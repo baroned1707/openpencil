@@ -240,16 +240,15 @@ fn keyframes_skip_layout_properties_that_preview_ignores() {
     let html = export(json);
     let css = style_block(&html);
     assert!(css.contains("opacity: 1;"));
+    // The reduced-motion final values are built from the same keyframe
+    // declarations, so this also proves they stay free of layout properties.
+    assert!(css.contains("opacity: 1 !important;"));
     for layout in ["left:", "top:", "width:", "height:"] {
         assert!(
-            !css.contains(&format!("    {layout}")),
-            "keyframe must not contain {layout}"
+            !css.contains(layout),
+            "style block must not contain {layout}"
         );
     }
-    assert!(
-        !css.contains("!important") || !css.contains("left:"),
-        "reduced-motion final values must not force layout properties"
-    );
 }
 
 fn element_style(html: &str) -> &str {
@@ -266,6 +265,14 @@ fn authored_node_opacity_is_exported() {
       {"type":"rectangle","id":"half","width":10,"height":10,"opacity":0.5}
     ]}"#;
     assert!(element_style(&export(json)).contains(";opacity:0.5"));
+}
+
+#[test]
+fn zero_opacity_is_exported() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"gone","width":10,"height":10,"opacity":0}
+    ]}"#;
+    assert!(element_style(&export(json)).contains(";opacity:0"));
 }
 
 #[test]
