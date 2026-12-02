@@ -199,6 +199,8 @@ mod mcp_read_tests;
 mod snapshot_layout_flag_tests;
 #[cfg(test)]
 mod mcp_tests;
+#[cfg(test)]
+mod snapshot_layout_characterization_tests;
 
 // The MCP command DTO is now `op_editor_core::EditorCommand` — the
 // faithful port of the old shell-core `McpCommand`. Re-exported here
