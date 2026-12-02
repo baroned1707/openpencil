@@ -4,6 +4,7 @@
 use super::*;
 use op_editor_core::editor_ui_state::PlaybackSpeed;
 use op_editor_ui::widgets::preview_transport_bar::TransportHit;
+use op_editor_ui::Rect;
 
 /// A late host clock: a review session that read it would freeze.
 const LATE_CLOCK_MS: u64 = 600_000;
@@ -574,4 +575,18 @@ fn entering_the_bar_clears_the_hover_the_content_had() {
     );
     harness.controller.hover(Some(&mut harness.live), None);
     assert_eq!(harness.live.interaction().hovered_node(), Some("toggle"));
+}
+
+#[test]
+fn the_bar_stage_ends_where_the_status_bar_begins() {
+    let canvas = Rect::xywh(252.0, 48.0, 748.0, 652.0);
+    let status_bar = Rect::xywh(850.0, 650.0, 134.0, 34.0);
+    let stage = bar_stage(canvas, Some(status_bar));
+    assert_eq!(stage.origin, canvas.origin);
+    assert_eq!(stage.size.x, canvas.size.x);
+    assert_eq!(stage.origin.y + stage.size.y, status_bar.origin.y);
+
+    assert_eq!(bar_stage(canvas, None), canvas, "no StatusBar, no change");
+    let above = Rect::xywh(850.0, 0.0, 134.0, 34.0);
+    assert_eq!(bar_stage(canvas, Some(above)).size.y, 0.0, "never negative");
 }

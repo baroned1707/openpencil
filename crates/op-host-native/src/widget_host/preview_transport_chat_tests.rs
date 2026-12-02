@@ -56,7 +56,7 @@ fn the_chat_is_hidden_in_preview_and_returns_unchanged_on_exit() {
 #[test]
 fn a_press_on_play_under_the_chat_reaches_the_bar() {
     let mut host = live_host(true);
-    let canvas = host.preview_canvas_rect(VIEWPORT.0, VIEWPORT.1);
+    let canvas = host.preview_transport_canvas(VIEWPORT.0, VIEWPORT.1);
     let play = host
         .with_transport_view(|view| view.layout(canvas).expect("bar fits").play_pause)
         .expect("bar visible");

@@ -28,7 +28,7 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Option<BarPoint> {
-        let canvas = self.preview_canvas_rect(viewport_w, viewport_h);
+        let canvas = self.preview_transport_canvas(viewport_w, viewport_h);
         let point = Point2D::new(x, y);
         self.with_transport_view(|view| BarPoint {
             in_pill: view
@@ -75,7 +75,7 @@ impl WidgetHostNative {
         if !PreviewTransportController::is_dragging(&self.editor_state) {
             return None;
         }
-        let canvas = self.preview_canvas_rect(self.last_viewport_w, self.last_viewport_h);
+        let canvas = self.preview_transport_canvas(self.last_viewport_w, self.last_viewport_h);
         let ruler_ms = self
             .with_transport_view(|view| view.ruler_ms_at(canvas, x))
             .flatten();

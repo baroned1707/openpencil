@@ -5,6 +5,7 @@ use op_editor_core::EditorState;
 use op_editor_ui::widgets::preview_transport_bar::{
     PreviewTransportView, TransportHit, TransportLabels,
 };
+use op_editor_ui::{Point2D, Rect};
 
 /// What the host reports about itself for building the bar's view.
 #[derive(Debug, Clone, Copy)]
@@ -15,6 +16,21 @@ pub struct BarContext {
     pub slideshow_active: bool,
     /// The host asks for reduced motion (shows the chip).
     pub reduced_motion: bool,
+}
+
+/// The canvas rect the bar is laid out in: `canvas` without the band that the
+/// StatusBar (`status_bar`, when the host paints one) takes at its bottom, so
+/// the bar floats above the StatusBar instead of under it. Paint and every
+/// hit test of the bar must use this one rect.
+pub fn bar_stage(canvas: Rect, status_bar: Option<Rect>) -> Rect {
+    let Some(status_bar) = status_bar else {
+        return canvas;
+    };
+    let height = (status_bar.origin.y - canvas.origin.y).clamp(0.0, canvas.size.y);
+    Rect {
+        origin: canvas.origin,
+        size: Point2D::new(canvas.size.x, height),
+    }
 }
 
 /// Texts of the bar in the editor's locale.

@@ -133,7 +133,7 @@ pub(super) fn state(host: &WidgetHost) -> &op_editor_core::editor_ui_state::Prev
 }
 
 pub(super) fn bar_layout(host: &WidgetHost) -> TransportLayout {
-    let canvas = host.preview_canvas_rect(VIEWPORT.0, VIEWPORT.1);
+    let canvas = host.preview_transport_canvas(VIEWPORT.0, VIEWPORT.1);
     host.with_transport_view(|view| view.layout(canvas).expect("bar fits"))
         .expect("bar visible")
 }
@@ -464,4 +464,21 @@ fn moving_onto_the_bar_clears_the_hover_of_the_content_under_it() {
     let on_bar = centre(bar_layout(&host).pill);
     host.apply_cursor_move(on_bar.x, on_bar.y);
     assert_eq!(hovered(&host), None);
+}
+
+#[test]
+fn the_bar_floats_above_the_status_bar() {
+    let mut host = live_host(true);
+    let status = host
+        .status_bar_rect(VIEWPORT.0, VIEWPORT.1)
+        .expect("the StatusBar paints at this size");
+    let pill = bar_layout(&host).pill;
+    assert!(
+        pill.origin.y + pill.size.y <= status.origin.y,
+        "pill {pill:?} must end above the StatusBar {status:?}"
+    );
+
+    let play = centre(bar_layout(&host).play_pause);
+    click(&mut host, play);
+    assert_eq!(state(&host).mode, PreviewTransportMode::Review);
 }

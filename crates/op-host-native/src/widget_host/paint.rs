@@ -244,7 +244,7 @@ impl WidgetHostNative {
                         );
                     }
                     self.paint_preview_switcher(&mut *frame, canvas_rect);
-                    self.paint_preview_transport(&mut *frame, canvas_rect);
+                    self.paint_preview_transport(&mut *frame, viewport_width, viewport_height);
                     self.paint_screen_switcher(&mut *frame, canvas_rect);
                 }
             } else if !self.serve_canvas_from_pan_cache(frame, canvas_rect) {

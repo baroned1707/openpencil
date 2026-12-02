@@ -52,7 +52,7 @@ impl RenderBackend for RecordingBackend {
 
 fn bar_texts(host: &WidgetHostNative) -> Vec<String> {
     let mut backend = RecordingBackend::default();
-    host.paint_preview_transport(&mut backend, CANVAS);
+    host.paint_preview_transport(&mut backend, 1000.0, 700.0);
     backend.texts
 }
 

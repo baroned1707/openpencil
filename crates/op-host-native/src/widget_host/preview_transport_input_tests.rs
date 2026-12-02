@@ -11,7 +11,7 @@ use op_editor_ui::{Point2D, Rect};
 const VIEWPORT: (f32, f32) = (1000.0, 700.0);
 
 fn layout(host: &WidgetHostNative) -> TransportLayout {
-    let canvas = host.preview_canvas_rect(VIEWPORT.0, VIEWPORT.1);
+    let canvas = host.preview_transport_canvas(VIEWPORT.0, VIEWPORT.1);
     host.with_transport_view(|view| view.layout(canvas).expect("bar fits"))
         .expect("bar visible")
 }
@@ -347,4 +347,25 @@ fn moving_onto_the_bar_clears_the_hover_of_the_content_under_it() {
     let on_bar = centre(layout(&host).pill);
     host.apply_cursor_move(on_bar.x, on_bar.y);
     assert_eq!(hovered(&host), None);
+}
+
+#[test]
+fn the_bar_floats_above_the_status_bar() {
+    let mut host = live_host(true);
+    let status = host
+        .status_bar_rect(VIEWPORT.0, VIEWPORT.1)
+        .expect("the StatusBar paints at this size");
+    let pill = layout(&host).pill;
+    assert!(
+        pill.origin.y + pill.size.y <= status.origin.y,
+        "pill {pill:?} must end above the StatusBar {status:?}"
+    );
+
+    // The control that used to sit under the StatusBar's column still works.
+    let right_end = Point2D::new(pill.origin.x + pill.size.x - 4.0, pill.origin.y + 4.0);
+    host.apply_cursor_move(right_end.x, right_end.y);
+    assert!(host.transport_hover(right_end.x, right_end.y, VIEWPORT.0, VIEWPORT.1));
+    let play = centre(layout(&host).play_pause);
+    click(&mut host, play);
+    assert_eq!(state(&host).mode, PreviewTransportMode::Review);
 }

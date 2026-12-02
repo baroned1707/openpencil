@@ -346,7 +346,7 @@ impl WidgetHost {
                 }
                 // Chrome paints over the presentation in every segment.
                 self.paint_preview_switcher(backend, canvas_rect);
-                self.paint_preview_transport(backend, canvas_rect);
+                self.paint_preview_transport(backend, viewport_width, viewport_height);
                 self.paint_screen_switcher(backend, canvas_rect);
             } else {
                 // NORMAL PAINT path — the canvas reads editor state + the

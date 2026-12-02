@@ -33,7 +33,7 @@ mod input;
 mod lifecycle;
 mod view;
 
-pub use view::BarContext;
+pub use view::{bar_stage, BarContext};
 
 /// Longest real time one frame may add to the playhead. A stalled event loop
 /// must not make Review jump forward when it wakes up.

@@ -4,7 +4,7 @@
 use crate::widget_host::mode_transition_host::host_motion_preference;
 use crate::widget_host::WidgetHostNative;
 use jian_ops_schema::motion::MotionPreference;
-use op_editor_host_core::preview_transport::BarContext;
+use op_editor_host_core::preview_transport::{bar_stage, BarContext};
 use op_editor_ui::widgets::preview_transport_bar::PreviewTransportView;
 use op_editor_ui::widgets::PaintCx;
 use op_editor_ui::Rect;
@@ -33,15 +33,30 @@ impl WidgetHostNative {
         self.transport_finish(outcome);
     }
 
+    /// The rect the bar is laid out in, shared by its paint and every hit
+    /// test: the Preview canvas above the StatusBar.
+    pub(in crate::widget_host) fn preview_transport_canvas(
+        &self,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> Rect {
+        bar_stage(
+            self.preview_canvas_rect(viewport_w, viewport_h),
+            self.status_bar_rect(viewport_w, viewport_h),
+        )
+    }
+
     /// Paint the bar over the Preview content.
     pub(crate) fn paint_preview_transport(
         &self,
         frame_backend: &mut dyn op_editor_ui::RenderBackend,
-        canvas_rect: Rect,
+        viewport_w: f32,
+        viewport_h: f32,
     ) {
+        let canvas = self.preview_transport_canvas(viewport_w, viewport_h);
         let mut cx = PaintCx {
             backend: frame_backend,
         };
-        self.with_transport_view(|view| view.paint(&mut cx, canvas_rect, &self.theme));
+        self.with_transport_view(|view| view.paint(&mut cx, canvas, &self.theme));
     }
 }
