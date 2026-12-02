@@ -84,6 +84,7 @@ mod mode_transition;
 mod motion;
 mod motion_sample;
 mod present;
+mod review;
 mod scene_helpers;
 mod session;
 mod session_paint;

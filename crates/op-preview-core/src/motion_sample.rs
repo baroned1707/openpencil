@@ -53,15 +53,22 @@ pub fn sample_motion_scene(
         host_motion,
         0,
     )?;
-    session.begin_lifecycle(0);
-    // One observation at t = 0 starts the `inView` animations at 0, not at
-    // `at_ms`; the single jump below then lands every track on its frame.
-    let _ = session.sampled_scene();
-    session.pump(at_ms);
+    session.play_lifecycle_to(at_ms);
     Ok(session.sampled_scene())
 }
 
 impl PreviewSession {
+    /// Starts the lifecycle at t = 0 and advances a freshly entered session to
+    /// `at_ms` in one step, so every mount / `inView` track lands on its frame
+    /// at `at_ms`. Shared by [`sample_motion_scene`] and `review_at`.
+    pub(crate) fn play_lifecycle_to(&mut self, at_ms: u64) {
+        self.begin_lifecycle(0);
+        // One observation at t = 0 starts the `inView` animations at 0, not at
+        // `at_ms`; the single jump below then lands every track on its frame.
+        let _ = self.sampled_scene();
+        self.pump(at_ms);
+    }
+
     /// The session's scene with live runtime state and animation applied: what
     /// [`PreviewSession::paint_scene`] would paint right now.
     pub fn sampled_scene(&self) -> LayoutScene {
