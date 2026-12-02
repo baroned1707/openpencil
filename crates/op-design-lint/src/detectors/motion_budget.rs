@@ -1,7 +1,7 @@
 use crate::design_form::DesignForm;
 use crate::issue::{FixProperty, Issue, IssueCategory, IssueSeverity};
 use crate::node_util::{children, node_id};
-use jian_ops_schema::motion::P1_MOTION_PROPERTIES;
+use jian_ops_schema::motion::{Easing, P1_MOTION_PROPERTIES};
 use jian_ops_schema::node::PenNode;
 use serde_json::json;
 
@@ -38,6 +38,9 @@ fn collect(node: &PenNode, nodes: &mut Vec<String>, issues: &mut Vec<Issue>) {
             ));
         }
         for animation in animations {
+            if let Some(reason) = bezier_x_out_of_range(&animation.easing) {
+                issues.push(issue(node_id(node), &animation.easing, reason));
+            }
             for keyframe in &animation.keyframes {
                 if let Some(property) = keyframe
                     .values
@@ -57,6 +60,9 @@ fn collect(node: &PenNode, nodes: &mut Vec<String>, issues: &mut Vec<Issue>) {
         }
     }
     if let Some(transition) = transition {
+        if let Some(reason) = bezier_x_out_of_range(&transition.easing) {
+            issues.push(issue(node_id(node), &transition.easing, reason));
+        }
         if let Some(property) = transition
             .properties
             .as_ref()
@@ -74,6 +80,20 @@ fn collect(node: &PenNode, nodes: &mut Vec<String>, issues: &mut Vec<Issue>) {
     for child in children(node) {
         collect(child, nodes, issues);
     }
+}
+
+/// CSS drops a whole `animation` / `transition` declaration whose
+/// `cubic-bezier` has an x control point outside [0, 1]; only y may overshoot.
+fn bezier_x_out_of_range(easing: &Easing) -> Option<String> {
+    let Easing::CubicBezier(x1, _, x2, _) = easing else {
+        return None;
+    };
+    if (0.0..=1.0).contains(x1) && (0.0..=1.0).contains(x2) {
+        return None;
+    }
+    Some(format!(
+        "cubic-bezier x control points ({x1}, {x2}) must stay within 0..1; CSS drops the whole declaration otherwise"
+    ))
 }
 
 fn issue(node_id: &str, current: impl serde::Serialize, reason: String) -> Issue {

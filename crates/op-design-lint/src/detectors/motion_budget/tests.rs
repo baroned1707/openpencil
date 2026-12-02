@@ -60,3 +60,47 @@ fn clean_motion_document_has_no_motion_budget_warning() {
     )
     .is_empty());
 }
+
+#[test]
+fn warns_when_a_bezier_x_control_point_leaves_the_unit_range() {
+    let node = serde_json::json!({
+        "type":"rectangle","id":"hero",
+        "animations":[{"trigger":"mount","keyframes":[
+            {"offset":0,"values":{"opacity":0}},
+            {"offset":1,"values":{"opacity":1}}
+        ],"durationMs":400,"easing":{"cubicBezier":[1.2,0.0,0.5,1.0]}}],
+        "transition":{"durationMs":200,"easing":{"cubicBezier":[0.2,0.0,-0.1,1.0]}}
+    });
+    let issues = detect_motion_budget(
+        &root(serde_json::Value::Array(vec![node])),
+        DesignForm::Page,
+    );
+    let bezier: Vec<_> = issues
+        .iter()
+        .filter(|issue| issue.reason.contains("cubic-bezier"))
+        .collect();
+    assert_eq!(
+        bezier.len(),
+        2,
+        "one for the animation, one for the transition: {issues:?}"
+    );
+    assert!(bezier
+        .iter()
+        .all(|issue| issue.severity == IssueSeverity::Warning));
+}
+
+#[test]
+fn a_bezier_that_only_overshoots_in_y_is_allowed() {
+    let node = serde_json::json!({
+        "type":"rectangle","id":"hero",
+        "animations":[{"trigger":"mount","keyframes":[
+            {"offset":0,"values":{"translateX":0}},
+            {"offset":1,"values":{"translateX":100}}
+        ],"durationMs":400,"easing":{"cubicBezier":[0.34,1.56,0.64,1.0]}}]
+    });
+    assert!(detect_motion_budget(
+        &root(serde_json::Value::Array(vec![node])),
+        DesignForm::Page
+    )
+    .is_empty());
+}
