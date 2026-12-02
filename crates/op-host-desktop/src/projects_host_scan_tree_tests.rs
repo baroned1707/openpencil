@@ -284,3 +284,33 @@ fn a_fig_link_leaving_the_root_is_not_listed() {
         "only links to a file inside the root"
     );
 }
+
+#[test]
+fn a_folder_the_root_gitignore_names_is_not_entered_so_it_cannot_make_the_walk_slow() {
+    let tree = Tree::new();
+    tree.file("designs/home.op");
+    tree.file("spike/jadx-out/hidden.op");
+    for index in 0..300 {
+        tree.file(&format!("spike/jadx-out/sources/f{index}.java"));
+    }
+    std::fs::write(tree.0.join(".gitignore"), "/spike/jadx-out/\n").unwrap();
+    let limits = TreeLimits {
+        max_entries: 100,
+        ..TreeLimits::default()
+    };
+    let listing = scan_project_tree(&tree.0, &limits);
+    assert_eq!(listing.status, ScanStatus::Ok);
+    assert_eq!(tree.relative(&listing), vec!["designs/home.op"]);
+
+    // Without the rule the same walk gives up at the entry cap.
+    std::fs::remove_file(tree.0.join(".gitignore")).unwrap();
+    assert_eq!(scan_project_tree(&tree.0, &limits).status, ScanStatus::Slow);
+}
+
+#[test]
+fn a_gitignore_with_a_negation_hides_nothing() {
+    let tree = Tree::new();
+    tree.file("keep/a.op");
+    std::fs::write(tree.0.join(".gitignore"), "keep/\n!keep/a.op\n").unwrap();
+    assert_eq!(tree.relative(&scan(&tree)), vec!["keep/a.op"]);
+}

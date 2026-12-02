@@ -13,6 +13,8 @@
 //!   canonical root (a `.fig` is treated the same way);
 //! * `.fig` files share the one file cap with the `.op` files (the cap is not
 //!   doubled), and the omitted count covers both;
+//! * directories the root `.gitignore` names by plain name or path are not
+//!   entered either (`projects_host_scan_ignore.rs`, a deliberately small subset);
 //! * the walk is bounded four ways ([`TreeLimits`]): depth, listed files, entries
 //!   examined and a time budget. A run that hits the file cap lists the first
 //!   files by relative path and reports how many were left out
@@ -26,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::scan::{DesignListing, ScanStatus};
+use super::scan_ignore::RootIgnore;
 
 /// Directories that hold dependencies, build output or tool state, never
 /// designs. Compared to the directory's own name.
@@ -81,6 +84,7 @@ pub(crate) fn scan_project_tree(root: &Path, limits: &TreeLimits) -> DesignListi
     };
     let mut walk = Walk {
         limits: *limits,
+        ignore: RootIgnore::load(&canonical_root),
         canonical_root,
         kept: BinaryHeap::new(),
         found: 0,
@@ -130,6 +134,8 @@ fn read_sorted(dir: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {
 struct Walk {
     limits: TreeLimits,
     canonical_root: PathBuf,
+    /// Plain directory rules from the root `.gitignore`.
+    ignore: RootIgnore,
     /// A max-heap of the smallest `max_files` relative paths seen so far.
     kept: BinaryHeap<PathBuf>,
     /// Every `.op` or `.fig` file seen, kept or not.
@@ -164,7 +170,7 @@ impl Walk {
             return;
         };
         if file_type.is_dir() {
-            if SKIPPED_DIRECTORIES.contains(&&*name) {
+            if SKIPPED_DIRECTORIES.contains(&&*name) || self.ignored_by_root(&name, entry) {
                 return;
             }
             if depth + 1 > self.limits.max_depth {
@@ -184,6 +190,18 @@ impl Walk {
                 }
             }
         }
+    }
+
+    fn ignored_by_root(&self, name: &str, entry: &std::fs::DirEntry) -> bool {
+        if self.ignore.is_empty() {
+            return false;
+        }
+        let path = entry.path();
+        let Ok(relative) = path.strip_prefix(&self.canonical_root) else {
+            return false;
+        };
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        self.ignore.skips(name, &relative)
     }
 
     fn keep(&mut self, relative: PathBuf) {

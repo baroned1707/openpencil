@@ -65,6 +65,8 @@ mod rename_fs;
 mod reveal;
 #[path = "projects_host_scan.rs"]
 mod scan;
+#[path = "projects_host_scan_ignore.rs"]
+mod scan_ignore;
 #[path = "projects_host_scan_tree.rs"]
 mod scan_tree;
 #[path = "projects_host_scheduler.rs"]
