@@ -288,8 +288,8 @@ pub(super) fn serve_http_connection<S: std::io::Read + std::io::Write>(
     if req.method != "POST" {
         return reply(
             stream,
-            "400 Bad Request",
-            r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"Invalid or missing session ID"},"id":null}"#,
+            "405 Method Not Allowed",
+            super::METHOD_NOT_ALLOWED_BODY,
         )
         .map(|()| false);
     }

@@ -275,8 +275,8 @@ pub(super) fn serve_connection_with_peer<S: std::io::Read + std::io::Write>(
     if req.method != "POST" {
         return write_http(
             stream,
-            "400 Bad Request",
-            r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"Invalid or missing session ID"},"id":null}"#,
+            "405 Method Not Allowed",
+            crate::mcp_serve::METHOD_NOT_ALLOWED_BODY,
         );
     }
     // Token-authed graceful shutdown: ack, then flag the UI thread to exit
@@ -396,3 +396,6 @@ pub(super) fn process_lightweight_live_tool(
 #[cfg(test)]
 #[path = "lean_route_tests.rs"]
 mod lean_route_tests;
+#[cfg(test)]
+#[path = "method_not_allowed_tests.rs"]
+mod method_not_allowed_tests;

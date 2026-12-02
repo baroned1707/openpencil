@@ -644,6 +644,13 @@ pub fn write_mcp_http_response<S: std::io::Write>(
 /// `--allow-origin` allowlist; every other caller (the `--mcp-http`
 /// server, the legacy `--serve-web` accept-loop overflow reply) keeps the
 /// permissive `*` via `write_mcp_http_response` above, unchanged.
+/// The reply to a GET (the optional SSE stream) or DELETE (session end) on the
+/// MCP endpoint. These servers keep no sessions and offer no SSE stream, so the
+/// MCP Streamable HTTP spec (2025-06-18, "Listening for Messages from the
+/// Server") requires `405 Method Not Allowed`. A `400` makes Claude Code log
+/// "Failed to open SSE stream: Bad Request" and drop the connection.
+pub(crate) const METHOD_NOT_ALLOWED_BODY: &str = r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"Method not allowed: this server has no SSE stream and no sessions; send JSON-RPC with POST"},"id":null}"#;
+
 pub(crate) fn write_mcp_http_response_with_origin<S: std::io::Write>(
     stream: &mut S,
     status: &str,
@@ -653,9 +660,16 @@ pub(crate) fn write_mcp_http_response_with_origin<S: std::io::Write>(
     let cors_line = cors_origin
         .map(|origin| format!("Access-Control-Allow-Origin: {origin}\r\n"))
         .unwrap_or_default();
+    // RFC 9110: a 405 must say which methods the endpoint does accept.
+    let allow_line = if status.starts_with("405") {
+        "Allow: POST, OPTIONS\r\n"
+    } else {
+        ""
+    };
     let http = format!(
         "HTTP/1.1 {status}\r\n\
          {cors_line}\
+         {allow_line}\
          Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n\
          Access-Control-Allow-Headers: Content-Type, mcp-session-id, X-OpenPencil-Token, Authorization\r\n\
          Access-Control-Expose-Headers: mcp-session-id\r\n\
@@ -684,8 +698,8 @@ mod tool_annotations;
 mod wire;
 mod write_diagnostics;
 mod write_repairs;
-pub(crate) use write_repairs::run_write_repairs_after_apply;
 pub use wire::*;
+pub(crate) use write_repairs::run_write_repairs_after_apply;
 
 mod doc_sync;
 pub use doc_sync::*;
@@ -746,12 +760,12 @@ mod empty_file_tests;
 #[cfg(test)]
 mod enrich_images_tool_tests;
 #[cfg(test)]
-mod image_credits_catalog_tests;
-mod key_leak_tests;
-#[cfg(test)]
 mod finalize_tool_advisory_tests;
 #[cfg(test)]
 mod finalize_tool_tests;
+#[cfg(test)]
+mod image_credits_catalog_tests;
+mod key_leak_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
