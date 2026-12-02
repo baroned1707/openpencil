@@ -195,6 +195,8 @@ mod tests_interaction_state;
 #[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
 mod tests_local_pagination;
 #[cfg(all(test, not(target_os = "windows")))]
+mod motion_opacity_subtree_tests;
+#[cfg(all(test, not(target_os = "windows")))]
 mod tests_motion;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_multi_pointer;

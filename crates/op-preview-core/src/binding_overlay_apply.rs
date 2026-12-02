@@ -6,8 +6,15 @@
 use crate::scene_helpers::display_string;
 use jian_core::binding::BindingTarget;
 use jian_core::value::RuntimeValue;
-use op_editor_ui::layout_scene::{SceneFillLayer, SceneNode, SceneStroke, SceneStrokeAlign};
+use op_editor_ui::layout_scene::{
+    Effect, SceneFillLayer, SceneGradient, SceneNode, SceneStroke, SceneStrokeAlign,
+};
 use op_editor_ui::Color;
+
+/// Below this direct-paint opacity the baked alpha of a node's own colours
+/// cannot be scaled back up (it was multiplied down to nothing), so they are
+/// left as built. Only a leaf authored at ~0 gets here; see [`set_opacity`].
+const MIN_RESCALE_OPACITY: f32 = 1.0e-4;
 
 pub(crate) fn apply_value(node: &mut SceneNode, target: BindingTarget, value: &RuntimeValue) {
     match target {
@@ -33,12 +40,15 @@ pub(crate) fn apply_value(node: &mut SceneNode, target: BindingTarget, value: &R
         }
         BindingTarget::Opacity => {
             if let Some(opacity) = number(value) {
-                node.opacity = opacity.clamp(0.0, 1.0);
+                set_opacity(node, opacity.clamp(0.0, 1.0));
             }
         }
         BindingTarget::Fill | BindingTarget::TextColor => {
             if let Some(color) = color(value) {
-                node.fill = Some(color);
+                // The legacy `fill` carries the node's direct paint opacity
+                // baked into its alpha (the fill layers do not: the painter
+                // multiplies those by `node.opacity`).
+                node.fill = Some(scale_alpha(color, node.opacity));
                 if let Some(SceneFillLayer::Solid {
                     color: layer_color, ..
                 }) = node.fill_layers.first_mut()
@@ -49,6 +59,7 @@ pub(crate) fn apply_value(node: &mut SceneNode, target: BindingTarget, value: &R
         }
         BindingTarget::Stroke => {
             if let Some(color) = color(value) {
+                let color = scale_alpha(color, node.opacity);
                 if let Some(stroke) = node.stroke.as_mut() {
                     stroke.color = color;
                 } else {
@@ -119,6 +130,76 @@ pub(crate) fn apply_value(node: &mut SceneNode, target: BindingTarget, value: &R
         }
         BindingTarget::Variant | BindingTarget::ActiveState => {
             apply_structural_state(node, value);
+        }
+    }
+}
+
+/// Set a node's opacity so the node, its text and its whole subtree render at
+/// `target` exactly once.
+///
+/// The scene builder bakes the authored opacity into a node's own direct paint
+/// (`fill`, `stroke`, text runs, gradient / shader alpha, shadows) and mirrors
+/// it in `node.opacity`; the fill layers, images and widgets read
+/// `node.opacity` at paint time instead. Children are never baked: a node with
+/// children keeps its authored opacity in `composite_opacity` and starts at
+/// `node.opacity == 1`.
+///
+/// So the write rescales the baked colours by `target / node.opacity`, folds
+/// the same ratio into every direct child's isolated layer (grandchildren sit
+/// inside it), and drops the node's own layer opacity: opacity values are
+/// absolute and replace the authored one. Because only a ratio is applied,
+/// two writers (a binding, then a motion track) end at the last value, not at
+/// their product.
+///
+/// Limit: a leaf authored at ~0 has no recoverable baked alpha, so its text and
+/// legacy colours stay invisible while `node.opacity` (fill layers, images)
+/// still follows the value.
+fn set_opacity(node: &mut SceneNode, target: f32) {
+    let current = node.opacity;
+    if current > MIN_RESCALE_OPACITY {
+        let ratio = target / current;
+        rescale_direct_paint(node, ratio);
+        for child in &mut node.children {
+            child.composite_opacity = (child.composite_opacity * ratio).clamp(0.0, 1.0);
+        }
+    }
+    node.composite_opacity = 1.0;
+    node.opacity = target;
+}
+
+fn scale_alpha(color: Color, factor: f32) -> Color {
+    Color {
+        a: (color.a * factor).clamp(0.0, 1.0),
+        ..color
+    }
+}
+
+/// Multiply the alpha baked into a node's own paint by `ratio`.
+fn rescale_direct_paint(node: &mut SceneNode, ratio: f32) {
+    if (ratio - 1.0).abs() <= f32::EPSILON {
+        return;
+    }
+    node.fill = node.fill.map(|fill| scale_alpha(fill, ratio));
+    if let Some(stroke) = node.stroke.as_mut() {
+        stroke.color = scale_alpha(stroke.color, ratio);
+    }
+    for run in &mut node.text_runs {
+        run.fill = run.fill.map(|fill| scale_alpha(fill, ratio));
+    }
+    if let Some(
+        SceneGradient::Linear { opacity, .. }
+        | SceneGradient::Radial { opacity, .. }
+        | SceneGradient::Mesh { opacity, .. },
+    ) = node.gradient.as_mut()
+    {
+        *opacity = (*opacity * ratio).clamp(0.0, 1.0);
+    }
+    if let Some(shader) = node.shader.as_mut() {
+        shader.opacity = (shader.opacity * ratio).clamp(0.0, 1.0);
+    }
+    for effect in &mut node.effects {
+        if let Effect::DropShadow(shadow) = effect {
+            shadow.color = scale_alpha(shadow.color, ratio);
         }
     }
 }

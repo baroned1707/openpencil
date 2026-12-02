@@ -597,7 +597,11 @@ pub(crate) fn sample_scene_property(
 ) -> Option<serde_json::Value> {
     let node = scene.active_page()?.find(target)?;
     Some(match property {
-        AnimationProperty::Opacity => serde_json::json!(node.opacity),
+        // The authored value lives in `opacity` for a leaf and in
+        // `composite_opacity` for an isolated group; the other factor is 1.
+        AnimationProperty::Opacity => {
+            serde_json::json!(node.opacity * node.composite_opacity)
+        }
         AnimationProperty::X => serde_json::json!(node.bounds.origin.x),
         AnimationProperty::Y => serde_json::json!(node.bounds.origin.y),
         AnimationProperty::Rotation => serde_json::json!(node.rotation.to_degrees()),
