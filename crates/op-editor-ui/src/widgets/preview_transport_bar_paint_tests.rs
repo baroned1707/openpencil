@@ -108,6 +108,19 @@ fn review_shows_the_notice_and_live_does_not() {
 }
 
 #[test]
+fn a_notice_is_painted_in_live_and_replaces_the_review_notice() {
+    let mut live = Fixture::new();
+    live.notice = Some("Could not start the review");
+    assert!(texts(&paint(&live)).contains(&"Could not start the review"));
+
+    let mut review = Fixture::review();
+    review.notice = Some("Could not start the review");
+    let painted = paint(&review);
+    assert!(texts(&painted).contains(&"Could not start the review"));
+    assert!(!texts(&painted).contains(&"Review: not interactive"));
+}
+
+#[test]
 fn playing_and_paused_use_different_glyphs() {
     let playing = paint(&Fixture::new());
     let mut paused_fixture = Fixture::new();

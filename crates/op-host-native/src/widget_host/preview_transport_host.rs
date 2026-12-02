@@ -298,6 +298,13 @@ impl WidgetHostNative {
     }
 }
 
+#[path = "preview_transport_view.rs"]
+mod view;
+
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "preview_transport_host_tests.rs"]
 mod tests;
+
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "preview_transport_paint_tests.rs"]
+mod paint_tests;

@@ -123,10 +123,12 @@ impl PreviewTransportView<'_> {
     }
 
     fn paint_status(&self, cx: &mut PaintCx<'_>, layout: &TransportLayout, theme: &Theme) {
-        if self.state.mode == PreviewTransportMode::Review {
+        let review_notice =
+            (self.state.mode == PreviewTransportMode::Review).then_some(self.labels.review_notice);
+        if let Some(notice) = self.notice.or(review_notice) {
             paint_text(
                 cx,
-                self.labels.review_notice,
+                notice,
                 layout.notice,
                 theme.status_warning,
                 TextAlign::Start,

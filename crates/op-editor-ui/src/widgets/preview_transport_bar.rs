@@ -116,6 +116,9 @@ pub struct PreviewTransportView<'a> {
     pub labels: TransportLabels<'a>,
     /// Whether the host asks for reduced motion (shows the chip).
     pub reduced_motion: bool,
+    /// A one-line notice shown in place of the review notice (for example
+    /// when a review could not be built and the bar stayed in Live).
+    pub notice: Option<&'a str>,
     /// Index of the first visible node row.
     pub scroll_rows: usize,
     /// Region under the cursor ([`TransportHit::None`] for none).

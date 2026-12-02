@@ -233,7 +233,7 @@ impl super::WidgetHostNative {
         frame_backend: &mut dyn op_editor_ui::RenderBackend,
         canvas_rect: Rect,
     ) {
-        let Some(session) = self.preview.as_ref() else {
+        let Some(session) = self.preview_paint_session() else {
             return;
         };
         let Some(steady_frame) = self.preview_device_frame.as_ref() else {

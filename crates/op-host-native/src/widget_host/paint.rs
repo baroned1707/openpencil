@@ -110,6 +110,7 @@ impl WidgetHostNative {
         // this pass sees the settled (real) mode immediately rather
         // than one stale frame late.
         self.settle_mode_transition();
+        self.transport_frame_begin();
 
         // APP MODE per-frame reconcile: drain rejected navs into
         // `preview.warnings` and, on a screen switch, re-center the
@@ -230,7 +231,7 @@ impl WidgetHostNative {
                     frame.fill_rect(canvas_rect, self.theme.canvas_surface);
                     if self.device_mode_active() {
                         self.paint_device_frame(&mut *frame, canvas_rect);
-                    } else if let Some(preview) = self.preview.as_ref() {
+                    } else if let Some(preview) = self.preview_paint_session() {
                         preview.paint_scene(
                             &mut *frame,
                             canvas_rect,
@@ -243,6 +244,7 @@ impl WidgetHostNative {
                         );
                     }
                     self.paint_preview_switcher(&mut *frame, canvas_rect);
+                    self.paint_preview_transport(&mut *frame, canvas_rect);
                     self.paint_screen_switcher(&mut *frame, canvas_rect);
                 }
             } else if !self.serve_canvas_from_pan_cache(frame, canvas_rect) {

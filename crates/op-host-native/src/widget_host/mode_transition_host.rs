@@ -325,7 +325,7 @@ impl WidgetHostNative {
     }
 }
 
-fn host_motion_preference(reduced: bool) -> jian_ops_schema::motion::MotionPreference {
+pub(in crate::widget_host) fn host_motion_preference(reduced: bool) -> jian_ops_schema::motion::MotionPreference {
     // The shell mirrors the system setting into `editor_ui.reduced_motion`;
     // the variable stays as a direct override for hosts that do not.
     if reduced || std::env::var("OPENPENCIL_REDUCED_MOTION").ok().as_deref() == Some("1") {

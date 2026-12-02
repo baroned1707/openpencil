@@ -39,7 +39,7 @@ fn document(animated: bool) -> jian_ops_schema::PenDocument {
 }
 
 /// A host in Live Preview whose lifecycle has begun, with the late host clock.
-fn live_host(animated: bool) -> WidgetHostNative {
+pub(super) fn live_host(animated: bool) -> WidgetHostNative {
     let mut host = WidgetHostNative::new();
     host.install_imported_state(EditorState::from_document(document(animated)));
     host.last_viewport_w = VIEWPORT.0;
@@ -54,7 +54,7 @@ fn live_host(animated: bool) -> WidgetHostNative {
 }
 
 /// One frame of `ms` host time.
-fn frame(host: &mut WidgetHostNative, ms: u64) {
+pub(super) fn frame(host: &mut WidgetHostNative, ms: u64) {
     host.set_now_ms(host.now_ms() + ms);
     let _ = host.pump_preview();
 }
