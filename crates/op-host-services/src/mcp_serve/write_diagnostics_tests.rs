@@ -53,6 +53,7 @@ fn run_without_feedback(state: &mut EditorState, line: &str) -> String {
     let registry = super::super::rebuild_registry(
         state,
         Some(op_mcp::parse_tool_call(line).expect("call").tool.as_str()),
+        None,
         McpAccessProfile::UNRESTRICTED,
     );
     super::super::process_tool_message_with_registry(&registry, line, |_, cmd| {

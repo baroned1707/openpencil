@@ -319,8 +319,13 @@ where
         .as_ref()
         .filter(|c| write_diagnostics::wants_feedback(&c.tool));
     let feedback_call = feedback_call.cloned();
-    let requested_tool = call.map(|call| call.tool);
-    let registry = rebuild_registry(state, requested_tool.as_deref(), profile);
+    let (requested_tool, arguments) = call.map(|call| (call.tool, call.arguments)).unzip();
+    let registry = rebuild_registry(
+        state,
+        requested_tool.as_deref(),
+        arguments.as_ref(),
+        profile,
+    );
     write_diagnostics::dispatch(&registry, line, state, feedback_call, apply)
 }
 
@@ -716,11 +721,10 @@ pub use schemas::TOOL_SCHEMAS;
 #[cfg(feature = "mcp-debug-tools")]
 pub use schemas::{DEBUG_TOOL_SCHEMAS, TOOL_SCHEMAS};
 
+pub(crate) mod motion_at;
 pub(crate) mod screenshot_tool;
-use screenshot_tool::get_screenshot_snapshot;
 
 pub(crate) mod export_tool;
-use export_tool::export_nodes_snapshot;
 
 pub(crate) mod export_item_tool;
 use export_item_tool::export_item_snapshot;

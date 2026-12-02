@@ -30,14 +30,15 @@ pub(crate) use op_editor_core::agent_reveals::{
 /// shared crate parameterizes out. Returns true when it registered.
 fn host_tool_registrar(state: &EditorState, requested: &str, registry: &mut ToolRegistry) -> bool {
     use crate::mcp_serve::export_tool::export_nodes_snapshot;
+    use crate::mcp_serve::motion_at::StaticOnly;
     use crate::mcp_serve::screenshot_tool::get_screenshot_snapshot;
     match requested {
         "get_screenshot" => {
-            registry.register(Box::new(get_screenshot_snapshot(state)));
+            registry.register(Box::new(StaticOnly(get_screenshot_snapshot(state))));
             true
         }
         "export_nodes" => {
-            registry.register(Box::new(export_nodes_snapshot(state)));
+            registry.register(Box::new(StaticOnly(export_nodes_snapshot(state))));
             true
         }
         _ => false,

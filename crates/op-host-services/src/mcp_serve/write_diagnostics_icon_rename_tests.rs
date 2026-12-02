@@ -150,6 +150,7 @@ fn names_that_already_paint_leave_the_result_byte_identical_to_the_plain_path() 
         let registry = super::super::rebuild_registry(
             &plain_state,
             Some("batch_design"),
+            None,
             McpAccessProfile::UNRESTRICTED,
         );
         let plain = super::super::process_tool_message_with_registry(&registry, &call, |_, cmd| {

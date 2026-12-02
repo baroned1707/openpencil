@@ -152,7 +152,11 @@ pub(crate) fn lean_tool_schemas() -> &'static [String] {
 
 /// The lean registry. Like the full one it snapshots per call and, for a
 /// direct call, builds only the requested tool.
-pub(super) fn lean_registry(doc: &EditorState, requested_tool: Option<&str>) -> ToolRegistry {
+pub(super) fn lean_registry(
+    doc: &EditorState,
+    requested_tool: Option<&str>,
+    arguments: Option<&std::collections::BTreeMap<String, String>>,
+) -> ToolRegistry {
     let mut registry = ToolRegistry::default();
     let wants = |name: &str| requested_tool.is_none_or(|requested| requested == name);
     if wants("get_editor_state") {
@@ -168,7 +172,12 @@ pub(super) fn lean_registry(doc: &EditorState, requested_tool: Option<&str>) -> 
         registry.register(Box::new(snapshot_layout_snapshot(doc)));
     }
     if wants("get_screenshot") {
-        registry.register(Box::new(LeanScreenshot::snapshot(doc)));
+        registry.register(super::motion_at::scene_tool(
+            doc,
+            "get_screenshot",
+            arguments,
+            |scene| Box::new(LeanScreenshot::from_scene(scene)),
+        ));
     }
     if wants("finalize_design") {
         registry.register(Box::new(finalize_design_snapshot(doc)));

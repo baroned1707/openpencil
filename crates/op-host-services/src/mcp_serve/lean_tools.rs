@@ -135,12 +135,11 @@ pub(crate) struct LeanScreenshot {
 }
 
 impl LeanScreenshot {
-    pub(crate) fn snapshot(state: &EditorState) -> Self {
-        // One layout derive serves both paths; each call builds the tool it
-        // needs over a clone, which is far cheaper than a second derive.
-        Self {
-            scene: op_pen_loader::editor_state_to_active_page_layout_scene(state),
-        }
+    /// One scene serves both paths (static, or sampled at the call's `atMs`);
+    /// each call builds the tool it needs over a clone, which is far cheaper
+    /// than a second derive.
+    pub(crate) fn from_scene(scene: LayoutScene) -> Self {
+        Self { scene }
     }
 
     fn export(&self, args: &BTreeMap<String, String>, format: &str) -> ToolOutcome {
