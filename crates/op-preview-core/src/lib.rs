@@ -83,6 +83,7 @@ mod invalidation;
 mod mode_transition;
 mod motion;
 mod motion_sample;
+mod motion_stops;
 mod present;
 mod review;
 mod scene_helpers;

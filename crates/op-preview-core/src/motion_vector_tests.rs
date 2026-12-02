@@ -17,12 +17,7 @@ use serde_json::Value;
 use crate::motion_sample::sample_motion_scene;
 use crate::session::test_measure;
 
-const KNOWN_FAILURES: &[&str] = &[
-    "missing-first-keyframe",
-    "missing-last-keyframe",
-    "bezier-overshoot-translate",
-    "color-alpha-fade",
-];
+const KNOWN_FAILURES: &[&str] = &["bezier-overshoot-translate", "color-alpha-fade"];
 
 const TOLERANCE_PX: f64 = 0.5;
 const TOLERANCE_OPACITY: f64 = 0.005;
