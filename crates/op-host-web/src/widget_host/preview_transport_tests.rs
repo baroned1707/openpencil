@@ -273,7 +273,28 @@ fn review_gives_the_live_runtime_no_pointer_input() {
     );
     host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
     assert!(!host.apply_preview_text("a"));
-    assert!(!host.apply_preview_focus(false));
+}
+
+#[test]
+fn tab_in_review_is_swallowed_without_touching_the_live_runtime() {
+    let mut host = live_host(true);
+    frame(&mut host, 16);
+    assert!(!host.editor_state_dirty, "a settled frame");
+    assert!(host.apply_preview_focus(false), "Live: Tab moves focus");
+    assert!(
+        host.editor_state_dirty,
+        "control: Live focus change repaints"
+    );
+
+    let button = centre(bar_layout(&host).play_pause);
+    click(&mut host, button);
+    assert!(host.transport_in_review());
+    frame(&mut host, 16);
+    assert!(!host.editor_state_dirty, "a settled frame");
+    // Reported as used, so the browser keeps DOM focus on the canvas, but the
+    // Live runtime's focus did not move (it would have marked the host dirty).
+    assert!(host.apply_preview_focus(false));
+    assert!(!host.editor_state_dirty);
 }
 
 #[test]

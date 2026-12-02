@@ -626,7 +626,10 @@ impl super::WidgetHost {
     /// Tab / Shift+Tab. Returns `true` while in preview.
     pub(in crate::widget_host) fn preview_focus(&mut self, shift: bool) -> bool {
         if self.transport_in_review() {
-            return false;
+            // Review is not interactive, so Tab must not move the Live
+            // runtime's focus. It is still swallowed: reporting it unused
+            // would let the browser move DOM focus off the canvas.
+            return self.preview.is_some();
         }
         let Some(preview) = self.preview.as_mut() else {
             return false;
