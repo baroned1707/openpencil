@@ -82,6 +82,7 @@ mod interaction_state;
 mod invalidation;
 mod mode_transition;
 mod motion;
+mod motion_sample;
 mod present;
 mod scene_helpers;
 mod session;
@@ -131,11 +132,12 @@ pub use error::{PreviewEnterError, PreviewLayoutError};
 /// Screen transition animation state and helpers — used by the host integration layer.
 #[allow(unused_imports)]
 pub use mode_transition::{lerp_color, ModeTransition, ModeTransitionKind};
+/// The live preview runtime session — constructed by
+/// [`PreviewSession::enter`] from a snapshot of the editor document.
+pub use motion_sample::sample_motion_scene;
 /// Pinned paint tracking for caret animation — used by the host integration layer.
 #[allow(unused_imports)]
 pub use present::PinnedPaint;
-/// The live preview runtime session — constructed by
-/// [`PreviewSession::enter`] from a snapshot of the editor document.
 pub use session::PreviewSession;
 pub use session_paint::PreviewVideoOverlay;
 
