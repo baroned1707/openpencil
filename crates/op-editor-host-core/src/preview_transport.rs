@@ -23,10 +23,10 @@
 //!   Going forward advances the existing session; going backward rebuilds it.
 //! * A failed build returns to Live and raises `build_failed` for the bar.
 
+use op_editor_core::editor_ui_state::preview_transport_input::TransportHit;
 use op_editor_core::editor_ui_state::{PlaybackSpeed, PreviewTransportMode, PreviewTransportState};
 use op_editor_core::motion_timeline_projection::TimelineStrip;
 use op_editor_core::EditorState;
-use op_editor_ui::widgets::preview_transport_bar::TransportHit;
 use op_preview_core::PreviewSession;
 
 mod input;

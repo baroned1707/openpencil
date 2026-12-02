@@ -2,10 +2,9 @@
 
 use super::PreviewTransportController;
 use jian_ops_schema::motion::MotionPreference;
+use op_editor_core::editor_ui_state::preview_transport_input::TransportHit;
 use op_editor_core::EditorState;
-use op_editor_ui::widgets::preview_transport_bar::{
-    PreviewTransportView, TransportHit, TransportLabels,
-};
+use op_editor_ui::widgets::preview_transport_bar::{PreviewTransportView, TransportLabels};
 use op_editor_ui::{Point2D, Rect};
 use op_preview_core::PreviewSession;
 

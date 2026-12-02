@@ -2,8 +2,8 @@
 //! a fake host clock are all it needs.
 
 use super::*;
+use op_editor_core::editor_ui_state::preview_transport_input::TransportHit;
 use op_editor_core::editor_ui_state::PlaybackSpeed;
-use op_editor_ui::widgets::preview_transport_bar::TransportHit;
 use op_editor_ui::Rect;
 
 /// A late host clock: a review session that read it would freeze.

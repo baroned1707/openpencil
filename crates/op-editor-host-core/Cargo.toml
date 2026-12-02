@@ -19,9 +19,10 @@ op-collab = { path = "../op-collab" }
 # embedded (mobile) shells decides where `settings.json` lives.
 op-config-store = { path = "../op-config-store", optional = true }
 op-editor-core = { path = "../op-editor-core" }
-# `preview-transport` only: the transport bar's widget DTOs (`TransportHit`,
-# `key_to_action`, the view). op-editor-ui is wasm32-clean and does not depend
-# on this crate.
+# `preview-transport` only: the transport bar's view (`PreviewTransportView`,
+# `TransportLabels`), whose layout and hit-testing methods live on the widget.
+# The pure input types (`TransportHit`, `key_to_action`) come from op-editor-core.
+# op-editor-ui is wasm32-clean and does not depend on this crate.
 op-editor-ui = { path = "../op-editor-ui", optional = true }
 # `settings-io` (persisted-locale parsing) and `preview-transport` (the bar's
 # localised labels).

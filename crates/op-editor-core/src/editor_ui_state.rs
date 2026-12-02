@@ -23,6 +23,7 @@ pub mod home_example_draft;
 mod methods;
 pub mod pickers;
 pub mod preview_transport;
+pub mod preview_transport_input;
 pub mod projects_panel_state;
 pub mod slides_panel_state;
 mod state;

@@ -15,10 +15,10 @@ use super::{
     BarPoint, PreviewTransportController, TransportCommand, TransportEnv, TransportOutcome,
 };
 use jian_core::gesture::{KeyValue, NamedKey};
-use op_editor_core::EditorState;
-use op_editor_ui::widgets::preview_transport_bar::{
+use op_editor_core::editor_ui_state::preview_transport_input::{
     key_to_action, max_scroll_rows, TransportHit, TransportKeyAction,
 };
+use op_editor_core::EditorState;
 use op_preview_core::PreviewSession;
 
 /// A hover value that does not change while the pointer slides along the ruler.
