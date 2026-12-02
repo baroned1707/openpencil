@@ -290,3 +290,30 @@ fn full_opacity_and_expressions_are_not_exported() {
     );
     assert_eq!(body.matches("opacity").count(), 0, "no opacity in the body");
 }
+
+/// Writes one HTML file per case of a motion-vector file, for
+/// `tools/motion_vectors.py`. Ignored in normal runs: the tool sets
+/// `OP_MOTION_VECTORS` (input JSON) and `OP_MOTION_HTML_DIR` (output folder).
+#[test]
+#[ignore = "driven by tools/motion_vectors.py"]
+fn motion_vector_export_html() {
+    let (Ok(vectors_path), Ok(out_dir)) = (
+        std::env::var("OP_MOTION_VECTORS"),
+        std::env::var("OP_MOTION_HTML_DIR"),
+    ) else {
+        panic!("run this through tools/motion_vectors.py");
+    };
+    let text = std::fs::read_to_string(vectors_path).expect("vectors file");
+    let vectors: serde_json::Value = serde_json::from_str(&text).expect("vectors json");
+    for case in vectors["cases"].as_array().expect("cases array") {
+        let name = case["name"].as_str().expect("case name");
+        let document = jian_ops_schema::load_str(&case["document"].to_string())
+            .expect("case document loads")
+            .value;
+        std::fs::write(
+            std::path::Path::new(&out_dir).join(format!("{name}.html")),
+            Html.generate(&document),
+        )
+        .expect("write html");
+    }
+}
