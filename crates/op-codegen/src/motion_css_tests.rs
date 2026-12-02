@@ -1,0 +1,70 @@
+//! Structure tests for the HTML motion export: where each declaration
+//! lives and in which order the cascade sees it. The golden text test in
+//! `tests.rs` pins exact CSS; these pin the properties that decide whether
+//! the CSS works in a browser.
+
+use crate::{Codegen, Html};
+
+/// One rectangle with a transition and a mount animation (default
+/// `fillMode`, which is `forwards`).
+const HERO: &str = r#"{"version":"1.0","children":[
+  {"type":"rectangle","id":"hero","width":320,"height":180,
+   "transition":{"durationMs":150,"easing":"standard","properties":["opacity"]},
+   "animations":[{"trigger":"mount","keyframes":[
+     {"offset":0,"values":{"opacity":0,"translateY":16}},
+     {"offset":1,"values":{"opacity":1,"translateY":0}}
+   ],"durationMs":400,"easing":"emphasizedDecelerate"}]}
+]}"#;
+
+pub(super) fn export(json: &str) -> String {
+    let doc = jian_ops_schema::load_str(json)
+        .expect("test document loads")
+        .value;
+    Html.generate(&doc)
+}
+
+/// Text inside the single `<style>` block.
+pub(super) fn style_block(html: &str) -> &str {
+    let start = html.find("<style>\n").expect("style block") + "<style>\n".len();
+    let end = html[start..].find("</style>").expect("style close") + start;
+    &html[start..end]
+}
+
+/// Value of the `style` attribute on the element carrying
+/// `data-op-motion-node="<id>"`.
+pub(super) fn inline_style_of<'a>(html: &'a str, id: &str) -> &'a str {
+    let marker = format!("data-op-motion-node=\"{id}\" style=\"");
+    let start = html.find(&marker).expect("animated element") + marker.len();
+    let end = html[start..].find('"').expect("style attribute close") + start;
+    &html[start..end]
+}
+
+#[test]
+fn motion_declarations_live_in_the_stylesheet_not_inline() {
+    let html = export(HERO);
+    let inline = inline_style_of(&html, "hero");
+    assert!(!inline.contains("animation"), "inline style: {inline}");
+    assert!(!inline.contains("transition"), "inline style: {inline}");
+    assert!(style_block(&html).contains(concat!(
+        "[data-op-motion-node=\"hero\"] {\n",
+        "  transition: opacity 150ms cubic-bezier(0.2,0,0,1);\n",
+        "  animation: op-hero-0 400ms cubic-bezier(0.05,0.7,0.1,1) 0ms 1 both;\n",
+        "}\n"
+    )));
+}
+
+#[test]
+fn node_rule_comes_before_the_reduced_motion_rules() {
+    let html = export(HERO);
+    let css = style_block(&html);
+    let node_rule = css
+        .find("[data-op-motion-node=\"hero\"] {\n  transition")
+        .expect("node rule");
+    let media = css
+        .find("@media (prefers-reduced-motion: reduce)")
+        .expect("reduced-motion media block");
+    assert!(
+        node_rule < media,
+        "the reduced-motion rule must come later to win the cascade"
+    );
+}

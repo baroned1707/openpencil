@@ -28,6 +28,7 @@ pub(super) fn render(doc: &PenDocument) -> String {
             }
         }
     }
+    render_node_rules(&mut out, &animated);
     if doc.motion == Some(jian_ops_schema::motion::MotionPreference::Reduced) {
         out.push_str("/* Authored motion preference: reduced */\n");
         render_reduced_block(&mut out, &animated, false);
@@ -81,24 +82,42 @@ fn render_reduced_block(out: &mut String, nodes: &[&PenNode], media: bool) {
     }
 }
 
-/// Inline CSS declarations attached to the generated element itself.
-pub(super) fn inline_style(node: &PenNode) -> String {
+/// One stylesheet rule per animated node. These come before the
+/// reduced-motion rules, which override them by source order.
+fn render_node_rules(out: &mut String, nodes: &[&PenNode]) {
+    for node in nodes {
+        let declarations = node_declarations(node);
+        if declarations.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("{} {{\n", selector(node.id_str())));
+        for (property, value) in declarations {
+            out.push_str(&format!("  {property}: {value};\n"));
+        }
+        out.push_str("}\n");
+    }
+}
+
+fn node_declarations(node: &PenNode) -> Vec<(&'static str, String)> {
     let (transition, animations) = node.motion_declarations();
-    let mut style = String::new();
+    let mut declarations = Vec::new();
     if let Some(transition) = transition {
         let properties = transition
             .properties
             .as_ref()
             .map(|properties| properties.join(" "))
             .unwrap_or_else(|| "all".to_string());
-        style.push_str(&format!(
-            ";transition:{properties} {}ms {}",
-            transition.duration_ms,
-            easing_to_css(&transition.easing)
+        declarations.push((
+            "transition",
+            format!(
+                "{properties} {}ms {}",
+                transition.duration_ms,
+                easing_to_css(&transition.easing)
+            ),
         ));
     }
     if let Some(animations) = animations.filter(|items| !items.is_empty()) {
-        let declarations = animations
+        let list = animations
             .iter()
             .enumerate()
             .map(|(index, animation)| {
@@ -113,15 +132,16 @@ pub(super) fn inline_style(node: &PenNode) -> String {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        style.push_str(&format!(";animation:{declarations}"));
+        declarations.push(("animation", list));
         if animations
             .iter()
             .any(|animation| animation.trigger == MotionTrigger::InView)
         {
-            style.push_str(";animation-timeline:view();animation-range:entry 0% entry 40%");
+            declarations.push(("animation-timeline", "view()".to_string()));
+            declarations.push(("animation-range", "entry 0% entry 40%".to_string()));
         }
     }
-    style
+    declarations
 }
 
 /// Stable selector attribute for an element with a motion declaration.

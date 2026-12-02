@@ -21,6 +21,8 @@ pub mod ai;
 mod codegen_tailwind;
 mod codegen_targets;
 #[cfg(test)]
+mod motion_css_tests;
+#[cfg(test)]
 mod tailwind_tests;
 #[cfg(test)]
 mod tests;

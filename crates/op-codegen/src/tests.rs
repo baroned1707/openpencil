@@ -294,6 +294,15 @@ fn html_motion_export_matches_the_golden_css() {
         "    transform: translate(0px, 0px);\n",
         "  }\n",
         "}\n",
+        "[data-op-motion-node=\"hero\"] {\n",
+        "  transition: opacity 150ms cubic-bezier(0.2,0,0,1);\n",
+        "  animation: op-hero-0 400ms cubic-bezier(0.05,0.7,0.1,1) 0ms 1 both;\n",
+        "}\n",
+        "[data-op-motion-node=\"card\"] {\n",
+        "  animation: op-card-0 320ms cubic-bezier(0.2,0,0,1) 60ms 1 both;\n",
+        "  animation-timeline: view();\n",
+        "  animation-range: entry 0% entry 40%;\n",
+        "}\n",
         "@media (prefers-reduced-motion: reduce) {\n",
         "  [data-op-motion-node=\"hero\"] {\n",
         "    animation: none;\n",
@@ -307,8 +316,6 @@ fn html_motion_export_matches_the_golden_css() {
     );
     assert_eq!(html_style_block(&html), expected);
     assert!(html.contains("data-op-motion-node=\"hero\""));
-    assert!(html.contains("transition:opacity 150ms cubic-bezier(0.2,0,0,1)"));
-    assert!(html.contains("animation-timeline:view();animation-range:entry 0% entry 40%"));
 }
 
 #[test]
