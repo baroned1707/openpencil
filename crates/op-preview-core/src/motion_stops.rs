@@ -2,7 +2,49 @@
 //! property absent from the first or the last keyframe animates from, or to,
 //! the node's own (underlying) value.
 
+use jian_core::action::services::AnimationProperty;
+use op_editor_ui::layout_scene::LayoutScene;
+use op_editor_ui::Color;
 use serde_json::Value;
+
+use crate::animation::scene_color;
+
+/// Below this node opacity the baked alpha cannot be divided back out.
+const MIN_RECOVERABLE_OPACITY: f32 = 1e-4;
+
+/// The value `property` of `target` has when no animation applies, in the form
+/// the animation pipeline writes back (`apply_value`'s input). `base` is the
+/// sampled scene value, returned unchanged for every property whose sampled
+/// value already is that input.
+///
+/// The scene bakes a node's opacity into the alpha of its fill and stroke
+/// colours, and `apply_value` bakes it again when it writes a colour, so a
+/// colour completed from the baked scene value would be dimmed twice. The
+/// opacity is divided back out here instead.
+pub(crate) fn underlying_value(
+    scene: &LayoutScene,
+    target: &str,
+    property: &AnimationProperty,
+    base: &Value,
+) -> Value {
+    let Some(node) = scene.active_page().and_then(|page| page.find(target)) else {
+        return base.clone();
+    };
+    let baked = match property {
+        AnimationProperty::Fill => node.fill,
+        AnimationProperty::Stroke => node.stroke.map(|stroke| stroke.color),
+        _ => return base.clone(),
+    };
+    match baked {
+        Some(color) if node.opacity >= MIN_RECOVERABLE_OPACITY => {
+            Value::String(scene_color(Color {
+                a: (color.a / node.opacity).clamp(0.0, 1.0),
+                ..color
+            }))
+        }
+        _ => base.clone(),
+    }
+}
 
 /// `stops` are `(offset, value)` pairs of one property in ascending offset
 /// order. `underlying` is the value the property has when no animation applies.

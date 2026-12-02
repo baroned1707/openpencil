@@ -417,7 +417,8 @@ impl PreviewMotionState {
             let Some(base) = sample_scene_property(scene, target, &property) else {
                 continue;
             };
-            let stops = crate::motion_stops::with_underlying_ends(stops, &base);
+            let underlying = crate::motion_stops::underlying_value(scene, target, &property, &base);
+            let stops = crate::motion_stops::with_underlying_ends(stops, &underlying);
             let Some((_, first)) = stops.first() else {
                 continue;
             };
@@ -458,7 +459,8 @@ impl PreviewMotionState {
             let Some(base) = sample_scene_property(scene, target, &property) else {
                 continue;
             };
-            let stops = crate::motion_stops::with_underlying_ends(stops, &base);
+            let underlying = crate::motion_stops::underlying_value(scene, target, &property, &base);
+            let stops = crate::motion_stops::with_underlying_ends(stops, &underlying);
             let Some(first) = stops.first() else {
                 continue;
             };

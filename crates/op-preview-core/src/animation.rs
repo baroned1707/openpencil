@@ -682,7 +682,7 @@ pub(crate) fn sample_scene_property(
     })
 }
 
-fn scene_color(color: op_editor_ui::Color) -> String {
+pub(crate) fn scene_color(color: op_editor_ui::Color) -> String {
     let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
     color_hex(jian_core::scene::Color::rgba(
         channel(color.r),

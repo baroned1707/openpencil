@@ -162,6 +162,8 @@ pub(crate) use session::{font_registry_test_support, test_measure};
 #[cfg(all(test, not(target_os = "windows")))]
 mod motion_opacity_subtree_tests;
 #[cfg(all(test, not(target_os = "windows")))]
+mod motion_stops_alpha_tests;
+#[cfg(all(test, not(target_os = "windows")))]
 mod motion_vector_tests;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests;
