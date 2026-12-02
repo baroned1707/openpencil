@@ -398,6 +398,13 @@ fn ease(easing: Easing, progress: f32) -> f32 {
 
 fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
+    // Every CSS cubic-bezier starts at (0,0) and ends at (1,1); the bisection does not reproduce the ends exactly.
+    if x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
     let mut low = 0.0;
     let mut high = 1.0;
     for _ in 0..16 {
@@ -765,3 +772,7 @@ impl PreviewSession {
         true
     }
 }
+
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "animation_easing_tests.rs"]
+mod easing_tests;
