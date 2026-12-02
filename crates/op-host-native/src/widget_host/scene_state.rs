@@ -53,7 +53,7 @@ impl WidgetHostNative {
                 // The transport bar's review session is retained too; it takes
                 // accepted images in place the same way (a rebuilt one reads
                 // them from the seed the Live sync keeps current).
-                if let Some(review) = self.preview_transport.review.as_mut() {
+                if let Some(review) = self.preview_transport.review_mut() {
                     review.sync_image_assets(
                         &self.editor_state.doc,
                         self.document_epoch,

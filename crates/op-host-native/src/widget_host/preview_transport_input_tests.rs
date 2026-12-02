@@ -2,8 +2,9 @@
 //! press / move / release / wheel / key entry points.
 
 use super::tests::{frame, live_host};
-use super::PreviewTransportMode;
 use crate::widget_host::WidgetHostNative;
+use op_editor_core::editor_ui_state::PreviewTransportMode;
+use op_editor_host_core::preview_transport::TransportCommand;
 use op_editor_ui::widgets::preview_transport_bar::TransportLayout;
 use op_editor_ui::{Point2D, Rect};
 
@@ -53,7 +54,7 @@ fn clicking_pause_enters_review_paused_at_the_live_position() {
     assert_eq!(state(&host).mode, PreviewTransportMode::Review);
     assert!(!state(&host).playing);
     assert!(state(&host).playhead_ms >= 300);
-    assert!(host.preview_transport.review.is_some());
+    assert!(host.preview_transport.review().is_some());
 
     let button = centre(layout(&host).play_pause);
     click(&mut host, button);
@@ -87,7 +88,7 @@ fn the_speed_segment_and_the_live_button_work() {
     let target = centre(live);
     click(&mut host, target);
     assert_eq!(state(&host).mode, PreviewTransportMode::Live);
-    assert!(host.preview_transport.review.is_none());
+    assert!(host.preview_transport.review().is_none());
 }
 
 #[test]
@@ -112,7 +113,7 @@ fn the_ruler_seeks_on_press_and_follows_the_pointer_off_the_bar() {
     assert_eq!(state(&host).playhead_ms, 1000, "no longer following");
 
     frame(&mut host, 16);
-    assert!(host.preview_transport.review.is_some());
+    assert!(host.preview_transport.review().is_some());
 }
 
 #[test]
@@ -121,12 +122,12 @@ fn a_drag_costs_one_review_rebuild_per_frame() {
     let y = ruler_y(&host);
     host.apply_press(ruler_x(&host, 0.9), y, VIEWPORT.0, VIEWPORT.1);
     frame(&mut host, 0);
-    let builds = host.preview_transport.builds;
+    let builds = host.preview_transport.builds();
     for fraction in [0.7, 0.5, 0.2, 0.4] {
         host.apply_cursor_move(ruler_x(&host, fraction), y);
     }
     frame(&mut host, 0);
-    assert_eq!(host.preview_transport.builds, builds + 1);
+    assert_eq!(host.preview_transport.builds(), builds + 1);
     host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
 }
 
@@ -143,7 +144,7 @@ fn the_bar_takes_its_presses_and_review_takes_none_for_the_live_runtime() {
     );
     host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
     assert!(host.preview_pressed_pids.is_empty());
-    assert!(host.preview_transport.bar_focused);
+    assert!(host.preview_transport_has_focus());
 
     // A point on the Preview content (inside the device frame, off the bar).
     let frame_geometry = host.preview_device_frame.as_ref().expect("device frame");
@@ -157,7 +158,7 @@ fn the_bar_takes_its_presses_and_review_takes_none_for_the_live_runtime() {
     host.preview_dispatch_release();
     assert!(host.preview_pressed_pids.is_empty());
 
-    host.transport_apply(super::TransportCommand::PlayPause);
+    host.transport_apply(TransportCommand::PlayPause);
     frame(&mut host, 16);
     assert!(!host.preview_dispatch_press(content.x, content.y, VIEWPORT.0, VIEWPORT.1));
     assert!(
@@ -191,8 +192,8 @@ fn keys_act_only_while_the_bar_has_focus_and_escape_still_exits() {
     host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
     assert!(host.preview_transport_has_focus());
 
-    host.transport_apply(super::TransportCommand::SeekTo(500));
-    host.transport_apply(super::TransportCommand::PlayPause);
+    host.transport_apply(TransportCommand::SeekTo(500));
+    host.transport_apply(TransportCommand::PlayPause);
     assert!(host.preview_dispatch_key("ArrowRight", false));
     assert_eq!(state(&host).playhead_ms, 600);
     assert!(host.preview_dispatch_key("ArrowLeft", true));
@@ -268,14 +269,15 @@ fn the_wheel_over_the_bar_scrolls_its_rows() {
 
     let over = centre(layout(&host).play_pause);
     assert!(host.apply_wheel(over.x, over.y, 1.0, VIEWPORT.0, VIEWPORT.1));
-    assert_eq!(host.preview_transport.scroll_rows, 1);
+    assert_eq!(host.preview_transport.scroll_rows(), 1);
     for _ in 0..5 {
         host.apply_wheel(over.x, over.y, 1.0, VIEWPORT.0, VIEWPORT.1);
     }
     assert_eq!(
-        host.preview_transport.scroll_rows, 2,
+        host.preview_transport.scroll_rows(),
+        2,
         "clamped to the last page of rows"
     );
     host.apply_wheel(over.x, over.y, -1.0, VIEWPORT.0, VIEWPORT.1);
-    assert_eq!(host.preview_transport.scroll_rows, 1);
+    assert_eq!(host.preview_transport.scroll_rows(), 1);
 }

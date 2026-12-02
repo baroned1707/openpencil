@@ -2,8 +2,8 @@
 //! a fake backend.
 
 use super::tests::{frame, live_host};
-use super::TransportCommand;
 use crate::widget_host::WidgetHostNative;
+use op_editor_host_core::preview_transport::TransportCommand;
 use op_editor_ui::{Color, ImageBlendMode, Point2D, Rect, RenderBackend, TextLayout};
 
 const CANVAS: Rect = Rect {
@@ -208,7 +208,7 @@ fn the_editor_paint_pass_draws_the_bar_and_builds_the_review_session() {
 
     // Pausing only changes the state; the paint pass builds the session.
     animated.transport_apply(TransportCommand::PlayPause);
-    assert!(animated.preview_transport.review.is_none());
+    assert!(animated.preview_transport.review().is_none());
     full_frame_pixel(&mut animated, inside);
-    assert!(animated.preview_transport.review.is_some());
+    assert!(animated.preview_transport.review().is_some());
 }

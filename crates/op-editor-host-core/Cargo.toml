@@ -7,6 +7,8 @@ license.workspace = true
 description = "Transport-free editor host state machines shared by OpenPencil hosts"
 
 [dependencies]
+# `preview-transport` only: the key names `key_to_action` takes.
+jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.0.1", optional = true }
 jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema", optional = true }
 op-ai = { path = "../op-ai", optional = true }
 op-ai-skills = { path = "../op-ai-skills", optional = true }
@@ -16,9 +18,17 @@ op-collab = { path = "../op-collab" }
 # embedded (mobile) shells decides where `settings.json` lives.
 op-config-store = { path = "../op-config-store", optional = true }
 op-editor-core = { path = "../op-editor-core" }
-# `settings-io` only: persisted-locale parsing for the settings file.
+# `preview-transport` only: the transport bar's widget DTOs (`TransportHit`,
+# `key_to_action`, the view). op-editor-ui is wasm32-clean and does not depend
+# on this crate.
+op-editor-ui = { path = "../op-editor-ui", optional = true }
+# `settings-io` (persisted-locale parsing) and `preview-transport` (the bar's
+# localised labels).
 op-i18n = { path = "../op-i18n", optional = true }
 op-orchestrator = { path = "../op-orchestrator", optional = true }
+# `preview-transport` only: the `PreviewSession` the review controller drives.
+# Both hosts already depend on it, so this adds no new crate to either graph.
+op-preview-core = { path = "../op-preview-core", optional = true }
 # Non-optional: `settings_payload` (shared settings serde shapes) is part of
 # the crate baseline and stays wasm32-clean.
 serde = { workspace = true, features = ["derive"] }
@@ -30,7 +40,7 @@ thiserror = { workspace = true }
 dirs = { version = "5", optional = true }
 
 [features]
-default = ["chat", "codegen", "design"]
+default = ["chat", "codegen", "design", "preview-transport"]
 chat = ["dep:op-ai", "dep:serde_json"]
 codegen = [
   "dep:jian-ops-schema",
@@ -41,6 +51,14 @@ codegen = [
   "dep:tracing",
 ]
 design = ["dep:op-orchestrator"]
+# The Preview transport bar's host controller (review session lifecycle and
+# input routing). wasm32-clean; enabled by op-host-native and op-host-web.
+preview-transport = [
+  "dep:jian-core",
+  "dep:op-editor-ui",
+  "dep:op-i18n",
+  "dep:op-preview-core",
+]
 # File-backed user settings persistence (`settings.json` load / save /
 # fingerprint). Non-default and NOT wasm32-clean (`dirs` + real file IO):
 # enabled by op-host-services (desktop + web daemon) and op-engine-ffi
@@ -53,5 +71,6 @@ settings-io = [
 ]
 
 [dev-dependencies]
+jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 serde_json = { workspace = true }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

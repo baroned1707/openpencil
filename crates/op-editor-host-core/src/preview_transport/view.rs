@@ -1,0 +1,66 @@
+//! The bar's view: texts in the editor's locale and the data the widget paints.
+
+use super::PreviewTransportController;
+use op_editor_core::EditorState;
+use op_editor_ui::widgets::preview_transport_bar::{
+    PreviewTransportView, TransportHit, TransportLabels,
+};
+
+/// What the host reports about itself for building the bar's view.
+#[derive(Debug, Clone, Copy)]
+pub struct BarContext {
+    /// A Live Preview session exists.
+    pub live_present: bool,
+    /// A deck is presenting; the bar is not shown then.
+    pub slideshow_active: bool,
+    /// The host asks for reduced motion (shows the chip).
+    pub reduced_motion: bool,
+}
+
+/// Texts of the bar in the editor's locale.
+fn labels(editor: &EditorState) -> TransportLabels<'static> {
+    let locale = editor.editor_ui.effective_locale();
+    TransportLabels {
+        play: op_i18n::translate(locale, "preview.transport.play"),
+        pause: op_i18n::translate(locale, "preview.transport.pause"),
+        restart: op_i18n::translate(locale, "preview.transport.restart"),
+        live: op_i18n::translate(locale, "preview.transport.live"),
+        review_notice: op_i18n::translate(locale, "preview.transport.reviewNotice"),
+        reduced_motion: op_i18n::translate(locale, "preview.transport.reducedMotion"),
+        strips_summary: op_i18n::translate(locale, "preview.transport.stripsSummary"),
+    }
+}
+
+impl PreviewTransportController {
+    /// Run `use_view` with the bar's view, or return `None` when the bar is
+    /// not on screen (no Preview, a slideshow, or nothing animated).
+    pub fn with_view<R>(
+        &self,
+        editor: &EditorState,
+        context: BarContext,
+        use_view: impl FnOnce(&PreviewTransportView<'_>) -> R,
+    ) -> Option<R> {
+        if !Self::visible(editor, context.live_present, context.slideshow_active) {
+            return None;
+        }
+        let strip_labels: Vec<&str> = self.strip_names.iter().map(String::as_str).collect();
+        let notice = self.build_failed.then(|| {
+            op_i18n::translate(
+                editor.editor_ui.effective_locale(),
+                "preview.transport.buildFailed",
+            )
+        });
+        let view = PreviewTransportView {
+            state: Self::state(editor),
+            strips: &self.strips,
+            strip_labels: &strip_labels,
+            labels: labels(editor),
+            reduced_motion: context.reduced_motion,
+            notice,
+            scroll_rows: self.scroll_rows,
+            hover: self.hover.unwrap_or(TransportHit::None),
+            pressed: self.pressed.unwrap_or(TransportHit::None),
+        };
+        Some(use_view(&view))
+    }
+}

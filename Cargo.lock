@@ -4425,6 +4425,7 @@ name = "op-editor-host-core"
 version = "0.8.5"
 dependencies = [
  "dirs 5.0.1",
+ "jian-core",
  "jian-ops-schema",
  "op-ai",
  "op-ai-skills",
@@ -4432,8 +4433,10 @@ dependencies = [
  "op-collab",
  "op-config-store",
  "op-editor-core",
+ "op-editor-ui",
  "op-i18n",
  "op-orchestrator",
+ "op-preview-core",
  "serde",
  "serde_json",
  "thiserror 1.0.69",

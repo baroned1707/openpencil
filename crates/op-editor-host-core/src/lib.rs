@@ -13,6 +13,8 @@ pub mod codegen_session;
 pub mod collab;
 #[cfg(feature = "design")]
 pub mod design;
+#[cfg(feature = "preview-transport")]
+pub mod preview_transport;
 #[cfg(feature = "settings-io")]
 pub mod settings_io;
 #[cfg(feature = "settings-io")]
