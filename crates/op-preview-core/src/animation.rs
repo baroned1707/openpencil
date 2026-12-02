@@ -514,16 +514,26 @@ fn interpolate_color(
     let Some(to) = to.as_str().and_then(jian_core::scene::Color::from_hex) else {
         return serde_json::Value::String(color_hex(from));
     };
+    let alpha_from = f32::from(from.a()) / 255.0;
+    let alpha_to = f32::from(to.a()) / 255.0;
+    let alpha = (alpha_from + (alpha_to - alpha_from) * progress).clamp(0.0, 1.0);
+    // CSS interpolates sRGB colours premultiplied by alpha, so the hue of a
+    // fully transparent end does not tint the middle of the fade. With both
+    // ends opaque this equals plain per-channel interpolation.
     let channel = |from: u8, to: u8| {
-        (f32::from(from) + (f32::from(to) - f32::from(from)) * progress)
-            .round()
-            .clamp(0.0, 255.0) as u8
+        if alpha <= f32::EPSILON {
+            return 0;
+        }
+        let premultiplied_from = f32::from(from) * alpha_from;
+        let premultiplied_to = f32::from(to) * alpha_to;
+        let value = premultiplied_from + (premultiplied_to - premultiplied_from) * progress;
+        (value / alpha).round().clamp(0.0, 255.0) as u8
     };
     serde_json::Value::String(color_hex(jian_core::scene::Color::rgba(
         channel(from.r(), to.r()),
         channel(from.g(), to.g()),
         channel(from.b(), to.b()),
-        channel(from.a(), to.a()),
+        (alpha * 255.0).round().clamp(0.0, 255.0) as u8,
     )))
 }
 
