@@ -70,6 +70,8 @@ fn collect_load_warnings(nodes: &[jian_ops_schema::node::PenNode], warnings: &mu
 #[derive(Default)]
 struct MotionInner {
     lifecycle_started: bool,
+    /// Session clock value at which the lifecycle began.
+    lifecycle_origin_ms: u64,
     observed: BTreeMap<(String, AnimationProperty), Value>,
     fired_in_view: BTreeSet<String>,
     visible_in_view: BTreeSet<String>,
@@ -97,6 +99,14 @@ impl PreviewMotionState {
 
     pub(crate) fn lifecycle_started(&self) -> bool {
         self.inner.borrow().lifecycle_started
+    }
+
+    fn set_lifecycle_origin_ms(&self, origin_ms: u64) {
+        self.inner.borrow_mut().lifecycle_origin_ms = origin_ms;
+    }
+
+    fn lifecycle_origin_ms(&self) -> u64 {
+        self.inner.borrow().lifecycle_origin_ms
     }
 
     fn prune_tracks(&self, animation: &PreviewAnimationState) {
@@ -532,6 +542,7 @@ impl crate::session::PreviewSession {
         }
         let now_ms = self.last_now_ms.max(now_ms);
         self.last_now_ms = now_ms;
+        self.motion.set_lifecycle_origin_ms(now_ms);
         self.motion
             .set_initial_lifecycle_values(&self.runtime, &self.scene, &self.animation);
         self.start_mount_animations(now_ms);
@@ -543,6 +554,17 @@ impl crate::session::PreviewSession {
             self.effective_motion_preference(),
             now_ms,
         );
+    }
+
+    /// Milliseconds the lifecycle has run: the session clock minus the clock
+    /// at [`Self::begin_lifecycle`] (it starts over when a screen switch
+    /// restarts the lifecycle). 0 before the lifecycle begins.
+    pub fn lifecycle_elapsed_ms(&self) -> u64 {
+        if !self.motion.lifecycle_started() {
+            return 0;
+        }
+        self.last_now_ms
+            .saturating_sub(self.motion.lifecycle_origin_ms())
     }
 
     pub(crate) fn observe_motion(&self, scene: &LayoutScene) {

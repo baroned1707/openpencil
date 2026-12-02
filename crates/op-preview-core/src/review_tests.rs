@@ -408,3 +408,19 @@ fn count_nodes(doc: &jian_ops_schema::PenDocument) -> usize {
         .as_array()
         .map_or(0, |kids| kids.iter().map(walk).sum())
 }
+
+#[test]
+fn lifecycle_elapsed_counts_from_the_clock_at_which_the_lifecycle_began() {
+    let doc = animated_document();
+    let mut live = enter_with(&doc, false, MotionPreference::Full);
+    // Before the lifecycle begins nothing has elapsed, whatever the clock says.
+    live.set_now_ms(600_000);
+    assert_eq!(live.lifecycle_elapsed_ms(), 0);
+    live.begin_lifecycle(600_000);
+    assert_eq!(live.lifecycle_elapsed_ms(), 0);
+    live.set_now_ms(600_230);
+    assert_eq!(live.lifecycle_elapsed_ms(), 230);
+    // A review session starts its lifecycle at 0, so it reports its own time.
+    let review = live.review_at(150).expect("review");
+    assert_eq!(review.lifecycle_elapsed_ms(), 150);
+}
