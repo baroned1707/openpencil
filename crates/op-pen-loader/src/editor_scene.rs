@@ -136,6 +136,24 @@ pub fn editor_state_to_active_page_root_layout_scene(
         Some(root_id),
     )
 }
+/// Build the same scene [`editor_state_to_layout_scene`] yields for page
+/// `page_index` (clamped to the last page), without laying out any other page.
+///
+/// The returned scene keeps every page's metadata in document order, but only
+/// the requested page carries children and `active_page_index` names it. A
+/// document without `pages` has a single page, so the index is ignored.
+pub fn editor_state_to_page_layout_scene(
+    state: &op_editor_core::EditorState,
+    page_index: usize,
+) -> LayoutScene {
+    page_scene(
+        state,
+        Some(page_index),
+        state.editor_ui.workspace.visible,
+        normal_presentation(state),
+        None,
+    )
+}
 pub fn editor_state_to_active_page_export_layout_scene(
     state: &op_editor_core::EditorState,
 ) -> LayoutScene {
@@ -172,6 +190,20 @@ fn active_scene(
     full_content: bool,
     only_root: Option<&str>,
 ) -> LayoutScene {
+    page_scene(state, None, paged, full_content, only_root)
+}
+
+/// Build one page of the document: `page_index` (clamped) or, for `None`, the
+/// active page. Every other [`ScenePage`] keeps its metadata but no children.
+/// `only_root` narrows the page to one top-level root (see
+/// [`editor_state_to_active_page_root_layout_scene`]).
+fn page_scene(
+    state: &op_editor_core::EditorState,
+    page_index: Option<usize>,
+    paged: bool,
+    full_content: bool,
+    only_root: Option<&str>,
+) -> LayoutScene {
     let (mut pages, active_page_index, roots): (
         Vec<ScenePage>,
         usize,
@@ -180,9 +212,8 @@ fn active_scene(
         if doc_pages.is_empty() {
             return LayoutScene::default();
         }
-        let active_page_index = state
-            .ui
-            .active_page_index
+        let active_page_index = page_index
+            .unwrap_or(state.ui.active_page_index)
             .min(doc_pages.len().saturating_sub(1));
         let pages = doc_pages
             .iter()

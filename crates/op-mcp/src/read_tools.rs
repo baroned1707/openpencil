@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use jian_ops_schema::node::PenNode;
-use jian_scene::layout_scene::{NodeKind, SceneNode};
+use jian_scene::layout_scene::{LayoutScene, NodeKind, SceneNode};
 use op_editor_core::pen_node_ext::PenNodeExt;
 use op_editor_core::walkers::find_node;
 use op_editor_core::{EditorState, NodeId};
@@ -27,9 +27,8 @@ pub struct SnapshotLayout {
     state: EditorState,
 }
 
-#[derive(Clone)]
+/// Layout records of the single page `snapshot_layout` answers.
 struct PageLayout {
-    id: String,
     records: Vec<LayoutRecord>,
 }
 
@@ -64,8 +63,7 @@ impl McpTool for SnapshotLayout {
         "snapshot_layout"
     }
     fn call(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
-        let (pages, active_page_id) = page_layout_snapshots(&self.state);
-        let page = match page_layout(&pages, &active_page_id, args) {
+        let page = match requested_page_layout(&self.state, args) {
             Ok(page) => page,
             Err((code, msg)) => return ToolOutcome::Err(code, msg),
         };
@@ -181,25 +179,12 @@ fn layout_entry_value(
     Value::Object(obj)
 }
 
+/// The tool must outlive the borrowed state, so it keeps its own copy; the
+/// expensive scene build is deferred to `call` and covers one page only.
 pub fn snapshot_layout_snapshot(state: &EditorState) -> SnapshotLayout {
     SnapshotLayout {
         state: state.clone(),
     }
-}
-
-fn page_layout<'a>(
-    pages: &'a [PageLayout],
-    active_page_id: &'a str,
-    args: &BTreeMap<String, String>,
-) -> Result<&'a PageLayout, ToolCallError> {
-    let id = arg_alias(args, &["pageId", "page_id", "page"]);
-    let target = id.unwrap_or(active_page_id);
-    pages.iter().find(|page| page.id == target).ok_or_else(|| {
-        (
-            ToolErrorCode::ToolFailed,
-            format!("page not found: {target}"),
-        )
-    })
 }
 
 // --- find_empty_space -----------------------------------------------
@@ -302,47 +287,59 @@ impl FindEmptySpace {
     }
 }
 
-fn page_layout_snapshots(state: &EditorState) -> (Vec<PageLayout>, String) {
-    let scene = op_pen_loader::editor_state_to_layout_scene(state);
-    match state.doc.pages.as_ref() {
+/// Lay out only the page `snapshot_layout` will answer: the `pageId` argument
+/// when given, else the active page. A document without `pages` has the single
+/// page `"0"`. Other pages are never built, and a `parentId` is looked up on
+/// this page only.
+fn requested_page_layout(
+    state: &EditorState,
+    args: &BTreeMap<String, String>,
+) -> Result<PageLayout, ToolCallError> {
+    let (scene_index, roots, scene) = requested_page_scene(state, args)?;
+    let mut meta = BTreeMap::new();
+    collect_node_meta(roots, &mut meta);
+    let records = scene
+        .pages
+        .get(scene_index)
+        .map(|page| scene_layout_records(&page.children, &meta))
+        .unwrap_or_default();
+    Ok(PageLayout { records })
+}
+
+/// Resolve the page to answer (`pageId`, else the active page) and build the
+/// scene for that page alone. Returns its index, its authored roots and the
+/// scene, whose other pages carry no children.
+pub(crate) fn requested_page_scene<'a>(
+    state: &'a EditorState,
+    args: &BTreeMap<String, String>,
+) -> Result<(usize, &'a [PenNode], LayoutScene), ToolCallError> {
+    let requested = arg_alias(args, &["pageId", "page_id", "page"]);
+    let page_not_found = |target: &str| {
+        (
+            ToolErrorCode::ToolFailed,
+            format!("page not found: {target}"),
+        )
+    };
+    let (scene_index, roots) = match state.doc.pages.as_ref() {
         Some(pages) if !pages.is_empty() => {
             let active = state.ui.active_page_index.min(pages.len() - 1);
-            let out = pages
+            let target = requested.unwrap_or(pages[active].id.as_str());
+            let index = pages
                 .iter()
-                .enumerate()
-                .map(|(idx, page)| {
-                    let mut meta = BTreeMap::new();
-                    collect_node_meta(&page.children, &mut meta);
-                    let records = scene
-                        .pages
-                        .get(idx)
-                        .map(|scene_page| scene_layout_records(&scene_page.children, &meta))
-                        .unwrap_or_default();
-                    PageLayout {
-                        id: page.id.clone(),
-                        records,
-                    }
-                })
-                .collect();
-            (out, pages[active].id.clone())
+                .position(|page| page.id == target)
+                .ok_or_else(|| page_not_found(target))?;
+            (index, pages[index].children.as_slice())
         }
         _ => {
-            let mut meta = BTreeMap::new();
-            collect_node_meta(&state.doc.children, &mut meta);
-            let records = scene
-                .pages
-                .first()
-                .map(|page| scene_layout_records(&page.children, &meta))
-                .unwrap_or_default();
-            (
-                vec![PageLayout {
-                    id: "0".into(),
-                    records,
-                }],
-                "0".into(),
-            )
+            let target = requested.unwrap_or("0");
+            if target != "0" {
+                return Err(page_not_found(target));
+            }
+            (0, state.doc.children.as_slice())
         }
-    }
+    };
+    let scene = op_pen_loader::editor_state_to_page_layout_scene(state, scene_index);
+    Ok((scene_index, roots, scene))
 }
 
 fn page_space_snapshots(state: &EditorState) -> (Vec<PageSpace>, String) {

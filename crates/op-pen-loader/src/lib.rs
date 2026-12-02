@@ -48,6 +48,8 @@ mod html_import_scene_tests;
 mod image_drop_scene_tests;
 #[cfg(feature = "skia-measure")]
 mod measure_cache;
+#[cfg(test)]
+mod page_scene_tests;
 mod path_bounds;
 #[cfg(test)]
 mod property_edit_scene_tests;
@@ -93,6 +95,7 @@ pub use editor_scene::{
     editor_state_to_active_page_full_content_export_layout_scene,
     editor_state_to_active_page_layout_scene, editor_state_to_active_page_root_layout_scene,
     editor_state_to_export_layout_scene, editor_state_to_layout_scene,
+    editor_state_to_page_layout_scene,
 };
 pub use layout_scene::{
     pen_document_to_layout_scene, pen_document_to_layout_scene_for_preview,
