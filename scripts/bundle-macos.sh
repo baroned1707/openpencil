@@ -146,6 +146,12 @@ echo "==> patching Info.plist (name, identifier, icon, doc-types, UTI)"
 /usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes"         "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add    :CFBundleDocumentTypes array"   "$PLIST"
 
+# The UTI OpenPencil EXPORTS for .op files (see UTExportedTypeDeclarations
+# below). Without a declared type macOS gives `.op` a dynamic `dyn.*` UTI, and
+# Finder / the Dock then pick whichever registered copy of the app answers
+# first, so a stale copy keeps showing its old file icon.
+OP_DOCUMENT_UTI="com.zseven-w.openpencil.op-document"
+
 # Group 0: .op (canonical OpenPencil documents). Carries its own Finder icon:
 # CFBundleTypeIconFile names a file in Contents/Resources (extension optional).
 /usr/libexec/PlistBuddy \
@@ -155,6 +161,8 @@ echo "==> patching Info.plist (name, identifier, icon, doc-types, UTI)"
   -c "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string document" \
   -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array" \
   -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string op" \
+  -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" \
+  -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string $OP_DOCUMENT_UTI" \
   -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner" \
   "$PLIST"
 
@@ -203,6 +211,25 @@ echo "==> patching Info.plist (name, identifier, icon, doc-types, UTI)"
   -c "Add :UTImportedTypeDeclarations:0:UTTypeTagSpecification:public.mime-type:0 string application/x-figma" \
   "$PLIST"
 
+# UTExportedTypeDeclarations: OpenPencil owns the `.op` type. The icon file
+# names a resource in Contents/Resources, the same `document.icns` the
+# document type above uses. .op is JSON, so it conforms to public.json (text
+# tools still open it) and public.data.
+/usr/libexec/PlistBuddy -c "Delete :UTExportedTypeDeclarations" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy \
+  -c "Add :UTExportedTypeDeclarations array" \
+  -c "Add :UTExportedTypeDeclarations:0 dict" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string $OP_DOCUMENT_UTI" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeDescription string 'OpenPencil Document'" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeIconFile string document" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.json" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:1 string public.data" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension array" \
+  -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0 string op" \
+  "$PLIST"
+
 echo "==> patching local-network privacy and Bonjour service metadata"
 openpencil_apply_macos_local_network_plist "$PLIST"
 bash "$WS_ROOT/tools/check-macos-bundle-plist.sh" "$PLIST"
@@ -247,10 +274,17 @@ fi
 sign_macos_code "$APP/Contents/MacOS/openpencil-desktop"
 sign_macos_code "$APP"
 
-echo "==> registering with LaunchServices"
-LSREG=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
-"$LSREG" -u "$APP" 2>/dev/null || true
-"$LSREG" -f "$APP" 2>/dev/null || true
+# The build-tree copy is NOT registered with LaunchServices by default: a second
+# registered copy next to /Applications/OpenPencil.app makes Finder and the Dock
+# resolve icons and handlers from whichever copy answers first (this is what kept
+# showing a stale icon). Install with scripts/install-macos.sh, which registers
+# the installed copy only. Set OPENPENCIL_REGISTER_BUILD=1 to register this copy.
+if [ "${OPENPENCIL_REGISTER_BUILD:-0}" = "1" ]; then
+  echo "==> registering with LaunchServices"
+  LSREG=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
+  "$LSREG" -u "$APP" 2>/dev/null || true
+  "$LSREG" -f "$APP" 2>/dev/null || true
+fi
 
 echo ""
 echo "Bundle ready: $APP"
