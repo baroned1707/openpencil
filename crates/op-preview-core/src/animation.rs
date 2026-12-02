@@ -380,11 +380,11 @@ fn directed_progress(track: &Track, iteration: u32, local: f32) -> f32 {
 fn ease(easing: Easing, progress: f32) -> f32 {
     match easing {
         Easing::Linear => progress,
-        Easing::Ease => progress * progress * (3.0 - 2.0 * progress),
-        Easing::EaseIn => progress * progress,
-        Easing::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
-        Easing::EaseInOut if progress < 0.5 => 2.0 * progress * progress,
-        Easing::EaseInOut => 1.0 - (-2.0 * progress + 2.0).powi(2) / 2.0,
+        // The CSS Easing Functions keyword curves, as the HTML export writes them.
+        Easing::Ease => cubic_bezier(0.25, 0.1, 0.25, 1.0, progress),
+        Easing::EaseIn => cubic_bezier(0.42, 0.0, 1.0, 1.0, progress),
+        Easing::EaseOut => cubic_bezier(0.0, 0.0, 0.58, 1.0, progress),
+        Easing::EaseInOut => cubic_bezier(0.42, 0.0, 0.58, 1.0, progress),
         Easing::Standard => cubic_bezier(0.2, 0.0, 0.0, 1.0, progress),
         Easing::Emphasized => cubic_bezier(0.2, 0.0, 0.0, 1.0, progress),
         Easing::EmphasizedDecelerate => cubic_bezier(0.05, 0.7, 0.1, 1.0, progress),

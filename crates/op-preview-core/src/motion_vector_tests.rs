@@ -18,10 +18,6 @@ use crate::motion_sample::sample_motion_scene;
 use crate::session::test_measure;
 
 const KNOWN_FAILURES: &[&str] = &[
-    "curve-ease",
-    "curve-easeIn",
-    "curve-easeOut",
-    "curve-easeInOut",
     "multi-keyframe-standard",
     "multi-keyframe-ease-in-out-pulse",
     "missing-first-keyframe",
