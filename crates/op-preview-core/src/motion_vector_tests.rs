@@ -17,7 +17,14 @@ use serde_json::Value;
 use crate::motion_sample::sample_motion_scene;
 use crate::session::test_measure;
 
-const KNOWN_FAILURES: &[&str] = &[];
+const KNOWN_FAILURES: &[&str] = &[
+    // The exporter folds translate, scale and rotate into one `transform` and
+    // lets a keyframe overwrite the authored rotation; Preview composes them
+    // independently.
+    "compose-rotation-and-nonuniform-scale",
+    "compose-translate-rotate-scale",
+    "authored-rotation-survives-a-translate-animation",
+];
 
 const TOLERANCE_PX: f64 = 0.5;
 const TOLERANCE_OPACITY: f64 = 0.005;

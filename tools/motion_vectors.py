@@ -39,7 +39,7 @@ def kf(offset, **values):
 
 
 def subject_document(keyframes, easing="linear", duration=1000, delay=0,
-                     iterations=1, fill_mode=None, opacity=None):
+                     iterations=1, fill_mode=None, opacity=None, rotation=None):
     animation = {
         "trigger": "mount",
         "keyframes": keyframes,
@@ -60,6 +60,8 @@ def subject_document(keyframes, easing="linear", duration=1000, delay=0,
     }
     if opacity is not None:
         subject["opacity"] = opacity
+    if rotation is not None:
+        subject["rotation"] = rotation
     return {
         "version": "1.1", "formatVersion": "1.1",
         "children": [{"type": "frame", "id": "page", "width": 400,
@@ -145,6 +147,23 @@ case("color-alpha-fade",
 case("color-alpha-fade-hue",
      [kf(0, fill="#ff800020"), kf(1, fill="#2060c0e0")], ["fill"])
 
+# B3: composition order and authored rotation.
+case("compose-rotation-and-nonuniform-scale",
+     [kf(0, rotation=0, scaleX=1, scaleY=1),
+      kf(1, rotation=45, scaleX=2, scaleY=0.5)],
+     ["rotation", "scaleX", "scaleY"])
+case("compose-translate-rotate-scale",
+     [kf(0, translateX=0, translateY=0, rotation=0, scaleX=1, scaleY=1),
+      kf(1, translateX=60, translateY=-40, rotation=30, scaleX=1.5, scaleY=0.75)],
+     ["translateX", "translateY", "rotation", "scaleX", "scaleY"])
+case("authored-rotation-survives-a-translate-animation",
+     [kf(0, translateX=0), kf(1, translateX=100)],
+     ["translateX", "rotation"], rotation=30)
+case("sanity-authored-rotation-survives-an-opacity-animation",
+     FADE, ["opacity", "rotation"], rotation=30)
+case("sanity-animated-rotation-replaces-authored-rotation",
+     [kf(0, rotation=0), kf(1, rotation=90)], ["rotation"], rotation=30)
+
 MEASURE_JS = """
 (t) => {
   for (const animation of document.getAnimations()) {
@@ -153,8 +172,20 @@ MEASURE_JS = """
   }
   const element = document.querySelector('[data-op-motion-node="subject"]');
   const style = getComputedStyle(element);
-  const matrix = new DOMMatrixReadOnly(
-    style.transform === 'none' ? undefined : style.transform);
+  // getComputedStyle(el).transform ignores the individual translate, rotate
+  // and scale properties, so compose them in CSS order: translate, rotate,
+  // scale, then transform.
+  const parts = (value) => value === 'none' ? [] : value.split(/\\s+/);
+  const translate = parts(style.translate).map(parseFloat);
+  const rotate = parts(style.rotate);
+  const scale = parts(style.scale).map(parseFloat);
+  const matrix = new DOMMatrix()
+    .translateSelf(translate[0] || 0, translate[1] || 0)
+    .rotateSelf(rotate.length ? parseFloat(rotate[0]) : 0)
+    .scaleSelf(scale.length ? scale[0] : 1,
+               scale.length > 1 ? scale[1] : (scale.length ? scale[0] : 1))
+    .multiplySelf(new DOMMatrix(
+      style.transform === 'none' ? undefined : style.transform));
   return {
     opacity: parseFloat(style.opacity),
     translateX: matrix.e,
