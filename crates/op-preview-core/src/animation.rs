@@ -409,7 +409,9 @@ fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
             high = t;
         }
     }
-    bezier((low + high) / 2.0, y1, y2).clamp(0.0, 1.0)
+    // Not clamped: CSS lets a custom curve overshoot. Values with a legal range
+    // (opacity, colour channels) are clamped where they are applied.
+    bezier((low + high) / 2.0, y1, y2)
 }
 
 fn bezier(t: f32, first: f32, second: f32) -> f32 {
