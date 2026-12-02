@@ -227,3 +227,27 @@ fn fill_mode_none_exports_as_backwards_and_forwards_as_both() {
     assert!(css.contains("animation: op-a-0 200ms cubic-bezier(0.2,0,0,1) 0ms 1 backwards;"));
     assert!(css.contains("animation: op-b-0 200ms cubic-bezier(0.2,0,0,1) 0ms 1 both;"));
 }
+
+#[test]
+fn keyframes_skip_layout_properties_that_preview_ignores() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"m","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0,"x":10,"y":20,"width":30,"height":40}},
+         {"offset":1,"values":{"opacity":1,"x":50,"y":60,"width":70,"height":80}}
+       ],"durationMs":200}]}
+    ]}"#;
+    let html = export(json);
+    let css = style_block(&html);
+    assert!(css.contains("opacity: 1;"));
+    for layout in ["left:", "top:", "width:", "height:"] {
+        assert!(
+            !css.contains(&format!("    {layout}")),
+            "keyframe must not contain {layout}"
+        );
+    }
+    assert!(
+        !css.contains("!important") || !css.contains("left:"),
+        "reduced-motion final values must not force layout properties"
+    );
+}

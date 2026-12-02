@@ -241,10 +241,6 @@ fn keyframe_declarations(values: &BTreeMap<String, Value>) -> Vec<(String, Strin
             "cornerRadius" => {
                 declarations.push(("border-radius".to_string(), css_number(value, "px")))
             }
-            "x" => declarations.push(("left".to_string(), css_number(value, "px"))),
-            "y" => declarations.push(("top".to_string(), css_number(value, "px"))),
-            "width" => declarations.push(("width".to_string(), css_number(value, "px"))),
-            "height" => declarations.push(("height".to_string(), css_number(value, "px"))),
             _ => {}
         }
     }
