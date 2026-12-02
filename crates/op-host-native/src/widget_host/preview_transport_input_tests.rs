@@ -281,3 +281,39 @@ fn the_wheel_over_the_bar_scrolls_its_rows() {
     host.apply_wheel(over.x, over.y, -1.0, VIEWPORT.0, VIEWPORT.1);
     assert_eq!(host.preview_transport.scroll_rows(), 1);
 }
+
+#[test]
+fn a_press_handled_by_the_top_bar_takes_the_keyboard_away_from_the_bar() {
+    let mut host = live_host(true);
+    host.editor_state.editor_ui.home.hide();
+    let pill = layout(&host).pill;
+    host.apply_press(
+        pill.origin.x + 2.0,
+        pill.origin.y + 2.0,
+        VIEWPORT.0,
+        VIEWPORT.1,
+    );
+    host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
+    assert!(host.preview_transport_has_focus());
+
+    // The TopBar tier consumes this press before the Preview tier is reached.
+    let top_bar = Rect {
+        origin: Point2D::new(0.0, 0.0),
+        size: Point2D::new(VIEWPORT.0, op_editor_ui::widgets::TOP_BAR_HEIGHT),
+    };
+    let home = op_editor_ui::widgets::TopBar::for_editor_ui(&host.editor_state.editor_ui)
+        .home_button_rect(top_bar);
+    let point = centre(home);
+    host.apply_press(point.x, point.y, VIEWPORT.0, VIEWPORT.1);
+    host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);
+    assert!(
+        host.editor_state.editor_ui.pending_file_action.is_some(),
+        "control: the TopBar took the press"
+    );
+    assert!(!host.preview_transport_has_focus());
+    assert!(
+        !host.preview_dispatch_text(" "),
+        "Space is no longer the bar's"
+    );
+    assert_eq!(state(&host).mode, PreviewTransportMode::Live);
+}

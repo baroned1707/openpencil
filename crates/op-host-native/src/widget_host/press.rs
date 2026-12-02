@@ -209,6 +209,10 @@ impl WidgetHostNative {
     ) -> bool {
         self.last_viewport_w = viewport_width;
         self.last_viewport_h = viewport_height;
+        // Every press takes the keyboard from the Preview transport bar; a
+        // press on the bar itself gives it back. Without this a press handled
+        // by an earlier tier (the TopBar) would leave the bar holding Space.
+        self.preview_transport.blur();
         // The quick switcher is modal while open: it takes every press.
         if let Some(consumed) = self.press_quick_switcher(x, y, viewport_width) {
             return consumed;

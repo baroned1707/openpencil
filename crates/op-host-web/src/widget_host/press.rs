@@ -142,6 +142,10 @@ impl WidgetHost {
         self.last_viewport_h = viewport_height;
         self.last_cursor_x = x;
         self.last_cursor_y = y;
+        // Every press takes the keyboard from the Preview transport bar; a
+        // press on the bar itself gives it back. Without this a press handled
+        // by an earlier tier (the TopBar) would leave the bar holding Space.
+        self.preview_transport.blur();
         // Refresh the derived paint doc once up front — every hit-test
         // below reads `&self.layout_scene`, so it must be current.
         self.refresh_layout_scene();
