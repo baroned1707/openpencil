@@ -153,6 +153,34 @@ fn review_at_leaves_the_receiver_unchanged() {
 }
 
 #[test]
+fn advancing_a_review_session_equals_rebuilding_it_at_the_new_time() {
+    let doc = demo_document();
+    let live = live_session(&doc, 300);
+    let mut review = live.review_at(0).expect("review");
+    // Several forward steps, as one playing Review frame at a time would do.
+    for at_ms in [100, 400, 1200, 1500, 2200] {
+        review.review_advance_to(at_ms);
+        let rebuilt = live.review_at(at_ms).expect("rebuilt").sampled_scene();
+        assert_eq!(
+            review.sampled_scene(),
+            rebuilt,
+            "frame differs at {at_ms} ms"
+        );
+        assert!(review.debug.is_paused(), "stays frozen after {at_ms} ms");
+    }
+}
+
+#[test]
+fn advancing_to_an_earlier_time_keeps_the_later_frame() {
+    let doc = demo_document();
+    let live = live_session(&doc, 300);
+    let mut review = live.review_at(1200).expect("review");
+    let frame = review.sampled_scene();
+    review.review_advance_to(400);
+    assert_eq!(review.sampled_scene(), frame);
+}
+
+#[test]
 fn going_backward_gives_the_same_frame_at_zero() {
     let doc = demo_document();
     let live = live_session(&doc, 300);

@@ -159,6 +159,8 @@ pub(crate) use session::{font_registry_test_support, test_measure};
 // with STATUS_ACCESS_VIOLATION before Rust can report a normal failure.
 // macOS + Linux keep the full preview coverage.
 #[cfg(all(test, not(target_os = "windows")))]
+mod motion_opacity_subtree_tests;
+#[cfg(all(test, not(target_os = "windows")))]
 mod tests;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_animation;
@@ -194,8 +196,6 @@ mod tests_interaction;
 mod tests_interaction_state;
 #[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
 mod tests_local_pagination;
-#[cfg(all(test, not(target_os = "windows")))]
-mod motion_opacity_subtree_tests;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_motion;
 #[cfg(all(test, not(target_os = "windows")))]

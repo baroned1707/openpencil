@@ -40,6 +40,18 @@ impl PreviewSession {
         review.pause();
         Ok(review)
     }
+
+    /// Move a review session forward to `at_ms` by pumping it, without the
+    /// rebuild `review_at` costs. A paused session ignores `pump`, so this
+    /// resumes it for the one jump and pauses it again; the session stays
+    /// frozen between calls. Going backward is not supported here: the lifecycle
+    /// only runs forward, so a caller seeking back builds a new session with
+    /// `review_at`. A time at or before the current one changes nothing.
+    pub fn review_advance_to(&mut self, at_ms: u64) {
+        self.resume();
+        self.pump(at_ms);
+        self.pause();
+    }
 }
 
 #[cfg(all(test, not(target_os = "windows")))]
