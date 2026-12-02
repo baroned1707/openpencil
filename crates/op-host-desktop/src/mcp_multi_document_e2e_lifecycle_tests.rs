@@ -455,8 +455,24 @@ fn closing_the_server_mid_call_leaves_documents_intact() {
     assert!(![fx.a, fx.b, fx.c].into_iter().any(|id| fx.is_dirty(id)));
 
     // Starting the server again serves the same documents.
-    assert!(fx.app.reconcile_mcp_server_from_settings());
-    fx.port = fx.app.mcp_server.as_ref().expect("restarted").port();
+    // The stopped listener may still be closing, in which case the same port
+    // is retried (250 ms apart) instead of moving to a random one.
+    let restart_deadline = Instant::now() + Duration::from_secs(10);
+    fx.app.reconcile_mcp_server_from_settings();
+    while !fx.app.mcp_server_active() {
+        assert!(
+            Instant::now() < restart_deadline,
+            "the server did not restart"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+        fx.app.reconcile_mcp_server_from_settings();
+    }
+    assert_eq!(
+        fx.app.mcp_server.as_ref().expect("restarted").port(),
+        port,
+        "the restart keeps the port clients already use"
+    );
+    fx.port = port;
     let mut again = move_frame(14, 14);
     again["documentId"] = json!(Fixture::name(fx.a));
     assert!(!fx.call("/mcp", "update_node", again).is_error());

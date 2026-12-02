@@ -380,8 +380,14 @@ impl McpLiveServer {
         let nonce = options
             .nonce
             .unwrap_or_else(crate::mcp_serve::document_nonce::launch_nonce);
-        let listener = TcpListener::bind(("127.0.0.1", port))
-            .map_err(|e| McpLiveError::Startup(format!("bind 127.0.0.1:{port}: {e}")))?;
+        let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
+            let message = format!("bind 127.0.0.1:{port}: {e}");
+            if e.kind() == std::io::ErrorKind::AddrInUse {
+                McpLiveError::AddrInUse(message)
+            } else {
+                McpLiveError::Startup(message)
+            }
+        })?;
         let bound_port = listener
             .local_addr()
             .map_err(|e| McpLiveError::Startup(format!("read bound MCP port: {e}")))?

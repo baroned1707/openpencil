@@ -38,6 +38,11 @@ pub enum McpLiveError {
     /// HTTP response — it aborts `McpLiveServer::start_with_wake`, and the
     /// desktop host falls back to another port or gives up.
     Startup(String),
+    /// The requested port is held by another listener (`AddrInUse`) — for
+    /// example the previous app instance is still shutting down. Same
+    /// start-up abort as [`McpLiveError::Startup`], but a distinct variant so
+    /// the desktop host can retry the same port before giving up on it.
+    AddrInUse(String),
     /// A UI-thread round-trip failed: the request channel is closed (the
     /// editor is shutting down) or the ack did not arrive inside the
     /// per-request budget (the caller's own budget for screenshots and document
@@ -171,7 +176,9 @@ impl McpLiveError {
 impl fmt::Display for McpLiveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            McpLiveError::Startup(m) | McpLiveError::UiThread(m) => f.write_str(m),
+            McpLiveError::Startup(m) | McpLiveError::AddrInUse(m) | McpLiveError::UiThread(m) => {
+                f.write_str(m)
+            }
             McpLiveError::Transport(e) => e.fmt(f),
             McpLiveError::Screenshot(e) => e.fmt(f),
             McpLiveError::DocumentChanged => f.write_str(

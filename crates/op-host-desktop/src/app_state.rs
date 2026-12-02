@@ -262,6 +262,7 @@ impl DesktopApp {
             last_git_refresh: Instant::now(),
             mcp_server: None,
             force_live_mcp_port: None,
+            mcp_port_recovery: crate::mcp_port_retry::McpPortRecovery::default(),
             mcp_integrations_home: None,
         };
         app.sync_indicator_scope();

@@ -95,6 +95,7 @@ mod mcp_document_resolver;
 mod mcp_integrations;
 mod mcp_integrations_dsh;
 mod mcp_port_file;
+mod mcp_port_retry;
 mod mcp_runtime;
 mod mcp_serve;
 mod menu;
@@ -471,15 +472,14 @@ struct DesktopApp {
     last_git_refresh: Instant,
     /// Live in-process MCP HTTP server, started from Settings -> MCP.
     mcp_server: Option<op_host_services::mcp_live::McpLiveServer>,
-    /// When set (via the `--live-mcp[=port]` launch flag used by
-    /// `op start`), the editor force-enables the live MCP server on
-    /// this port during `resumed()`, regardless of the persisted
-    /// `agent_settings.mcp_server.running` toggle. This is what lets
-    /// `op start` bring up a live-rendering canvas the CLI can drive. When
-    /// the live server binds, `reconcile_mcp_server_from_settings` updates
-    /// this to the actually-bound port (it never mutates persisted settings
-    /// for a forced launch).
+    /// When set (via the `--live-mcp[=port]` launch flag used by `op start`),
+    /// the editor force-enables the live MCP server on this port during
+    /// `resumed()`, regardless of the persisted `running` toggle, so the CLI
+    /// can drive a live canvas. Once bound, `reconcile_mcp_server_from_settings`
+    /// updates it to the bound port (it never mutates persisted settings).
     force_live_mcp_port: Option<u16>,
+    /// Runtime-only retry / fallback state for a busy MCP port.
+    mcp_port_recovery: mcp_port_retry::McpPortRecovery,
     /// Test-only override for the CLI-integration home dir. When set, MCP
     /// CLI detection + config writes target this dir (env-free), so tests
     /// don't have to mutate process-global `CODEX_HOME`/`HOME`. `None` in

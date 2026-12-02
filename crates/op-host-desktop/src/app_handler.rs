@@ -36,6 +36,10 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         if self.poll_collaboration() {
             self.request_redraw(true);
         }
+        // A busy configured MCP port is retried on a timer, not on UI events.
+        if self.poll_mcp_port_retry() {
+            self.request_redraw(true);
+        }
         // In-app agent runs, image fills and font downloads are pumped from
         // `on_redraw_requested`. When the window is not repainting (occluded),
         // pump them here so no document's agent stalls (`background_pump`).
@@ -393,6 +397,8 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                 Instant::now() + Duration::from_millis(500),
             ));
         }
+        // The launch bind of the MCP port may be waiting for a retry.
+        self.schedule_mcp_port_retry_wake(event_loop);
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: DesktopEvent) {

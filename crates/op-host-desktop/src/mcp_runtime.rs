@@ -3,7 +3,8 @@
 use super::{mcp_integrations, DesktopApp};
 use crate::mcp_document_resolver::DesktopDocumentResolver;
 use crate::mcp_integrations::auth::LiveEndpoint;
-use op_host_services::mcp_live::{DocumentListing, McpPumpOutcome};
+use crate::mcp_port_retry::{Fallback, InUseOutcome};
+use op_host_services::mcp_live::{DocumentListing, McpLiveError, McpLiveServer, McpPumpOutcome};
 
 fn mark_external_document_replacement_dirty(state: &mut op_editor_core::EditorState) {
     // `replace_document` intentionally resets to a clean revision for Open.
@@ -60,6 +61,11 @@ impl DesktopApp {
     /// (`op start`) launch starts the server WITHOUT mutating or persisting
     /// the user's settings — the runtime force port is updated to the bound
     /// port instead, so a one-off `op start` never rewrites saved prefs.
+    ///
+    /// A configured port that is busy (`AddrInUse`) is retried without
+    /// blocking: one attempt per call once due, see `mcp_port_retry`. Only
+    /// after the budget is spent does a random port take over, as a
+    /// runtime-only fallback that leaves the saved port untouched.
     pub(crate) fn reconcile_mcp_server_from_settings(&mut self) -> bool {
         let changed = self.reconcile_mcp_server_state();
         self.sync_mcp_bearer_requirement();
@@ -165,6 +171,7 @@ impl DesktopApp {
         let port = self.force_live_mcp_port.unwrap_or(setting_port);
 
         if !desired {
+            self.mcp_port_recovery.reset();
             // Report the change so the caller removes the stale port file.
             if let Some(mut server) = self.mcp_server.take() {
                 server.stop();
@@ -172,65 +179,103 @@ impl DesktopApp {
             }
             return false;
         }
-        if self
-            .mcp_server
-            .as_ref()
-            .is_some_and(|server| server.port() == port)
-        {
+        if self.mcp_server.as_ref().is_some_and(|server| {
+            server.port() == port || self.mcp_port_recovery.is_fallback_for(port, server.port())
+        }) {
             return false;
         }
-        if let Some(mut server) = self.mcp_server.take() {
-            server.stop();
+        // A busy port is being retried: wait for the scheduled attempt.
+        if !self.mcp_port_recovery.attempt_due(port) {
+            return false;
         }
-        match op_host_services::mcp_live::McpLiveServer::start_with_options(
+        let stopped_previous = match self.mcp_server.take() {
+            Some(mut server) => {
+                server.stop();
+                true
+            }
+            None => false,
+        };
+        let start_error = match McpLiveServer::start_with_options(
             port,
             self.mcp_wake_callback(),
             self.live_options(),
         ) {
             Ok(server) => {
                 let bound_port = server.port();
+                self.mcp_port_recovery.reset();
                 self.mcp_server = Some(server);
                 self.note_bound_mcp_port(forced, setting_running, bound_port);
-                true
+                return true;
             }
-            Err(err) => {
-                eprintln!("openpencil-desktop mcp: failed to start on {port}: {err}");
-                if port != 0 {
-                    match op_host_services::mcp_live::McpLiveServer::start_with_options(
-                        0,
-                        self.mcp_wake_callback(),
-                        self.live_options(),
-                    ) {
-                        Ok(server) => {
-                            let bound_port = server.port();
-                            eprintln!(
-                                "openpencil-desktop mcp: fell back to 127.0.0.1:{bound_port}/mcp"
-                            );
-                            self.mcp_server = Some(server);
-                            self.note_bound_mcp_port(forced, setting_running, bound_port);
-                            return true;
-                        }
-                        Err(fallback_err) => {
-                            eprintln!(
-                                "openpencil-desktop mcp: fallback start failed: {fallback_err}"
-                            );
-                        }
-                    }
+            Err(err) => err,
+        };
+        if port != 0 && matches!(start_error, McpLiveError::AddrInUse(_)) {
+            match self.mcp_port_recovery.note_in_use(port) {
+                InUseOutcome::RetryStarted => {
+                    eprintln!(
+                        "openpencil-desktop mcp: port {port} is in use, retrying before falling back"
+                    );
+                    return stopped_previous;
                 }
-                // Couldn't start. Only clear the *persisted* toggle when the
-                // user (not the transient force flag) requested it.
-                if setting_running && !forced {
-                    self.host
-                        .editor_state_mut()
-                        .editor_ui
-                        .agent_settings
-                        .mcp_server
-                        .running = false;
-                    self.host.mark_editor_state_dirty();
+                InUseOutcome::RetryLater => return stopped_previous,
+                InUseOutcome::GiveUp => eprintln!(
+                    "openpencil-desktop mcp: port {port} still in use after retrying ({start_error}); falling back to a random port"
+                ),
+            }
+        } else {
+            eprintln!("openpencil-desktop mcp: failed to start on {port}: {start_error}");
+        }
+        if port != 0 {
+            match McpLiveServer::start_with_options(
+                0,
+                self.mcp_wake_callback(),
+                self.live_options(),
+            ) {
+                Ok(server) => {
+                    let bound_port = server.port();
+                    eprintln!("openpencil-desktop mcp: fell back to 127.0.0.1:{bound_port}/mcp");
+                    self.mcp_server = Some(server);
+                    self.note_fallback_mcp_port(forced, port, bound_port);
+                    return true;
                 }
-                true
+                Err(fallback_err) => {
+                    eprintln!("openpencil-desktop mcp: fallback start failed: {fallback_err}");
+                }
             }
         }
+        // Couldn't start. Only clear the *persisted* toggle when the
+        // user (not the transient force flag) requested it.
+        if setting_running && !forced {
+            self.host
+                .editor_state_mut()
+                .editor_ui
+                .agent_settings
+                .mcp_server
+                .running = false;
+            self.host.mark_editor_state_dirty();
+        }
+        true
+    }
+
+    /// Event-loop wake hook: make the next bind attempt once a retry of the
+    /// busy configured port is due. Returns `true` when the server state
+    /// changed (the caller republishes the discovery file and repaints).
+    pub(crate) fn poll_mcp_port_retry(&mut self) -> bool {
+        if !self.mcp_port_recovery.retry_due() {
+            return false;
+        }
+        let settings_before = op_host_services::settings_io::fingerprint(self.host.editor_state());
+        let changed = self.reconcile_mcp_server_from_settings();
+        if changed {
+            self.publish_live_mcp_port();
+        }
+        op_host_services::settings_io::save_if_changed(self.host.editor_state(), settings_before);
+        changed
+    }
+
+    /// When the event loop must wake to retry the busy configured port.
+    pub(crate) fn mcp_port_retry_deadline(&self) -> Option<std::time::Instant> {
+        self.mcp_port_recovery.next_deadline()
     }
 
     fn mcp_wake_callback(&self) -> impl Fn() + Send + Sync + 'static {
@@ -261,6 +306,20 @@ impl DesktopApp {
                 settings.port = bound;
                 self.host.mark_editor_state_dirty();
             }
+        }
+    }
+
+    /// Record that the server runs on a random fallback port because the
+    /// configured one stayed busy. Runtime-only: the saved port is NOT
+    /// overwritten, so the next launch (and every already-written client
+    /// config) still targets the user's port. A forced launch tracks the
+    /// bound port in `force_live_mcp_port`, as before.
+    fn note_fallback_mcp_port(&mut self, forced: bool, configured: u16, bound: u16) {
+        if forced {
+            self.force_live_mcp_port = Some(bound);
+        } else {
+            self.mcp_port_recovery
+                .set_fallback(Fallback { configured, bound });
         }
     }
 

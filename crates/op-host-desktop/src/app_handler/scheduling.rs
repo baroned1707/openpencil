@@ -90,6 +90,15 @@ impl DesktopApp {
         if let Some(due) = self.style_suggest_wake() {
             wake_no_later_than(event_loop, due);
         }
+        self.schedule_mcp_port_retry_wake(event_loop);
+    }
+
+    /// Wake no later than the next retry of a busy configured MCP port, so a
+    /// long idle wait never delays reclaiming it.
+    pub(super) fn schedule_mcp_port_retry_wake(&self, event_loop: &ActiveEventLoop) {
+        if let Some(due) = self.mcp_port_retry_deadline() {
+            wake_no_later_than(event_loop, due);
+        }
     }
 
     fn schedule_primary_wake(&mut self, event_loop: &ActiveEventLoop) {
