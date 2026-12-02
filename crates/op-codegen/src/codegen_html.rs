@@ -8,8 +8,9 @@ use crate::{
     node_is_text, node_origin, node_rotation_deg, node_size, node_stroke_css, node_text,
     root_nodes, Codegen,
 };
-use jian_ops_schema::node::PenNode;
+use jian_ops_schema::node::{NumberOrExpression, PenNode};
 use jian_ops_schema::PenDocument;
+use op_editor_core::PenNodeExt;
 
 /// HTML + inline-CSS generator. Walks the document's node tree and emits
 /// absolutely positioned elements with optional motion declarations.
@@ -68,6 +69,13 @@ pub(super) fn emit_node_html(out: &mut String, node: &PenNode, depth: usize) {
     }
     if node_is_ellipse(node) {
         style.push_str(";border-radius:50%");
+    }
+    // Authored opacity. Expressions cannot be resolved in static HTML and a
+    // full-opacity value is the CSS default, so neither is written.
+    if let Some(NumberOrExpression::Number(opacity)) = &node.base().opacity {
+        if (*opacity - 1.0).abs() > f64::EPSILON {
+            style.push_str(&format!(";opacity:{}", fmt_num(*opacity)));
+        }
     }
     let rotation = node_rotation_deg(node);
     if rotation.abs() > f64::EPSILON {

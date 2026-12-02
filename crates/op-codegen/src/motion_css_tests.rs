@@ -251,3 +251,35 @@ fn keyframes_skip_layout_properties_that_preview_ignores() {
         "reduced-motion final values must not force layout properties"
     );
 }
+
+fn element_style(html: &str) -> &str {
+    // First element style attribute in the body.
+    let body = &html[html.find("<body>").expect("body")..];
+    let start = body.find("style=\"").expect("style attribute") + "style=\"".len();
+    let end = body[start..].find('"').expect("style close") + start;
+    &body[start..end]
+}
+
+#[test]
+fn authored_node_opacity_is_exported() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"half","width":10,"height":10,"opacity":0.5}
+    ]}"#;
+    assert!(element_style(&export(json)).contains(";opacity:0.5"));
+}
+
+#[test]
+fn full_opacity_and_expressions_are_not_exported() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"full","width":10,"height":10,"opacity":1},
+      {"type":"rectangle","id":"fade","width":10,"height":10,"opacity":"$app.fade"}
+    ]}"#;
+    let html = export(json);
+    let body = &html[html.find("<body>").expect("body")..];
+    assert_eq!(
+        body.matches("<div").count(),
+        2,
+        "both rectangles are exported"
+    );
+    assert_eq!(body.matches("opacity").count(), 0, "no opacity in the body");
+}
