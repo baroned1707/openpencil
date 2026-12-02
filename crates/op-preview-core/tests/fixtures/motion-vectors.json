@@ -1,0 +1,2199 @@
+{
+ "generatedWith": "Chromium 159.0.8154.6",
+ "cases": [
+  {
+   "name": "sanity-linear-opacity",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0.1
+    },
+    "250": {
+     "opacity": 0.25
+    },
+    "400": {
+     "opacity": 0.4
+    },
+    "500": {
+     "opacity": 0.5
+    },
+    "600": {
+     "opacity": 0.6
+    },
+    "750": {
+     "opacity": 0.75
+    },
+    "900": {
+     "opacity": 0.9
+    },
+    "1000": {
+     "opacity": 1
+    },
+    "1200": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "sanity-standard-translate-pair",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "translateX": 0,
+             "translateY": 20
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "translateX": 100,
+             "translateY": 0
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "standard"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "translateX",
+    "translateY"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "translateX": 0,
+     "translateY": 20
+    },
+    "100": {
+     "translateX": 15.625,
+     "translateY": 16.875
+    },
+    "250": {
+     "translateX": 60.722,
+     "translateY": 7.8556
+    },
+    "400": {
+     "translateX": 80.2284,
+     "translateY": 3.9543
+    },
+    "500": {
+     "translateX": 87.7834,
+     "translateY": 2.4433
+    },
+    "600": {
+     "translateX": 92.9072,
+     "translateY": 1.4186
+    },
+    "750": {
+     "translateX": 97.548,
+     "translateY": 0.4904
+    },
+    "900": {
+     "translateX": 99.6459,
+     "translateY": 0.0708
+    },
+    "1000": {
+     "translateX": 100,
+     "translateY": 0
+    },
+    "1200": {
+     "translateX": 100,
+     "translateY": 0
+    }
+   }
+  },
+  {
+   "name": "sanity-delay",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear",
+          "delayMs": 300
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    150,
+    300,
+    550,
+    1300,
+    1500
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "150": {
+     "opacity": 0
+    },
+    "300": {
+     "opacity": 0
+    },
+    "550": {
+     "opacity": 0.25
+    },
+    "1300": {
+     "opacity": 1
+    },
+    "1500": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "sanity-fill-none-returns-to-authored",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 500,
+          "easing": "linear",
+          "delayMs": 200,
+          "fillMode": "none"
+         }
+        ],
+        "opacity": 0.6
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    200,
+    450,
+    700,
+    900
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0
+    },
+    "200": {
+     "opacity": 0
+    },
+    "450": {
+     "opacity": 0.5
+    },
+    "700": {
+     "opacity": 0.6
+    },
+    "900": {
+     "opacity": 0.6
+    }
+   }
+  },
+  {
+   "name": "sanity-iterations",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 500,
+          "easing": "linear",
+          "iterations": 2
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    250,
+    500,
+    750,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "250": {
+     "opacity": 0.5
+    },
+    "500": {
+     "opacity": 0
+    },
+    "750": {
+     "opacity": 0.5
+    },
+    "1000": {
+     "opacity": 1
+    },
+    "1200": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "sanity-rotation",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "rotation": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "rotation": 90
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "rotation"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "rotation": 0
+    },
+    "100": {
+     "rotation": 9.0
+    },
+    "250": {
+     "rotation": 22.5
+    },
+    "400": {
+     "rotation": 36.0
+    },
+    "500": {
+     "rotation": 45
+    },
+    "600": {
+     "rotation": 54.0
+    },
+    "750": {
+     "rotation": 67.5
+    },
+    "900": {
+     "rotation": 81.0
+    },
+    "1000": {
+     "rotation": 90
+    },
+    "1200": {
+     "rotation": 90
+    }
+   }
+  },
+  {
+   "name": "sanity-scale",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "scaleX": 1,
+             "scaleY": 1
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "scaleX": 2,
+             "scaleY": 0.5
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "scaleX",
+    "scaleY"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "scaleX": 1,
+     "scaleY": 1
+    },
+    "100": {
+     "scaleX": 1.1,
+     "scaleY": 0.95
+    },
+    "250": {
+     "scaleX": 1.25,
+     "scaleY": 0.875
+    },
+    "400": {
+     "scaleX": 1.4,
+     "scaleY": 0.8
+    },
+    "500": {
+     "scaleX": 1.5,
+     "scaleY": 0.75
+    },
+    "600": {
+     "scaleX": 1.6,
+     "scaleY": 0.7
+    },
+    "750": {
+     "scaleX": 1.75,
+     "scaleY": 0.625
+    },
+    "900": {
+     "scaleX": 1.9,
+     "scaleY": 0.55
+    },
+    "1000": {
+     "scaleX": 2,
+     "scaleY": 0.5
+    },
+    "1200": {
+     "scaleX": 2,
+     "scaleY": 0.5
+    }
+   }
+  },
+  {
+   "name": "sanity-fill-opaque",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "fill": "#000000"
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "fill": "#ffffff"
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "fill"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "fill": [
+      0.0,
+      0.0,
+      0.0,
+      255.0
+     ]
+    },
+    "100": {
+     "fill": [
+      26.0,
+      26.0,
+      26.0,
+      255.0
+     ]
+    },
+    "250": {
+     "fill": [
+      64.0,
+      64.0,
+      64.0,
+      255.0
+     ]
+    },
+    "400": {
+     "fill": [
+      102.0,
+      102.0,
+      102.0,
+      255.0
+     ]
+    },
+    "500": {
+     "fill": [
+      128.0,
+      128.0,
+      128.0,
+      255.0
+     ]
+    },
+    "600": {
+     "fill": [
+      153.0,
+      153.0,
+      153.0,
+      255.0
+     ]
+    },
+    "750": {
+     "fill": [
+      191.0,
+      191.0,
+      191.0,
+      255.0
+     ]
+    },
+    "900": {
+     "fill": [
+      230.0,
+      230.0,
+      230.0,
+      255.0
+     ]
+    },
+    "1000": {
+     "fill": [
+      255.0,
+      255.0,
+      255.0,
+      255.0
+     ]
+    },
+    "1200": {
+     "fill": [
+      255.0,
+      255.0,
+      255.0,
+      255.0
+     ]
+    }
+   }
+  },
+  {
+   "name": "sanity-corner-radius",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "cornerRadius": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "cornerRadius": 40
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "cornerRadius"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "cornerRadius": 0
+    },
+    "100": {
+     "cornerRadius": 4
+    },
+    "250": {
+     "cornerRadius": 10
+    },
+    "400": {
+     "cornerRadius": 16
+    },
+    "500": {
+     "cornerRadius": 20
+    },
+    "600": {
+     "cornerRadius": 24
+    },
+    "750": {
+     "cornerRadius": 30
+    },
+    "900": {
+     "cornerRadius": 36
+    },
+    "1000": {
+     "cornerRadius": 40
+    },
+    "1200": {
+     "cornerRadius": 40
+    }
+   }
+  },
+  {
+   "name": "sanity-named-easing-standard",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "standard"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0.1562
+    },
+    "250": {
+     "opacity": 0.6072
+    },
+    "400": {
+     "opacity": 0.8023
+    },
+    "500": {
+     "opacity": 0.8778
+    },
+    "600": {
+     "opacity": 0.9291
+    },
+    "750": {
+     "opacity": 0.9755
+    },
+    "900": {
+     "opacity": 0.9965
+    },
+    "1000": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "sanity-bezier-overshoot-opacity-stays-clamped",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": {
+           "cubicBezier": [
+            0.3,
+            -0.6,
+            0.7,
+            1.6
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0
+    },
+    "250": {
+     "opacity": 0.0003
+    },
+    "400": {
+     "opacity": 0.2759
+    },
+    "500": {
+     "opacity": 0.5
+    },
+    "600": {
+     "opacity": 0.7241
+    },
+    "750": {
+     "opacity": 0.9997
+    },
+    "900": {
+     "opacity": 1
+    },
+    "1000": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "curve-ease",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "ease"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0.0948
+    },
+    "250": {
+     "opacity": 0.4085
+    },
+    "400": {
+     "opacity": 0.6825
+    },
+    "500": {
+     "opacity": 0.8024
+    },
+    "600": {
+     "opacity": 0.8852
+    },
+    "750": {
+     "opacity": 0.9605
+    },
+    "900": {
+     "opacity": 0.9943
+    },
+    "1000": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "curve-easeIn",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "easeIn"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0.017
+    },
+    "250": {
+     "opacity": 0.0935
+    },
+    "400": {
+     "opacity": 0.2149
+    },
+    "500": {
+     "opacity": 0.3154
+    },
+    "600": {
+     "opacity": 0.4291
+    },
+    "750": {
+     "opacity": 0.6219
+    },
+    "900": {
+     "opacity": 0.8394
+    },
+    "1000": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "curve-easeOut",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "easeOut"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0.1606
+    },
+    "250": {
+     "opacity": 0.3781
+    },
+    "400": {
+     "opacity": 0.5709
+    },
+    "500": {
+     "opacity": 0.6846
+    },
+    "600": {
+     "opacity": 0.7851
+    },
+    "750": {
+     "opacity": 0.9065
+    },
+    "900": {
+     "opacity": 0.983
+    },
+    "1000": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "curve-easeInOut",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "easeInOut"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0
+    },
+    "100": {
+     "opacity": 0.0197
+    },
+    "250": {
+     "opacity": 0.1292
+    },
+    "400": {
+     "opacity": 0.3319
+    },
+    "500": {
+     "opacity": 0.5
+    },
+    "600": {
+     "opacity": 0.6681
+    },
+    "750": {
+     "opacity": 0.8708
+    },
+    "900": {
+     "opacity": 0.9803
+    },
+    "1000": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "multi-keyframe-standard",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "translateX": 0
+            }
+           },
+           {
+            "offset": 0.5,
+            "values": {
+             "translateX": 100
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "translateX": 200
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "standard"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "translateX"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "translateX": 0
+    },
+    "100": {
+     "translateX": 50
+    },
+    "250": {
+     "translateX": 87.7834
+    },
+    "400": {
+     "translateX": 98.4862
+    },
+    "500": {
+     "translateX": 100
+    },
+    "600": {
+     "translateX": 150
+    },
+    "750": {
+     "translateX": 187.783
+    },
+    "900": {
+     "translateX": 198.486
+    },
+    "1000": {
+     "translateX": 200
+    },
+    "1200": {
+     "translateX": 200
+    }
+   }
+  },
+  {
+   "name": "multi-keyframe-ease-in-out-pulse",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 1
+            }
+           },
+           {
+            "offset": 0.5,
+            "values": {
+             "opacity": 0.3
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "easeInOut"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "opacity": 1
+    },
+    "100": {
+     "opacity": 0.9428
+    },
+    "250": {
+     "opacity": 0.65
+    },
+    "400": {
+     "opacity": 0.3572
+    },
+    "500": {
+     "opacity": 0.3
+    },
+    "600": {
+     "opacity": 0.3572
+    },
+    "750": {
+     "opacity": 0.65
+    },
+    "900": {
+     "opacity": 0.9428
+    },
+    "1000": {
+     "opacity": 1
+    },
+    "1200": {
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "name": "missing-first-keyframe",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0
+            }
+           },
+           {
+            "offset": 0.5,
+            "values": {
+             "opacity": 1,
+             "translateX": 100
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1,
+             "translateX": 100
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity",
+    "translateX"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0,
+     "translateX": 0
+    },
+    "100": {
+     "opacity": 0.2,
+     "translateX": 20
+    },
+    "250": {
+     "opacity": 0.5,
+     "translateX": 50
+    },
+    "400": {
+     "opacity": 0.8,
+     "translateX": 80
+    },
+    "500": {
+     "opacity": 1,
+     "translateX": 100
+    },
+    "600": {
+     "opacity": 1,
+     "translateX": 100
+    },
+    "750": {
+     "opacity": 1,
+     "translateX": 100
+    },
+    "900": {
+     "opacity": 1,
+     "translateX": 100
+    },
+    "1000": {
+     "opacity": 1,
+     "translateX": 100
+    },
+    "1200": {
+     "opacity": 1,
+     "translateX": 100
+    }
+   }
+  },
+  {
+   "name": "missing-last-keyframe",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "opacity": 0,
+             "translateX": 50
+            }
+           },
+           {
+            "offset": 0.5,
+            "values": {
+             "opacity": 0.5,
+             "translateX": 100
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "opacity": 1
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "opacity",
+    "translateX"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "opacity": 0,
+     "translateX": 50
+    },
+    "100": {
+     "opacity": 0.1,
+     "translateX": 60
+    },
+    "250": {
+     "opacity": 0.25,
+     "translateX": 75
+    },
+    "400": {
+     "opacity": 0.4,
+     "translateX": 90
+    },
+    "500": {
+     "opacity": 0.5,
+     "translateX": 100
+    },
+    "600": {
+     "opacity": 0.6,
+     "translateX": 80
+    },
+    "750": {
+     "opacity": 0.75,
+     "translateX": 50
+    },
+    "900": {
+     "opacity": 0.9,
+     "translateX": 20
+    },
+    "1000": {
+     "opacity": 1,
+     "translateX": 0
+    },
+    "1200": {
+     "opacity": 1,
+     "translateX": 0
+    }
+   }
+  },
+  {
+   "name": "bezier-overshoot-translate",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "translateX": 0
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "translateX": 100
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": {
+           "cubicBezier": [
+            0.34,
+            1.56,
+            0.64,
+            1
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "translateX"
+   ],
+   "times": [
+    0,
+    100,
+    200,
+    300,
+    400,
+    500,
+    700,
+    1000
+   ],
+   "expected": {
+    "0": {
+     "translateX": 0
+    },
+    "100": {
+     "translateX": 40.3933
+    },
+    "200": {
+     "translateX": 70.304
+    },
+    "300": {
+     "translateX": 90.7361
+    },
+    "400": {
+     "translateX": 103.018
+    },
+    "500": {
+     "translateX": 108.74
+    },
+    "700": {
+     "translateX": 107.578
+    },
+    "1000": {
+     "translateX": 100
+    }
+   }
+  },
+  {
+   "name": "color-alpha-fade",
+   "document": {
+    "version": "1.1",
+    "formatVersion": "1.1",
+    "children": [
+     {
+      "type": "frame",
+      "id": "page",
+      "width": 400,
+      "height": 400,
+      "children": [
+       {
+        "type": "rectangle",
+        "id": "subject",
+        "x": 100,
+        "y": 100,
+        "width": 100,
+        "height": 100,
+        "fill": [
+         {
+          "type": "solid",
+          "color": "#000000"
+         }
+        ],
+        "animations": [
+         {
+          "trigger": "mount",
+          "keyframes": [
+           {
+            "offset": 0,
+            "values": {
+             "fill": "#ff000000"
+            }
+           },
+           {
+            "offset": 1,
+            "values": {
+             "fill": "#0000ffff"
+            }
+           }
+          ],
+          "durationMs": 1000,
+          "easing": "linear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "compare": [
+    "fill"
+   ],
+   "times": [
+    0,
+    100,
+    250,
+    400,
+    500,
+    600,
+    750,
+    900,
+    1000,
+    1200
+   ],
+   "expected": {
+    "0": {
+     "fill": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "100": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      25.5
+     ]
+    },
+    "250": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      63.75
+     ]
+    },
+    "400": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      102.0
+     ]
+    },
+    "500": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      127.5
+     ]
+    },
+    "600": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      153.0
+     ]
+    },
+    "750": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      191.25
+     ]
+    },
+    "900": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      229.5
+     ]
+    },
+    "1000": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      255.0
+     ]
+    },
+    "1200": {
+     "fill": [
+      0.0,
+      0.0,
+      255.0,
+      255.0
+     ]
+    }
+   }
+  }
+ ]
+}
