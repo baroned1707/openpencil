@@ -1,11 +1,9 @@
 //! [`EditorUiState`] — the editor-UI overlay + panel state struct itself.
 //!
-//! Split out of the `editor_ui_state` spine (800-line file ceiling); the
-//! spine re-exports the struct, so every import path is unchanged.
+//! Split out of the `editor_ui_state` spine (800-line file ceiling); it re-exports the struct.
 
 use super::exports::*;
-use crate::node_id::NodeId;
-use crate::tool::Tool;
+use crate::{node_id::NodeId, tool::Tool};
 use std::collections::HashSet;
 
 /// Editor-UI overlay + panel state — the widget-layer toggles, hover
@@ -248,6 +246,8 @@ pub struct EditorUiState {
     // --- Canvas preview (Play) mode -------------------------------
     /// Preview (Play) mode flag + device / screen switcher state.
     pub preview: PreviewState,
+    /// Unsaved state of the Preview transport bar (mode, playhead, speed).
+    pub preview_transport: super::PreviewTransportState,
     /// Left-rail tab selection plus the slides tab's hover / press /
     /// drag bookkeeping. The tab row itself only appears for scenario
     /// documents that have a page navigator to offer.

@@ -83,6 +83,7 @@ impl Default for EditorUiState {
             preserve_authored_geometry: false,
             scenario: None,
             preview: PreviewState::default(),
+            preview_transport: super::PreviewTransportState::default(),
             slides_panel: super::SlidesPanelState::default(),
             projects_panel: super::ProjectsPanelState::default(),
             agent_settings_open: false,

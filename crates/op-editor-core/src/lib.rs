@@ -143,6 +143,7 @@ mod instance_child_override;
 pub mod instance_override;
 pub mod missing_font_faces;
 pub mod missing_fonts;
+pub mod motion_timeline_projection;
 pub mod mutators;
 pub mod node_defaults;
 pub mod node_id;

@@ -22,6 +22,7 @@ pub mod home;
 pub mod home_example_draft;
 mod methods;
 pub mod pickers;
+pub mod preview_transport;
 pub mod projects_panel_state;
 pub mod slides_panel_state;
 mod state;
@@ -31,4 +32,5 @@ pub mod workspace;
 
 pub use document_scope::EditorUiDocumentScope;
 pub use exports::*;
+pub use preview_transport::{PlaybackSpeed, PreviewTransportMode, PreviewTransportState};
 pub use state::EditorUiState;
