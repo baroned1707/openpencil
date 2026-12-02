@@ -21,7 +21,7 @@ const KNOWN_FAILURES: &[&str] = &[];
 
 const TOLERANCE_PX: f64 = 0.5;
 const TOLERANCE_OPACITY: f64 = 0.005;
-const TOLERANCE_DEGREES: f64 = 0.5;
+const TOLERANCE_DEGREES: f64 = 0.05;
 const TOLERANCE_SCALE: f64 = 0.005;
 const TOLERANCE_CHANNEL: f64 = 1.0;
 
@@ -121,6 +121,14 @@ fn run_case(case: &Value) -> Result<(), String> {
         for property in &compare {
             let actual = preview_value(property, &node, &authored);
             let wanted = numbers(&expected[*property]);
+            assert_eq!(
+                actual.len(),
+                wanted.len(),
+                "{} {property} at t={at_ms}ms: preview gives {} values, fixture has {}",
+                case["name"],
+                actual.len(),
+                wanted.len()
+            );
             for (index, (got, want)) in actual.iter().zip(&wanted).enumerate() {
                 // A fully transparent colour has no visible hue: the browser
                 // reports premultiplied zeros there while Preview may keep the

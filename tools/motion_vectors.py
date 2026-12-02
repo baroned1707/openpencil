@@ -14,10 +14,13 @@ Run from the repository root with the Rust 1.94 toolchain on PATH:
     OP_CHROMIUM=<path to a Chromium executable> python3 tools/motion_vectors.py
 
 `OP_CHROMIUM` is optional; without it Playwright uses its own browser.
+
+Regenerating with a different Chromium may change the last digits, which the
+Rust tolerances absorb. The fixture must be regenerated whenever the HTML
+exporter changes, because the Rust test does not run the exporter.
 """
 
 import json
-import math
 import os
 import re
 import subprocess
@@ -68,11 +71,14 @@ CASES = []
 
 
 def case(name, keyframes, compare, times=None, **options):
+    times = times or DEFAULT_TIMES
+    # A finished animation with fill none cannot be sought backwards.
+    assert times == sorted(times), f"{name}: sample times must be ascending"
     CASES.append({
         "name": name,
         "document": subject_document(keyframes, **options),
         "compare": compare,
-        "times": times or DEFAULT_TIMES,
+        "times": times,
     })
 
 
@@ -135,6 +141,9 @@ case("bezier-overshoot-translate",
 # B7: colours with different alpha interpolate premultiplied.
 case("color-alpha-fade",
      [kf(0, fill="#ff000000"), kf(1, fill="#0000ffff")], ["fill"])
+# Intermediate hues at low alpha expose a division by a small alpha.
+case("color-alpha-fade-hue",
+     [kf(0, fill="#ff800020"), kf(1, fill="#2060c0e0")], ["fill"])
 
 MEASURE_JS = """
 (t) => {
@@ -204,6 +213,12 @@ def main():
             page = browser.new_page()
             for entry in CASES:
                 page.set_content((scratch / f"{entry['name']}.html").read_text())
+                # Right after load every case's animation is still active; a
+                # page without one would record static numbers.
+                running = page.evaluate("document.getAnimations().length")
+                if running <= 0:
+                    raise SystemExit(
+                        f"{entry['name']}: the exported page has no CSS animation")
                 entry["expected"] = {
                     str(t): keep(entry["compare"], page.evaluate(MEASURE_JS, t))
                     for t in entry["times"]
