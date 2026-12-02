@@ -155,15 +155,15 @@ fn changing_speed_mid_playback_never_changes_the_playhead() {
 }
 
 #[test]
-fn tick_advances_by_the_rounded_scaled_delta() {
-    // (speed, dt_ms, expected advance)
+fn tick_advances_by_the_whole_milliseconds_of_the_scaled_delta() {
+    // (speed, dt_ms, expected advance); the fraction is carried, not rounded.
     let table = [
         (PlaybackSpeed::Normal, 16, 16),
         (PlaybackSpeed::Half, 16, 8),
-        (PlaybackSpeed::Half, 15, 8),
+        (PlaybackSpeed::Half, 15, 7),
         (PlaybackSpeed::Quarter, 16, 4),
-        (PlaybackSpeed::Quarter, 10, 3),
-        (PlaybackSpeed::Tenth, 16, 2),
+        (PlaybackSpeed::Quarter, 10, 2),
+        (PlaybackSpeed::Tenth, 16, 1),
         (PlaybackSpeed::Tenth, 14, 1),
         (PlaybackSpeed::Tenth, 4, 0),
     ];
@@ -173,6 +173,54 @@ fn tick_advances_by_the_rounded_scaled_delta() {
         state.tick(dt_ms);
         assert_eq!(state.playhead_ms, 1000 + expected, "{speed:?} dt {dt_ms}");
     }
+}
+
+#[test]
+fn slow_playback_with_short_frames_still_moves_the_playhead() {
+    let mut state = playing_review(100_000, 1000);
+    state.set_speed(PlaybackSpeed::Tenth);
+    for _ in 0..250 {
+        state.tick(4);
+    }
+    assert_eq!(state.playhead_ms, 1100);
+}
+
+#[test]
+fn the_tick_remainder_does_not_depend_on_how_time_is_split() {
+    let mut whole = playing_review(100_000, 0);
+    whole.set_speed(PlaybackSpeed::Quarter);
+    whole.tick(1000);
+    let mut split = playing_review(100_000, 0);
+    split.set_speed(PlaybackSpeed::Quarter);
+    for _ in 0..100 {
+        split.tick(10);
+    }
+    assert_eq!(split.playhead_ms, whole.playhead_ms);
+}
+
+#[test]
+fn seek_restart_and_to_live_clear_the_tick_remainder() {
+    let carried = || {
+        let mut state = playing_review(100_000, 1000);
+        state.set_speed(PlaybackSpeed::Tenth);
+        state.tick(9); // carries 9 / 10 of a millisecond
+        state
+    };
+    // One more 1 ms tick would complete the carried millisecond if it survived.
+    let mut seeked = carried();
+    seeked.seek(2000);
+    seeked.tick(1);
+    assert_eq!(seeked.playhead_ms, 2000);
+
+    let mut restarted = carried();
+    restarted.restart();
+    restarted.tick(1);
+    assert_eq!(restarted.playhead_ms, 0);
+
+    // A fresh Live entry equals a default state (the remainder is part of equality).
+    let mut live_again = carried();
+    live_again.to_live();
+    assert_eq!(live_again, transport(100_000));
 }
 
 #[test]

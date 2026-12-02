@@ -49,7 +49,7 @@ impl PlaybackSpeed {
         numerator as f64 / denominator as f64
     }
 
-    /// The speed as an exact `numerator / denominator`, so `tick` rounds in integers.
+    /// The speed as an exact `numerator / denominator`, so `tick` stays in integers.
     fn ratio(self) -> (u64, u64) {
         match self {
             PlaybackSpeed::Normal => (1, 1),
@@ -75,6 +75,9 @@ pub struct PreviewTransportState {
     pub dragging: bool,
     /// Ruler length; set by the owner of the state from the timeline projection.
     pub ruler_ms: u64,
+    /// Unspent part of the last ticks, in `1 / denominator` milliseconds of the
+    /// current speed, so slow playback with short frames still advances.
+    remainder: u64,
 }
 
 impl Default for PreviewTransportState {
@@ -86,6 +89,7 @@ impl Default for PreviewTransportState {
             speed: PlaybackSpeed::Normal,
             dragging: false,
             ruler_ms: 0,
+            remainder: 0,
         }
     }
 }
@@ -95,7 +99,10 @@ impl PreviewTransportState {
     /// pull the playhead back inside it.
     pub fn set_ruler_ms(&mut self, ruler_ms: u64) {
         self.ruler_ms = ruler_ms;
-        self.playhead_ms = self.playhead_ms.min(ruler_ms);
+        if self.playhead_ms > ruler_ms {
+            self.playhead_ms = ruler_ms;
+            self.remainder = 0;
+        }
     }
 
     /// Stop at the current playhead; Live becomes Review.
@@ -109,6 +116,7 @@ impl PreviewTransportState {
     pub fn play(&mut self) {
         if self.is_at_end() {
             self.playhead_ms = 0;
+            self.remainder = 0;
         }
         self.playing = true;
     }
@@ -125,6 +133,7 @@ impl PreviewTransportState {
     /// Go back to 0, keeping the mode and the play / pause state.
     pub fn restart(&mut self) {
         self.playhead_ms = 0;
+        self.remainder = 0;
     }
 
     /// Move the playhead to `ms` (clamped to the ruler) and enter Review,
@@ -132,6 +141,7 @@ impl PreviewTransportState {
     pub fn seek(&mut self, ms: u64) {
         self.mode = PreviewTransportMode::Review;
         self.playhead_ms = ms.min(self.ruler_ms);
+        self.remainder = 0;
     }
 
     /// The ruler drag started.
@@ -144,31 +154,35 @@ impl PreviewTransportState {
         self.dragging = false;
     }
 
-    /// Pick a speed preset. Anything other than 1x enters Review; the playhead never moves.
+    /// Pick a speed preset. Anything other than 1x enters Review; the playhead never moves
+    /// (only the sub-millisecond remainder is dropped, as its unit belongs to the old speed).
     pub fn set_speed(&mut self, speed: PlaybackSpeed) {
         self.speed = speed;
+        self.remainder = 0;
         if speed != PlaybackSpeed::Normal {
             self.mode = PreviewTransportMode::Review;
         }
     }
 
     /// Advance by `dt_ms` of real time. Only a playing Review moves: the
-    /// playhead gains `round(dt_ms * speed)` and playback stops at the ruler end.
+    /// playhead gains `dt_ms * speed` whole milliseconds, the fraction is carried
+    /// to the next tick, and playback stops at the ruler end.
     pub fn tick(&mut self, dt_ms: u64) {
         if self.mode != PreviewTransportMode::Review || !self.playing {
             return;
         }
         let (numerator, denominator) = self.speed.ratio();
-        let advance_ms = dt_ms
+        let scaled = dt_ms
             .saturating_mul(numerator)
-            .saturating_add(denominator / 2)
-            / denominator;
+            .saturating_add(self.remainder);
+        self.remainder = scaled % denominator;
         self.playhead_ms = self
             .playhead_ms
-            .saturating_add(advance_ms)
+            .saturating_add(scaled / denominator)
             .min(self.ruler_ms);
         if self.playhead_ms >= self.ruler_ms {
             self.playing = false;
+            self.remainder = 0;
         }
     }
 
@@ -176,6 +190,7 @@ impl PreviewTransportState {
     pub fn to_live(&mut self) {
         self.mode = PreviewTransportMode::Live;
         self.playhead_ms = 0;
+        self.remainder = 0;
         self.playing = true;
         self.speed = PlaybackSpeed::Normal;
         self.dragging = false;
