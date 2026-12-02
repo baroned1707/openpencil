@@ -109,7 +109,7 @@ fn reduced_motion_shows_the_last_keyframe_of_a_forwards_animation() {
         "    animation: none;\n",
         "    transition: none;\n",
         "    opacity: 1 !important;\n",
-        "    transform: translate(0px, 0px) !important;\n",
+        "    translate: 0px 0px !important;\n",
         "  }\n"
     )));
 }
@@ -182,7 +182,8 @@ fn transition_uses_css_property_names_one_timing_each() {
     ));
     assert!(style_block(&html).contains(concat!(
         "  transition: opacity 150ms linear, background-color 150ms linear, ",
-        "border-color 150ms linear, border-radius 150ms linear, transform 150ms linear;\n"
+        "border-color 150ms linear, border-radius 150ms linear, translate 150ms linear, ",
+        "rotate 150ms linear;\n"
     )));
 }
 
@@ -289,6 +290,49 @@ fn full_opacity_and_expressions_are_not_exported() {
         "both rectangles are exported"
     );
     assert_eq!(body.matches("opacity").count(), 0, "no opacity in the body");
+}
+
+#[test]
+fn keyframes_use_individual_transform_properties() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"m","width":10,"height":10,"rotation":30,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"translateX":0,"scaleX":1,"rotation":0}},
+         {"offset":1,"values":{"translateX":50,"translateY":20,"scaleX":2,"scaleY":0.5,"rotation":90}}
+       ],"durationMs":200}]}
+    ]}"#;
+    let html = export(json);
+    let css = style_block(&html);
+    assert!(css.contains("    translate: 0px 0px;\n"));
+    assert!(css.contains("    translate: 50px 20px;\n"));
+    assert!(css.contains("    rotate: 0deg;\n"));
+    assert!(css.contains("    rotate: 90deg;\n"));
+    assert!(css.contains("    scale: 1 1;\n"));
+    assert!(css.contains("    scale: 2 0.5;\n"));
+    assert!(
+        !css.contains("transform:"),
+        "no combined transform in {css}"
+    );
+}
+
+#[test]
+fn authored_rotation_is_a_rotate_property_so_keyframes_replace_it() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"r","width":10,"height":10,"rotation":30}
+    ]}"#;
+    let inline = element_style(&export(json)).to_string();
+    assert!(inline.contains(";rotate:30deg"), "inline: {inline}");
+    assert!(!inline.contains("transform"), "inline: {inline}");
+}
+
+#[test]
+fn transition_maps_transform_parts_to_their_own_properties() {
+    let html = export(&transition_doc(
+        r#"["translateX","translateY","scaleX","rotation"]"#,
+    ));
+    assert!(style_block(&html).contains(
+        "  transition: translate 150ms linear, scale 150ms linear, rotate 150ms linear;\n"
+    ));
 }
 
 /// Writes one HTML file per case of a motion-vector file, for

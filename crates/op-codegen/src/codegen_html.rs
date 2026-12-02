@@ -79,7 +79,7 @@ pub(super) fn emit_node_html(out: &mut String, node: &PenNode, depth: usize) {
     }
     let rotation = node_rotation_deg(node);
     if rotation.abs() > f64::EPSILON {
-        style.push_str(&format!(";transform:rotate({}deg)", fmt_num(rotation)));
+        style.push_str(&format!(";rotate:{}deg", fmt_num(rotation)));
     }
     let motion_attr = codegen_motion_css::data_attribute(node);
     if let PenNode::Image(image) = node {

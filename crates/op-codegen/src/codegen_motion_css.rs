@@ -79,7 +79,7 @@ fn render_reduced_block(out: &mut String, nodes: &[&PenNode], media: bool) {
             selector(node.id_str())
         ));
         // `!important`: the element's inline `background`, `border`,
-        // `border-radius` and `transform` would otherwise beat these.
+        // `border-radius` and `rotate` would otherwise beat these.
         for (property, value) in final_values(node) {
             out.push_str(&format!("{indent}  {property}: {value} !important;\n"));
         }
@@ -199,13 +199,14 @@ fn transition_css(transition: &Transition) -> Option<String> {
     )
 }
 
-/// CSS property that carries a motion property. Translate, scale and
-/// rotation all live in `transform` until the keyframes use individual
-/// transform properties.
+/// CSS property that carries a motion property. Both translate axes share
+/// `translate`, both scale axes share `scale`, and rotation is `rotate`.
 fn transition_property(name: &str) -> Option<&'static str> {
     match name {
         "opacity" => Some("opacity"),
-        "translateX" | "translateY" | "scaleX" | "scaleY" | "rotation" => Some("transform"),
+        "translateX" | "translateY" => Some("translate"),
+        "scaleX" | "scaleY" => Some("scale"),
+        "rotation" => Some("rotate"),
         "fill" => Some("background-color"),
         "stroke" => Some("border-color"),
         "cornerRadius" => Some("border-radius"),
@@ -225,16 +226,22 @@ pub(super) fn data_attribute(node: &PenNode) -> String {
     )
 }
 
+/// One keyframe's declarations. Translate, rotate and scale use CSS's
+/// individual transform properties, which compose in that order and never
+/// reset or overwrite each other (or the authored node rotation, which the
+/// element also carries as `rotate`).
 fn keyframe_declarations(values: &BTreeMap<String, Value>) -> Vec<(String, String)> {
     let mut declarations = Vec::new();
-    let mut transforms = TransformParts::default();
+    let (mut translate_x, mut translate_y) = (None, None);
+    let (mut scale_x, mut scale_y) = (None, None);
+    let mut rotation = None;
     for (property, value) in values {
         match property.as_str() {
-            "translateX" => transforms.x = Some(css_number(value, "px")),
-            "translateY" => transforms.y = Some(css_number(value, "px")),
-            "scaleX" => transforms.scale_x = Some(css_number(value, "")),
-            "scaleY" => transforms.scale_y = Some(css_number(value, "")),
-            "rotation" => transforms.rotation = Some(css_number(value, "deg")),
+            "translateX" => translate_x = Some(css_number(value, "px")),
+            "translateY" => translate_y = Some(css_number(value, "px")),
+            "scaleX" => scale_x = Some(css_number(value, "")),
+            "scaleY" => scale_y = Some(css_number(value, "")),
+            "rotation" => rotation = Some(css_number(value, "deg")),
             "opacity" => declarations.push(("opacity".to_string(), css_value(value))),
             "fill" => declarations.push(("background-color".to_string(), css_value(value))),
             "stroke" => declarations.push(("border-color".to_string(), css_value(value))),
@@ -244,43 +251,30 @@ fn keyframe_declarations(values: &BTreeMap<String, Value>) -> Vec<(String, Strin
             _ => {}
         }
     }
-    if let Some(transform) = transforms.css() {
-        declarations.push(("transform".to_string(), transform));
+    if translate_x.is_some() || translate_y.is_some() {
+        declarations.push((
+            "translate".to_string(),
+            format!(
+                "{} {}",
+                translate_x.as_deref().unwrap_or("0px"),
+                translate_y.as_deref().unwrap_or("0px")
+            ),
+        ));
+    }
+    if let Some(rotation) = rotation {
+        declarations.push(("rotate".to_string(), rotation));
+    }
+    if scale_x.is_some() || scale_y.is_some() {
+        declarations.push((
+            "scale".to_string(),
+            format!(
+                "{} {}",
+                scale_x.as_deref().unwrap_or("1"),
+                scale_y.as_deref().unwrap_or("1")
+            ),
+        ));
     }
     declarations
-}
-
-#[derive(Default)]
-struct TransformParts {
-    x: Option<String>,
-    y: Option<String>,
-    scale_x: Option<String>,
-    scale_y: Option<String>,
-    rotation: Option<String>,
-}
-
-impl TransformParts {
-    fn css(&self) -> Option<String> {
-        let mut parts = Vec::new();
-        if self.x.is_some() || self.y.is_some() {
-            parts.push(format!(
-                "translate({}, {})",
-                self.x.as_deref().unwrap_or("0px"),
-                self.y.as_deref().unwrap_or("0px")
-            ));
-        }
-        if self.scale_x.is_some() || self.scale_y.is_some() {
-            parts.push(format!(
-                "scale({}, {})",
-                self.scale_x.as_deref().unwrap_or("1"),
-                self.scale_y.as_deref().unwrap_or("1")
-            ));
-        }
-        if let Some(rotation) = &self.rotation {
-            parts.push(format!("rotate({rotation})"));
-        }
-        (!parts.is_empty()).then(|| parts.join(" "))
-    }
 }
 
 fn css_value(value: &Value) -> String {
