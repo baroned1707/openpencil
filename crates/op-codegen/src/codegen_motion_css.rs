@@ -256,20 +256,20 @@ fn selector(node_id: &str) -> String {
     format!("[data-op-motion-node=\"{}\"]", css_identifier(node_id))
 }
 
+/// Maps a node id to a CSS identifier fragment; injective, because every escape starts with `_`
+/// and `_` itself is always escaped, so two different ids can never share a selector or keyframe name.
 fn css_identifier(value: &str) -> String {
-    let sanitized: String = value
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    if sanitized.is_empty() {
+    let mut identifier = String::new();
+    for character in value.chars() {
+        if character.is_ascii_alphanumeric() || character == '-' {
+            identifier.push(character);
+        } else {
+            identifier.push_str(&format!("_{:x}_", u32::from(character)));
+        }
+    }
+    if identifier.is_empty() {
         "node".to_string()
     } else {
-        sanitized
+        identifier
     }
 }

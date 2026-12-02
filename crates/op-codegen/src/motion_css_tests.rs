@@ -68,3 +68,25 @@ fn node_rule_comes_before_the_reduced_motion_rules() {
         "the reduced-motion rule must come later to win the cascade"
     );
 }
+
+#[test]
+fn ids_that_differ_only_in_punctuation_get_distinct_selectors() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"1:23","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}
+       ],"durationMs":100}]},
+      {"type":"rectangle","id":"1-23","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":1}},{"offset":1,"values":{"opacity":0}}
+       ],"durationMs":100}]}
+    ]}"#;
+    let html = export(json);
+    let css = style_block(&html);
+    assert!(css.contains("[data-op-motion-node=\"1_3a_23\"] {"));
+    assert!(css.contains("[data-op-motion-node=\"1-23\"] {"));
+    assert!(css.contains("@keyframes op-1_3a_23-0 {"));
+    assert!(css.contains("@keyframes op-1-23-0 {"));
+    assert!(html.contains("data-op-motion-node=\"1_3a_23\""));
+    assert!(html.contains("data-op-motion-node=\"1-23\""));
+}
