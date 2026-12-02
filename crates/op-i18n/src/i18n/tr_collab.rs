@@ -675,6 +675,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} diskten yeniden yüklendi (uygulama dışında değiştirilmişti).",
         "dialog.mergedFromDisk" => "Diskteki değişiklikler birleştirildi: {{added}} eklendi, {{updated}} güncellendi; {{conflicts}} çakışmada sizin sürümünüz korundu",
         "dialog.keptCopyAndReloaded" => "Sürümünüz “{{copy}}” olarak kaydedildi; “{{name}}” diskten yeniden yüklendi.",
+        "preview.transport.play" => "Oynat",
+        "preview.transport.pause" => "Duraklat",
+        "preview.transport.restart" => "Yeniden başlat",
+        "preview.transport.live" => "Canlı",
+        "preview.transport.reviewNotice" => "İnceleme: etkileşimsiz",
+        "preview.transport.reducedMotion" => "Hareketi azalt",
+        "preview.transport.stripsSummary" => "Tüm hareketler",
+        "preview.transport.buildFailed" => "İnceleme başlatılamadı",
         _ => return None,
     })
 }

@@ -675,6 +675,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "已從磁碟重新載入 {{name}}（在應用程式之外被修改）。",
         "dialog.mergedFromDisk" => "已合併磁碟上的變更：新增 {{added}} 項，更新 {{updated}} 項；{{conflicts}} 處衝突保留了你的版本",
         "dialog.keptCopyAndReloaded" => "你的版本已儲存為「{{copy}}」；「{{name}}」已從磁碟重新載入。",
+        "preview.transport.play" => "播放",
+        "preview.transport.pause" => "暫停",
+        "preview.transport.restart" => "重新開始",
+        "preview.transport.live" => "即時",
+        "preview.transport.reviewNotice" => "回看：無法互動",
+        "preview.transport.reducedMotion" => "減少動態",
+        "preview.transport.stripsSummary" => "全部動態",
+        "preview.transport.buildFailed" => "無法開始回看",
         _ => return None,
     })
 }

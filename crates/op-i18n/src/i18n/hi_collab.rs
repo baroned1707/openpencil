@@ -679,6 +679,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} डिस्क से फिर लोड किया गया (ऐप के बाहर बदला गया)।",
         "dialog.mergedFromDisk" => "डिस्क के बदलाव मर्ज किए गए: {{added}} जोड़े गए, {{updated}} अपडेट किए गए; {{conflicts}} टकरावों में आपका संस्करण रखा गया",
         "dialog.keptCopyAndReloaded" => "आपका संस्करण “{{copy}}” के रूप में सहेजा गया; “{{name}}” डिस्क से फिर लोड किया गया।",
+        "preview.transport.play" => "चलाएँ",
+        "preview.transport.pause" => "रोकें",
+        "preview.transport.restart" => "फिर से शुरू",
+        "preview.transport.live" => "लाइव",
+        "preview.transport.reviewNotice" => "समीक्षा: इंटरैक्टिव नहीं",
+        "preview.transport.reducedMotion" => "मोशन कम करें",
+        "preview.transport.stripsSummary" => "सभी मोशन",
+        "preview.transport.buildFailed" => "समीक्षा शुरू नहीं हो सकी",
         _ => return None,
     })
 }

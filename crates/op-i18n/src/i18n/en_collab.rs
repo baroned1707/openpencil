@@ -715,6 +715,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "Reloaded {{name}} from disk (changed outside the app).",
         "dialog.mergedFromDisk" => "Merged changes from disk: {{added}} added, {{updated}} updated; {{conflicts}} conflicts kept yours",
         "dialog.keptCopyAndReloaded" => "Your version was saved as \"{{copy}}\"; \"{{name}}\" was reloaded from disk.",
+        "preview.transport.play" => "Play",
+        "preview.transport.pause" => "Pause",
+        "preview.transport.restart" => "Restart",
+        "preview.transport.live" => "Live",
+        "preview.transport.reviewNotice" => "Review: not interactive",
+        "preview.transport.reducedMotion" => "Reduce motion",
+        "preview.transport.stripsSummary" => "All motion",
+        "preview.transport.buildFailed" => "Review could not start",
         _ => return None,
     })
 }

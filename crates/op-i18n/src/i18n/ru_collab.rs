@@ -705,6 +705,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} перезагружен с диска (изменён вне приложения).",
         "dialog.mergedFromDisk" => "Изменения с диска объединены: добавлено {{added}}, обновлено {{updated}}; конфликтов с сохранением вашей версии: {{conflicts}}",
         "dialog.keptCopyAndReloaded" => "Ваша версия сохранена как «{{copy}}»; «{{name}}» перезагружен с диска.",
+        "preview.transport.play" => "Воспроизвести",
+        "preview.transport.pause" => "Пауза",
+        "preview.transport.restart" => "Заново",
+        "preview.transport.live" => "Live",
+        "preview.transport.reviewNotice" => "Просмотр: без взаимодействия",
+        "preview.transport.reducedMotion" => "Меньше анимации",
+        "preview.transport.stripsSummary" => "Вся анимация",
+        "preview.transport.buildFailed" => "Не удалось начать просмотр",
         _ => return None,
     })
 }

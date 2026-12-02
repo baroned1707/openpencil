@@ -691,6 +691,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}}을(를) 디스크에서 다시 불러왔습니다(앱 밖에서 변경됨).",
         "dialog.mergedFromDisk" => "디스크의 변경 사항을 병합했습니다: {{added}}개 추가, {{updated}}개 업데이트, 충돌 {{conflicts}}건은 내 변경을 유지",
         "dialog.keptCopyAndReloaded" => "내 버전을 “{{copy}}”(으)로 저장했으며 “{{name}}”을(를) 디스크에서 다시 불러왔습니다.",
+        "preview.transport.play" => "재생",
+        "preview.transport.pause" => "일시정지",
+        "preview.transport.restart" => "처음부터",
+        "preview.transport.live" => "라이브",
+        "preview.transport.reviewNotice" => "검토 중: 상호작용 불가",
+        "preview.transport.reducedMotion" => "동작 줄이기",
+        "preview.transport.stripsSummary" => "전체 모션",
+        "preview.transport.buildFailed" => "검토를 시작할 수 없음",
         _ => return None,
     })
 }

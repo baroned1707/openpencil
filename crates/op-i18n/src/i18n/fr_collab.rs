@@ -675,6 +675,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} a été rechargé depuis le disque (modifié en dehors de l'application).",
         "dialog.mergedFromDisk" => "Modifications du disque fusionnées : {{added}} ajoutées, {{updated}} mises à jour ; {{conflicts}} conflits résolus en gardant votre version",
         "dialog.keptCopyAndReloaded" => "Votre version a été enregistrée sous « {{copy}} » ; « {{name}} » a été rechargé depuis le disque.",
+        "preview.transport.play" => "Lecture",
+        "preview.transport.pause" => "Pause",
+        "preview.transport.restart" => "Recommencer",
+        "preview.transport.live" => "Direct",
+        "preview.transport.reviewNotice" => "Revue : non interactive",
+        "preview.transport.reducedMotion" => "Réduire les animations",
+        "preview.transport.stripsSummary" => "Toutes les animations",
+        "preview.transport.buildFailed" => "Revue impossible à lancer",
         _ => return None,
     })
 }

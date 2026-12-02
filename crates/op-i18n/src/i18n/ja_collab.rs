@@ -691,6 +691,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} をディスクから再読み込みしました（アプリの外で変更されていました）。",
         "dialog.mergedFromDisk" => "ディスク上の変更を統合しました：{{added}} 件追加、{{updated}} 件更新、競合 {{conflicts}} 件はあなたの内容を優先",
         "dialog.keptCopyAndReloaded" => "あなたの版を「{{copy}}」として保存し、「{{name}}」をディスクから再読み込みしました。",
+        "preview.transport.play" => "再生",
+        "preview.transport.pause" => "一時停止",
+        "preview.transport.restart" => "最初から",
+        "preview.transport.live" => "ライブ",
+        "preview.transport.reviewNotice" => "レビュー中：操作不可",
+        "preview.transport.reducedMotion" => "視覚効果を減らす",
+        "preview.transport.stripsSummary" => "すべてのモーション",
+        "preview.transport.buildFailed" => "レビューを開始できません",
         _ => return None,
     })
 }

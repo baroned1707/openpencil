@@ -675,6 +675,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} dimuat ulang dari disk (diubah di luar aplikasi).",
         "dialog.mergedFromDisk" => "Perubahan dari disk digabungkan: {{added}} ditambahkan, {{updated}} diperbarui; {{conflicts}} konflik memakai versi Anda",
         "dialog.keptCopyAndReloaded" => "Versi Anda disimpan sebagai “{{copy}}”; “{{name}}” dimuat ulang dari disk.",
+        "preview.transport.play" => "Putar",
+        "preview.transport.pause" => "Jeda",
+        "preview.transport.restart" => "Mulai ulang",
+        "preview.transport.live" => "Langsung",
+        "preview.transport.reviewNotice" => "Tinjauan: tidak interaktif",
+        "preview.transport.reducedMotion" => "Kurangi gerakan",
+        "preview.transport.stripsSummary" => "Semua gerakan",
+        "preview.transport.buildFailed" => "Tinjauan tidak dapat dimulai",
         _ => return None,
     })
 }

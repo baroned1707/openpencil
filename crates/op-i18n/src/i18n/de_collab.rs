@@ -675,6 +675,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "{{name}} wurde vom Datenträger neu geladen (außerhalb der App geändert).",
         "dialog.mergedFromDisk" => "Änderungen von der Festplatte zusammengeführt: {{added}} hinzugefügt, {{updated}} aktualisiert; bei {{conflicts}} Konflikten bleibt deine Version",
         "dialog.keptCopyAndReloaded" => "Ihre Version wurde als „{{copy}}“ gespeichert; „{{name}}“ wurde vom Datenträger neu geladen.",
+        "preview.transport.play" => "Abspielen",
+        "preview.transport.pause" => "Pause",
+        "preview.transport.restart" => "Neu starten",
+        "preview.transport.live" => "Live",
+        "preview.transport.reviewNotice" => "Prüfung: nicht interaktiv",
+        "preview.transport.reducedMotion" => "Bewegung reduzieren",
+        "preview.transport.stripsSummary" => "Alle Bewegungen",
+        "preview.transport.buildFailed" => "Prüfung konnte nicht starten",
         _ => return None,
     })
 }

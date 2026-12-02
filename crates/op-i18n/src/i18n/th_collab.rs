@@ -677,6 +677,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "โหลด {{name}} จากดิสก์ใหม่แล้ว (ถูกแก้ไขนอกแอป)",
         "dialog.mergedFromDisk" => "รวมการเปลี่ยนแปลงจากดิสก์แล้ว: เพิ่ม {{added}} รายการ อัปเดต {{updated}} รายการ ความขัดแย้ง {{conflicts}} รายการใช้เวอร์ชันของคุณ",
         "dialog.keptCopyAndReloaded" => "บันทึกเวอร์ชันของคุณเป็น “{{copy}}” แล้ว และโหลด “{{name}}” จากดิสก์ใหม่แล้ว",
+        "preview.transport.play" => "เล่น",
+        "preview.transport.pause" => "หยุดชั่วคราว",
+        "preview.transport.restart" => "เริ่มใหม่",
+        "preview.transport.live" => "สด",
+        "preview.transport.reviewNotice" => "ตรวจทาน: โต้ตอบไม่ได้",
+        "preview.transport.reducedMotion" => "ลดการเคลื่อนไหว",
+        "preview.transport.stripsSummary" => "การเคลื่อนไหวทั้งหมด",
+        "preview.transport.buildFailed" => "เริ่มการตรวจทานไม่ได้",
         _ => return None,
     })
 }

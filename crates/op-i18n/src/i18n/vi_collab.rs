@@ -687,6 +687,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "dialog.reloadedFromDisk" => "Đã tải lại {{name}} từ đĩa (bị thay đổi bên ngoài ứng dụng).",
         "dialog.mergedFromDisk" => "Đã hợp nhất thay đổi từ đĩa: thêm {{added}}, cập nhật {{updated}}; {{conflicts}} xung đột giữ phiên bản của bạn",
         "dialog.keptCopyAndReloaded" => "Bản của bạn đã được lưu thành “{{copy}}”; “{{name}}” đã được tải lại từ đĩa.",
+        "preview.transport.play" => "Phát",
+        "preview.transport.pause" => "Tạm dừng",
+        "preview.transport.restart" => "Phát lại",
+        "preview.transport.live" => "Trực tiếp",
+        "preview.transport.reviewNotice" => "Xem lại: không tương tác",
+        "preview.transport.reducedMotion" => "Giảm chuyển động",
+        "preview.transport.stripsSummary" => "Mọi chuyển động",
+        "preview.transport.buildFailed" => "Không thể bắt đầu xem lại",
         _ => return None,
     })
 }

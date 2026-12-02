@@ -504,6 +504,8 @@ mod missing_fonts_key_tests;
 #[cfg(test)]
 mod preview_device_key_tests;
 #[cfg(test)]
+mod preview_transport_key_tests;
+#[cfg(test)]
 mod prompt_center_key_tests;
 #[cfg(test)]
 mod save_conflict_key_tests;
