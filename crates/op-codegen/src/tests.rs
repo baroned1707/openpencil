@@ -307,10 +307,14 @@ fn html_motion_export_matches_the_golden_css() {
         "  [data-op-motion-node=\"hero\"] {\n",
         "    animation: none;\n",
         "    transition: none;\n",
+        "    opacity: 1 !important;\n",
+        "    transform: translate(0px, 0px) !important;\n",
         "  }\n",
         "  [data-op-motion-node=\"card\"] {\n",
         "    animation: none;\n",
         "    transition: none;\n",
+        "    opacity: 1 !important;\n",
+        "    transform: translate(0px, 0px) !important;\n",
         "  }\n",
         "}\n"
     );
@@ -333,9 +337,13 @@ fn html_motion_export_honours_authored_reduced_preference() {
     let html = Html.generate(&doc);
     let css = html_style_block(&html);
     assert!(css.contains("/* Authored motion preference: reduced */"));
-    assert!(
-        css.contains("[data-op-motion-node=\"n1\"] {\n  animation: none;\n  transition: none;\n}")
-    );
+    assert!(css.contains(concat!(
+        "[data-op-motion-node=\"n1\"] {\n",
+        "  animation: none;\n",
+        "  transition: none;\n",
+        "  opacity: 1 !important;\n",
+        "}"
+    )));
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use super::{node_children, node_hidden, root_nodes};
 use crate::{fmt_num, html_escape};
-use jian_ops_schema::motion::{Easing, MotionTrigger, NodeAnimation};
+use jian_ops_schema::motion::{Easing, MotionTrigger, NodeAnimation, NodeAnimationFillMode};
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use op_editor_core::PenNodeExt;
@@ -70,16 +70,49 @@ fn render_reduced_block(out: &mut String, nodes: &[&PenNode], media: bool) {
     if media {
         out.push_str("@media (prefers-reduced-motion: reduce) {\n");
     }
+    let indent = if media { "  " } else { "" };
     for node in nodes {
-        let indent = if media { "  " } else { "" };
         out.push_str(&format!(
-            "{indent}{} {{\n{indent}  animation: none;\n{indent}  transition: none;\n{indent}}}\n",
+            "{indent}{} {{\n{indent}  animation: none;\n{indent}  transition: none;\n",
             selector(node.id_str())
         ));
+        // `!important`: the element's inline `background`, `border`,
+        // `border-radius` and `transform` would otherwise beat these.
+        for (property, value) in final_values(node) {
+            out.push_str(&format!("{indent}  {property}: {value} !important;\n"));
+        }
+        out.push_str(&format!("{indent}}}\n"));
     }
     if media {
         out.push_str("}\n");
     }
+}
+
+/// What a reduced-motion reader sees instead of the animation: the last
+/// keyframe (highest offset) of every `forwards` animation, later
+/// animations overriding earlier ones. `fillMode: none` animations leave
+/// the authored values alone.
+fn final_values(node: &PenNode) -> Vec<(String, String)> {
+    let Some(animations) = node.motion_declarations().1 else {
+        return Vec::new();
+    };
+    let mut values: BTreeMap<String, String> = BTreeMap::new();
+    for animation in animations
+        .iter()
+        .filter(|animation| animation.fill_mode == NodeAnimationFillMode::Forwards)
+    {
+        let Some(last) = animation
+            .keyframes
+            .iter()
+            .max_by(|a, b| a.offset.total_cmp(&b.offset))
+        else {
+            continue;
+        };
+        for (property, value) in keyframe_declarations(&last.values) {
+            values.insert(property, value);
+        }
+    }
+    values.into_iter().collect()
 }
 
 /// One stylesheet rule per animated node. These come before the

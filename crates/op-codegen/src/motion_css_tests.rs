@@ -90,3 +90,78 @@ fn ids_that_differ_only_in_punctuation_get_distinct_selectors() {
     assert!(html.contains("data-op-motion-node=\"1_3a_23\""));
     assert!(html.contains("data-op-motion-node=\"1-23\""));
 }
+
+/// The reduced-motion part of the stylesheet (everything after the media
+/// query opens).
+fn reduced_media_block(css: &str) -> &str {
+    let start = css
+        .find("@media (prefers-reduced-motion: reduce)")
+        .expect("reduced-motion media block");
+    &css[start..]
+}
+
+#[test]
+fn reduced_motion_shows_the_last_keyframe_of_a_forwards_animation() {
+    let html = export(HERO);
+    let reduced = reduced_media_block(style_block(&html));
+    assert!(reduced.contains(concat!(
+        "  [data-op-motion-node=\"hero\"] {\n",
+        "    animation: none;\n",
+        "    transition: none;\n",
+        "    opacity: 1 !important;\n",
+        "    transform: translate(0px, 0px) !important;\n",
+        "  }\n"
+    )));
+}
+
+#[test]
+fn reduced_motion_keeps_authored_values_when_fill_mode_is_none() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"blink","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0}},
+         {"offset":1,"values":{"opacity":1}}
+       ],"durationMs":200,"fillMode":"none"}]}
+    ]}"#;
+    let html = export(json);
+    let reduced = reduced_media_block(style_block(&html));
+    assert!(reduced.contains("animation: none;"));
+    assert!(
+        !reduced.contains("!important"),
+        "fillMode none must not force final values: {reduced}"
+    );
+}
+
+#[test]
+fn reduced_motion_uses_the_keyframe_with_the_highest_offset() {
+    // The loader rejects out-of-order keyframes, so the document is ascending;
+    // the end state is still the keyframe with the highest offset.
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"order","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0.1}},
+         {"offset":1,"values":{"opacity":0.8}}
+       ],"durationMs":200}]}
+    ]}"#;
+    let html = export(json);
+    assert!(reduced_media_block(style_block(&html)).contains("opacity: 0.8 !important;"));
+}
+
+#[test]
+fn authored_reduced_block_also_comes_after_the_node_rule() {
+    let json = r#"{"version":"1.0","motion":"reduced","children":[
+      {"type":"rectangle","id":"n1","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}
+       ],"durationMs":300}]}
+    ]}"#;
+    let html = export(json);
+    let css = style_block(&html);
+    let node_rule = css
+        .find("[data-op-motion-node=\"n1\"] {\n  animation:")
+        .expect("node rule");
+    let authored = css
+        .find("/* Authored motion preference: reduced */")
+        .expect("authored reduced block");
+    assert!(node_rule < authored);
+}
