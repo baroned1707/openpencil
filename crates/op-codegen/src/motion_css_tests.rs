@@ -361,3 +361,63 @@ fn motion_vector_export_html() {
         .expect("write html");
     }
 }
+
+/// A node with a mount animation (index 0) and a repeating inView animation
+/// (index 1).
+const IN_VIEW: &str = r#"{"version":"1.0","children":[
+  {"type":"rectangle","id":"card","width":10,"height":10,
+   "animations":[
+     {"trigger":"mount","keyframes":[{"offset":0,"values":{"opacity":0.5}},{"offset":1,"values":{"opacity":1}}],"durationMs":100},
+     {"trigger":"inView","keyframes":[{"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}],"durationMs":200,"once":false}
+   ]}
+]}"#;
+
+#[test]
+fn in_view_animation_is_paused_by_a_script_marked_rule() {
+    let html = export(IN_VIEW);
+    let css = style_block(&html);
+    assert!(!css.contains("animation-timeline"));
+    assert!(!css.contains("animation-range"));
+    assert!(css.contains(concat!(
+        "[data-op-motion-node=\"card\"] {\n",
+        "  animation: op-card-0 100ms cubic-bezier(0.2,0,0,1) 0ms 1 both;\n",
+        "}\n",
+        ":where(.op-in-view-js) [data-op-motion-node=\"card\"] {\n",
+        "  animation: op-card-0 100ms cubic-bezier(0.2,0,0,1) 0ms 1 both, ",
+        "op-card-1 200ms cubic-bezier(0.2,0,0,1) 0ms 1 both;\n",
+        "  animation-play-state: running, paused;\n",
+        "}\n",
+        ":where(.op-in-view-js) [data-op-motion-node=\"card\"].op-in-view {\n",
+        "  animation-play-state: running;\n",
+        "}\n"
+    )));
+    let js_rule = css.find(":where(.op-in-view-js)").expect("js rule");
+    let reduced = css
+        .find("@media (prefers-reduced-motion: reduce)")
+        .expect("reduced");
+    assert!(js_rule < reduced, "reduced-motion rules must come later");
+}
+
+#[test]
+fn in_view_node_is_marked_and_the_script_is_emitted_once() {
+    let html = export(IN_VIEW);
+    assert!(html.contains("data-op-motion-node=\"card\" data-op-in-view=\"repeat\""));
+    assert_eq!(html.matches("<script>").count(), 1);
+    assert!(html.contains("new IntersectionObserver"));
+    assert!(html.contains("{ threshold: 0.1 }"));
+    assert!(html.find("</style>").unwrap() < html.find("<script>").unwrap());
+    assert!(html.find("</script>").unwrap() < html.find("</head>").unwrap());
+}
+
+#[test]
+fn once_true_in_view_node_is_marked_once() {
+    let json = IN_VIEW.replace(",\"once\":false", ",\"once\":true");
+    assert!(export(&json).contains("data-op-in-view=\"once\""));
+}
+
+#[test]
+fn documents_without_in_view_have_no_script() {
+    let html = export(HERO);
+    assert!(!html.contains("<script>"));
+    assert!(!html.contains("data-op-in-view"));
+}

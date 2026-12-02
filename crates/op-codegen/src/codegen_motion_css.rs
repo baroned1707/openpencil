@@ -39,6 +39,22 @@ pub(super) fn render(doc: &PenDocument) -> String {
     out
 }
 
+/// Class the exported script puts on `<html>` before first paint; the
+/// paused `inView` rules apply only under it.
+pub(super) const IN_VIEW_SCRIPT_CLASS: &str = "op-in-view-js";
+/// Class the script adds to a node once it is visible.
+pub(super) const IN_VIEW_CLASS: &str = "op-in-view";
+
+/// Whether any visible animated node has an `inView` animation, i.e. whether
+/// the export needs its IntersectionObserver script.
+pub(super) fn has_in_view(doc: &PenDocument) -> bool {
+    let mut animated = Vec::new();
+    for node in root_nodes(doc) {
+        collect_animated_nodes(node, &mut animated);
+    }
+    animated.iter().any(|node| has_in_view_animation(node))
+}
+
 fn collect_animated_nodes<'a>(node: &'a PenNode, out: &mut Vec<&'a PenNode>) {
     if node_hidden(node) {
         return;
@@ -117,53 +133,94 @@ fn final_values(node: &PenNode) -> Vec<(String, String)> {
     values.into_iter().collect()
 }
 
-/// One stylesheet rule per animated node. These come before the
+/// Stylesheet rules per animated node. These come before the
 /// reduced-motion rules, which override them by source order.
+///
+/// A node with `inView` animations gets two extra rules after its base
+/// rule: a script-marked one that declares every animation with the `inView`
+/// ones paused, and one that runs them once the script adds `op-in-view`.
+/// Without the script (or with reduced motion) nothing is paused.
 fn render_node_rules(out: &mut String, nodes: &[&PenNode]) {
     for node in nodes {
         let declarations = node_declarations(node);
-        if declarations.is_empty() {
-            continue;
+        if !declarations.is_empty() {
+            out.push_str(&format!("{} {{\n", selector(node.id_str())));
+            for (property, value) in declarations {
+                out.push_str(&format!("  {property}: {value};\n"));
+            }
+            out.push_str("}\n");
         }
-        out.push_str(&format!("{} {{\n", selector(node.id_str())));
-        for (property, value) in declarations {
-            out.push_str(&format!("  {property}: {value};\n"));
+        if has_in_view_animation(node) {
+            render_in_view_rules(out, node);
         }
-        out.push_str("}\n");
     }
 }
 
+fn animations_of(node: &PenNode) -> &[NodeAnimation] {
+    node.motion_declarations().1.map_or(&[], Vec::as_slice)
+}
+
+fn has_in_view_animation(node: &PenNode) -> bool {
+    animations_of(node)
+        .iter()
+        .any(|animation| animation.trigger == MotionTrigger::InView)
+}
+
+/// One `animation` list entry. `index` is the position among ALL the node's
+/// animations, so keyframe names stay stable whatever the trigger.
+fn animation_css(node_id: &str, index: usize, animation: &NodeAnimation) -> String {
+    format!(
+        "{} {}ms {} {}ms {} {}",
+        animation_name(node_id, index),
+        animation.duration_ms,
+        easing_to_css(&animation.easing),
+        animation.delay_ms,
+        animation.iterations,
+        fill_mode_css(&animation.fill_mode)
+    )
+}
+
+fn render_in_view_rules(out: &mut String, node: &PenNode) {
+    let animations = animations_of(node);
+    let list = animations
+        .iter()
+        .enumerate()
+        .map(|(index, animation)| animation_css(node.id_str(), index, animation))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let states = animations
+        .iter()
+        .map(|animation| match animation.trigger {
+            MotionTrigger::InView => "paused",
+            _ => "running",
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let selector = selector(node.id_str());
+    out.push_str(&format!(
+        ":where(.{IN_VIEW_SCRIPT_CLASS}) {selector} {{\n  animation: {list};\n  animation-play-state: {states};\n}}\n"
+    ));
+    out.push_str(&format!(
+        ":where(.{IN_VIEW_SCRIPT_CLASS}) {selector}.{IN_VIEW_CLASS} {{\n  animation-play-state: running;\n}}\n"
+    ));
+}
+
+/// Declarations of the node's base rule: the transition and the animations
+/// that do not wait for the node to be visible.
 fn node_declarations(node: &PenNode) -> Vec<(&'static str, String)> {
-    let (transition, animations) = node.motion_declarations();
     let mut declarations = Vec::new();
-    if let Some(css) = transition.and_then(transition_css) {
+    if let Some(css) = node.motion_declarations().0.and_then(transition_css) {
         declarations.push(("transition", css));
     }
-    if let Some(animations) = animations.filter(|items| !items.is_empty()) {
-        let list = animations
-            .iter()
-            .enumerate()
-            .map(|(index, animation)| {
-                format!(
-                    "{} {}ms {} {}ms {} {}",
-                    animation_name(node.id_str(), index),
-                    animation.duration_ms,
-                    easing_to_css(&animation.easing),
-                    animation.delay_ms,
-                    animation.iterations,
-                    fill_mode_css(&animation.fill_mode)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+    let list = animations_of(node)
+        .iter()
+        .enumerate()
+        .filter(|(_, animation)| animation.trigger != MotionTrigger::InView)
+        .map(|(index, animation)| animation_css(node.id_str(), index, animation))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if !list.is_empty() {
         declarations.push(("animation", list));
-        if animations
-            .iter()
-            .any(|animation| animation.trigger == MotionTrigger::InView)
-        {
-            declarations.push(("animation-timeline", "view()".to_string()));
-            declarations.push(("animation-range", "entry 0% entry 40%".to_string()));
-        }
     }
     declarations
 }
@@ -220,10 +277,23 @@ pub(super) fn data_attribute(node: &PenNode) -> String {
     if transition.is_none() && animations.is_none_or(Vec::is_empty) {
         return String::new();
     }
-    format!(
+    let mut attribute = format!(
         " data-op-motion-node=\"{}\"",
         html_escape(&css_identifier(node.id_str()))
-    )
+    );
+    let mut in_view = animations_of(node)
+        .iter()
+        .filter(|animation| animation.trigger == MotionTrigger::InView)
+        .peekable();
+    if in_view.peek().is_some() {
+        let mode = if in_view.all(|animation| animation.once) {
+            "once"
+        } else {
+            "repeat"
+        };
+        attribute.push_str(&format!(" data-op-in-view=\"{mode}\""));
+    }
+    attribute
 }
 
 /// One keyframe's declarations. Translate, rotate and scale use CSS's

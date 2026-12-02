@@ -298,10 +298,12 @@ fn html_motion_export_matches_the_golden_css() {
         "  transition: opacity 150ms cubic-bezier(0.2,0,0,1);\n",
         "  animation: op-hero-0 400ms cubic-bezier(0.05,0.7,0.1,1) 0ms 1 both;\n",
         "}\n",
-        "[data-op-motion-node=\"card\"] {\n",
+        ":where(.op-in-view-js) [data-op-motion-node=\"card\"] {\n",
         "  animation: op-card-0 320ms cubic-bezier(0.2,0,0,1) 60ms 1 both;\n",
-        "  animation-timeline: view();\n",
-        "  animation-range: entry 0% entry 40%;\n",
+        "  animation-play-state: paused;\n",
+        "}\n",
+        ":where(.op-in-view-js) [data-op-motion-node=\"card\"].op-in-view {\n",
+        "  animation-play-state: running;\n",
         "}\n",
         "@media (prefers-reduced-motion: reduce) {\n",
         "  [data-op-motion-node=\"hero\"] {\n",
@@ -320,6 +322,9 @@ fn html_motion_export_matches_the_golden_css() {
     );
     assert_eq!(html_style_block(&html), expected);
     assert!(html.contains("data-op-motion-node=\"hero\""));
+    assert!(!html.contains("animation-timeline"));
+    assert!(html.contains("data-op-motion-node=\"card\" data-op-in-view=\"once\""));
+    assert!(html.contains("<script>\n(function () {"));
 }
 
 #[test]
