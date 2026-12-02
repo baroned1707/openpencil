@@ -198,7 +198,7 @@ impl WidgetHost {
             return consumed;
         }
         let target = self.transport_target_at(x, y, viewport_w, viewport_h);
-        let outcome = self.preview_transport.hover(target);
+        let outcome = self.preview_transport.hover(self.preview.as_mut(), target);
         self.transport_finish(outcome).consumed
     }
 

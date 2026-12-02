@@ -30,6 +30,9 @@ fn document(animated: bool) -> jian_ops_schema::PenDocument {
                     "type":"rectangle","id":"hero","name":"Hero","x":16,"y":24,
                     "width":358,"height":180,"opacity":1,
                     "fill":[{{"type":"solid","color":"#111111"}}]{animation}
+                }},{{
+                    "type":"switch","id":"toggle","x":32,"y":300,
+                    "width":44,"height":24
                 }}]
             }}]
         }}"##

@@ -19,6 +19,7 @@ use op_editor_core::EditorState;
 use op_editor_ui::widgets::preview_transport_bar::{
     key_to_action, max_scroll_rows, TransportHit, TransportKeyAction,
 };
+use op_preview_core::PreviewSession;
 
 /// A hover value that does not change while the pointer slides along the ruler.
 fn hover_key(hit: TransportHit) -> TransportHit {
@@ -115,7 +116,13 @@ impl PreviewTransportController {
 
     /// Hover tracking outside a drag. `consumed` says whether the pointer is
     /// over the bar, so the Preview content under it must not see the move.
-    pub fn hover(&mut self, target: Option<BarPoint>) -> TransportOutcome {
+    /// Entering the bar also clears the hover the content already had, which
+    /// the content would otherwise keep until the pointer came back to it.
+    pub fn hover(
+        &mut self,
+        live: Option<&mut PreviewSession>,
+        target: Option<BarPoint>,
+    ) -> TransportOutcome {
         let hover = match target {
             Some(BarPoint { in_pill: true, hit }) => Some(hover_key(hit)),
             _ => None,
@@ -126,6 +133,9 @@ impl PreviewTransportController {
             outcome.dirty = true;
         }
         outcome.consumed = hover.is_some();
+        if outcome.consumed && live.is_some_and(PreviewSession::clear_hover) {
+            outcome.dirty = true;
+        }
         outcome
     }
 

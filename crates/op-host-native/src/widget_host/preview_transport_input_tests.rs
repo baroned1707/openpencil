@@ -317,3 +317,34 @@ fn a_press_handled_by_the_top_bar_takes_the_keyboard_away_from_the_bar() {
     );
     assert_eq!(state(&host).mode, PreviewTransportMode::Live);
 }
+
+#[test]
+fn moving_onto_the_bar_clears_the_hover_of_the_content_under_it() {
+    use jian_core::gesture::pointer::{PointerKind, PointerPhase};
+    let mut host = live_host(true);
+    let now_ms = host.now_ms();
+    host.preview
+        .as_mut()
+        .expect("live")
+        .dispatch_pointer_for_id_at(
+            1,
+            PointerKind::Mouse,
+            40.0,
+            310.0,
+            PointerPhase::Hover,
+            now_ms,
+        );
+    let hovered = |host: &WidgetHostNative| {
+        host.preview
+            .as_ref()
+            .expect("live")
+            .interaction()
+            .hovered_node()
+            .map(str::to_owned)
+    };
+    assert_eq!(hovered(&host).as_deref(), Some("toggle"), "control");
+
+    let on_bar = centre(layout(&host).pill);
+    host.apply_cursor_move(on_bar.x, on_bar.y);
+    assert_eq!(hovered(&host), None);
+}

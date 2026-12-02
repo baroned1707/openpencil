@@ -28,6 +28,9 @@ fn document(animated: bool) -> jian_ops_schema::PenDocument {
                     "type":"rectangle","id":"hero","name":"Hero","x":16,"y":24,
                     "width":358,"height":180,"opacity":1,
                     "fill":[{{"type":"solid","color":"#111111"}}]{animation}
+                }},{{
+                    "type":"switch","id":"toggle","x":32,"y":300,
+                    "width":44,"height":24
                 }}]
             }}]
         }}"##
@@ -417,7 +420,9 @@ fn a_button_acts_on_release_over_the_pressed_button() {
         PreviewTransportMode::Review,
         "only the seek so far"
     );
-    harness.controller.hover(pill(TransportHit::PlayPause));
+    harness
+        .controller
+        .hover(Some(&mut harness.live), pill(TransportHit::PlayPause));
     assert!(harness.state().playing, "press alone does not toggle");
 
     let release = harness.with(|controller, env| controller.release(env));
@@ -435,7 +440,9 @@ fn a_release_away_from_the_pressed_button_does_nothing() {
     assert!(harness.state().playing);
 
     harness.with(|controller, env| controller.press(env, pill(TransportHit::PlayPause)));
-    harness.controller.hover(pill(TransportHit::Restart));
+    harness
+        .controller
+        .hover(Some(&mut harness.live), pill(TransportHit::Restart));
     harness.with(|controller, env| controller.release(env));
     assert!(harness.state().playing);
 }
@@ -510,11 +517,15 @@ fn keys_act_only_while_the_bar_has_focus() {
 #[test]
 fn hover_over_the_pill_is_the_bars_and_changes_only_when_the_region_changes() {
     let mut harness = Harness::new(true);
-    let first = harness.controller.hover(pill(TransportHit::Restart));
+    let first = harness
+        .controller
+        .hover(Some(&mut harness.live), pill(TransportHit::Restart));
     assert!(first.consumed && first.dirty);
-    let same = harness.controller.hover(pill(TransportHit::Restart));
+    let same = harness
+        .controller
+        .hover(Some(&mut harness.live), pill(TransportHit::Restart));
     assert!(same.consumed && !same.dirty);
-    let left = harness.controller.hover(None);
+    let left = harness.controller.hover(Some(&mut harness.live), None);
     assert!(!left.consumed && left.dirty);
 }
 
@@ -526,4 +537,41 @@ fn the_wheel_over_the_pill_scrolls_the_rows_within_bounds() {
     let down = harness.controller.scroll(true, 1.0);
     assert!(down.consumed);
     assert!(!down.dirty, "one strip has no rows to scroll to");
+}
+
+#[test]
+fn entering_the_bar_clears_the_hover_the_content_had() {
+    use jian_core::gesture::pointer::{PointerKind, PointerPhase};
+    let mut harness = Harness::new(true);
+    harness.live.dispatch_pointer_for_id_at(
+        1,
+        PointerKind::Mouse,
+        40.0,
+        310.0,
+        PointerPhase::Hover,
+        harness.now_ms,
+    );
+    assert_eq!(
+        harness.live.interaction().hovered_node(),
+        Some("toggle"),
+        "control: the content is hovered"
+    );
+
+    let outcome = harness
+        .controller
+        .hover(Some(&mut harness.live), pill(TransportHit::PlayPause));
+    assert!(outcome.consumed && outcome.dirty);
+    assert_eq!(harness.live.interaction().hovered_node(), None);
+
+    // Off the bar the content keeps whatever hover it has.
+    harness.live.dispatch_pointer_for_id_at(
+        1,
+        PointerKind::Mouse,
+        40.0,
+        310.0,
+        PointerPhase::Hover,
+        harness.now_ms,
+    );
+    harness.controller.hover(Some(&mut harness.live), None);
+    assert_eq!(harness.live.interaction().hovered_node(), Some("toggle"));
 }
