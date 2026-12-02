@@ -176,6 +176,8 @@ mod preview_frame_teardown;
 mod preview_slideshow;
 mod preview_transport;
 #[cfg(test)]
+mod preview_transport_chat_tests;
+#[cfg(test)]
 mod preview_transport_tests;
 #[cfg(feature = "canvaskit")]
 mod preview_video;

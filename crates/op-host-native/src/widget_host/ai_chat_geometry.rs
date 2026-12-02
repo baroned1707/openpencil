@@ -3,6 +3,7 @@
 use super::helpers::{AICHAT_INSET_BOTTOM, AICHAT_INSET_LEFT};
 use super::WidgetHostNative;
 use op_editor_core::ChatAnchor;
+use op_editor_host_core::preview_transport::PreviewTransportController;
 use op_editor_ui::widgets::{AI_CHAT_MINIMIZED_HEIGHT, AI_CHAT_MIN_HEIGHT, AI_CHAT_MIN_WIDTH};
 use op_editor_ui::{Point2D, Rect};
 
@@ -107,6 +108,13 @@ impl WidgetHostNative {
                 origin: Point2D::new(viewport_w - panel_w - inset, top),
                 size: Point2D::new(panel_w, (visible_bottom - top - inset).max(0.0)),
             });
+        }
+        // Every paint and input path asks this one function for the chat, so
+        // returning `None` here hides the floating panel from all of them
+        // while Preview runs. The touch sheet above is a modal surface and
+        // keeps its own rules. The stored layout is left alone.
+        if PreviewTransportController::hides_floating_chat(self.preview.is_some()) {
+            return None;
         }
         if self.editor_state.chat.is_minimized() {
             return op_editor_ui::widgets::host_canvas_geometry::minimized_chat_bar_rect(

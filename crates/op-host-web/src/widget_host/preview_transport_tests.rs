@@ -17,13 +17,15 @@ use op_editor_ui::widgets::preview_transport_bar::TransportLayout;
 use op_editor_ui::{Color, Point2D, Rect, RenderBackend, TextLayout};
 use std::collections::BTreeMap;
 
-const VIEWPORT: (f32, f32) = (1000.0, 700.0);
+pub(super) const VIEWPORT: (f32, f32) = (1000.0, 700.0);
 /// A late host clock: a review session that read it would freeze.
 const LATE_CLOCK_MS: u64 = 600_000;
 
 #[derive(Default)]
-struct RecordingBackend {
+pub(super) struct RecordingBackend {
     texts: Vec<String>,
+    /// Where each text run was drawn, in draw order.
+    pub(super) text_points: Vec<Point2D>,
 }
 
 impl RenderBackend for RecordingBackend {
@@ -31,7 +33,8 @@ impl RenderBackend for RecordingBackend {
     fn end_frame(&mut self) {}
     fn fill_rect(&mut self, _: Rect, _: Color) {}
     fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
-    fn draw_text(&mut self, layout: &TextLayout, _: Point2D) {
+    fn draw_text(&mut self, layout: &TextLayout, at: Point2D) {
+        self.text_points.push(at);
         self.texts
             .extend(layout.runs().iter().map(|run| run.content.clone()));
     }
@@ -85,14 +88,10 @@ fn document(animated: bool, image_src: Option<&str>) -> jian_ops_schema::PenDocu
 
 /// A host in Live Preview (Canvas segment) whose lifecycle has begun, with a
 /// late host clock.
-fn live_host_with(document: jian_ops_schema::PenDocument) -> WidgetHost {
+pub(super) fn live_host_with(document: jian_ops_schema::PenDocument) -> WidgetHost {
     let mut host = WidgetHost::new();
     host.editor_state = EditorState::from_document(document);
     host.editor_state.editor_ui.preview.mode = true;
-    // The floating chat sits over the bottom of the canvas where the bar
-    // floats; park it as a small bar at the top so these tests hit the bar.
-    host.editor_state.chat.anchor = op_editor_core::ChatAnchor::TopLeft;
-    host.editor_state.chat.minimize();
     host.editor_state_dirty = true;
     host.last_viewport_w = VIEWPORT.0;
     host.last_viewport_h = VIEWPORT.1;
@@ -117,29 +116,29 @@ fn live_host_with(document: jian_ops_schema::PenDocument) -> WidgetHost {
     host
 }
 
-fn live_host(animated: bool) -> WidgetHost {
+pub(super) fn live_host(animated: bool) -> WidgetHost {
     live_host_with(document(animated, None))
 }
 
 /// One frame of `ms` host time through the real paint pass; returns the painted texts.
-fn frame(host: &mut WidgetHost, ms: u64) -> (u64, Vec<String>) {
+pub(super) fn frame(host: &mut WidgetHost, ms: u64) -> (u64, Vec<String>) {
     host.set_clocks(host.now_ms + ms, 0);
     let mut backend = RecordingBackend::default();
     host.paint_editor(&mut backend, VIEWPORT.0, VIEWPORT.1);
     (host.now_ms, backend.texts)
 }
 
-fn state(host: &WidgetHost) -> &op_editor_core::editor_ui_state::PreviewTransportState {
+pub(super) fn state(host: &WidgetHost) -> &op_editor_core::editor_ui_state::PreviewTransportState {
     &host.editor_state.editor_ui.preview_transport
 }
 
-fn bar_layout(host: &WidgetHost) -> TransportLayout {
+pub(super) fn bar_layout(host: &WidgetHost) -> TransportLayout {
     let canvas = host.preview_canvas_rect(VIEWPORT.0, VIEWPORT.1);
     host.with_transport_view(|view| view.layout(canvas).expect("bar fits"))
         .expect("bar visible")
 }
 
-fn centre(rect: Rect) -> Point2D {
+pub(super) fn centre(rect: Rect) -> Point2D {
     Point2D::new(
         rect.origin.x + rect.size.x / 2.0,
         rect.origin.y + rect.size.y / 2.0,
@@ -147,7 +146,7 @@ fn centre(rect: Rect) -> Point2D {
 }
 
 /// A full click: move onto the point, press, release, one frame.
-fn click(host: &mut WidgetHost, point: Point2D) {
+pub(super) fn click(host: &mut WidgetHost, point: Point2D) {
     host.apply_cursor_move(point.x, point.y);
     host.apply_press(point.x, point.y, VIEWPORT.0, VIEWPORT.1);
     host.apply_release_with_viewport(VIEWPORT.0, VIEWPORT.1);

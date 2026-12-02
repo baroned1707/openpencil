@@ -1,6 +1,7 @@
 //! AI chat floating-panel geometry for the web host.
 
 use super::{WidgetHost, AICHAT_INSET_BOTTOM, AICHAT_INSET_LEFT};
+use op_editor_host_core::preview_transport::PreviewTransportController;
 use op_editor_ui::widgets::{AI_CHAT_HEIGHT, AI_CHAT_MINIMIZED_HEIGHT, AI_CHAT_WIDTH};
 use op_editor_ui::{Point2D, Rect};
 
@@ -54,6 +55,12 @@ impl WidgetHost {
                 });
             }
             None => {}
+        }
+        // Every paint and input path asks this one function for the chat, so
+        // returning `None` here hides the floating panel from all of them
+        // while Preview runs. The stored layout is left alone.
+        if PreviewTransportController::hides_floating_chat(self.preview.is_some()) {
+            return None;
         }
         let (cx0, cy0, cw, ch) = self.canvas_region(viewport_w, viewport_h);
         if self.editor_state.chat.is_minimized() {

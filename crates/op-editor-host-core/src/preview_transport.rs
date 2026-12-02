@@ -146,6 +146,14 @@ impl PreviewTransportController {
         live_present && !slideshow_active && Self::state(editor).ruler_ms > 0
     }
 
+    /// Whether the floating chat panel must be neither painted nor hit while a
+    /// Live Preview session exists: it would cover the bar and take its presses.
+    /// Only the paint and input decision changes; the chat's stored state
+    /// (open, size, position) is untouched, so it reappears as it was on exit.
+    pub fn hides_floating_chat(live_present: bool) -> bool {
+        live_present
+    }
+
     /// The session to paint: the review session while the bar is in Review and
     /// it is built, otherwise the Live one.
     pub fn paint_session<'a>(

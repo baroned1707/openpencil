@@ -126,3 +126,7 @@ mod paint_tests;
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "preview_transport_input_tests.rs"]
 mod input_tests;
+
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "preview_transport_chat_tests.rs"]
+mod chat_tests;
