@@ -119,6 +119,25 @@ impl DesktopApp {
             Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if home_composer_owns_keyboard => {
                 consumed = true;
             }
+            // Preview transport bar: while the bar has focus these keys are
+            // its own (Space plays / pauses, Home / End / Page keys seek), so
+            // Space must not fall through to the canvas space-pan below.
+            Key::Named(
+                NamedKey::Space
+                | NamedKey::Home
+                | NamedKey::End
+                | NamedKey::PageUp
+                | NamedKey::PageDown,
+            ) if !self.zoom_modifier && self.host.preview_transport_has_focus() => {
+                let name = match logical_key {
+                    Key::Named(NamedKey::Space) => "Space",
+                    Key::Named(NamedKey::Home) => "Home",
+                    Key::Named(NamedKey::End) => "End",
+                    Key::Named(NamedKey::PageUp) => "PageUp",
+                    _ => "PageDown",
+                };
+                consumed = self.host.preview_transport_key(name, self.shift_modifier);
+            }
             Key::Named(NamedKey::Space) if !self.zoom_modifier && !self.host.input_active_pub() => {
                 // Transient space-pan (TS parity) — released in the
                 // app handler's KeyboardInput Released arm.
