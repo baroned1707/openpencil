@@ -366,6 +366,9 @@ fn sample_track(track: &Track, now_ms: u64) -> TrackSample {
     }
 }
 
+/// Progress through the current iteration after applying the direction, before
+/// easing. Easing is applied per keyframe interval (or over the whole pair for
+/// a two-stop animation) in `interpolate_track`.
 fn directed_progress(track: &Track, iteration: u32, local: f32) -> f32 {
     let reverse = match track.request.direction {
         AnimationDirection::Normal => false,
@@ -374,7 +377,7 @@ fn directed_progress(track: &Track, iteration: u32, local: f32) -> f32 {
         AnimationDirection::AlternateReverse => iteration.is_multiple_of(2),
     };
     let directed = if reverse { 1.0 - local } else { local };
-    ease(track.request.easing, directed.clamp(0.0, 1.0))
+    directed.clamp(0.0, 1.0)
 }
 
 fn ease(easing: Easing, progress: f32) -> f32 {
@@ -426,15 +429,24 @@ fn interpolate_kind(property: &AnimationProperty) -> AnimationInterpolate {
 
 fn interpolate_track(track: &Track, progress: f32) -> serde_json::Value {
     let interpolate = interpolate_kind(&track.request.property);
+    let easing = track.request.easing;
     if let Some(stops) = &track.request.stops {
-        return interpolate_stops(stops, interpolate, progress);
+        return interpolate_stops(stops, interpolate, easing, progress);
     }
-    interpolate_pair(&track.from, &track.request.to, interpolate, progress)
+    interpolate_pair(
+        &track.from,
+        &track.request.to,
+        interpolate,
+        ease(easing, progress),
+    )
 }
 
+/// CSS applies the timing function inside each keyframe interval, so the
+/// segment-local progress is eased, not the progress of the whole animation.
 fn interpolate_stops(
     stops: &[(f32, serde_json::Value)],
     interpolate: AnimationInterpolate,
+    easing: Easing,
     progress: f32,
 ) -> serde_json::Value {
     let Some(first) = stops.first() else {
@@ -452,7 +464,7 @@ fn interpolate_stops(
             } else {
                 (progress - from.0) / span
             };
-            return interpolate_pair(&from.1, &to.1, interpolate, local);
+            return interpolate_pair(&from.1, &to.1, interpolate, ease(easing, local));
         }
     }
     stops.last().expect("checked first").1.clone()

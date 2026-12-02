@@ -18,8 +18,6 @@ use crate::motion_sample::sample_motion_scene;
 use crate::session::test_measure;
 
 const KNOWN_FAILURES: &[&str] = &[
-    "multi-keyframe-standard",
-    "multi-keyframe-ease-in-out-pulse",
     "missing-first-keyframe",
     "missing-last-keyframe",
     "bezier-overshoot-translate",
