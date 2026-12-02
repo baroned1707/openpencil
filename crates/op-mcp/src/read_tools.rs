@@ -4,7 +4,7 @@
 //! Ported off shell-core's `Document` onto `op_editor_core::
 //! EditorState` (canonical `PenDocument`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{LayoutScene, NodeKind, SceneNode};
@@ -130,11 +130,30 @@ fn layout_children_values(
     parent_key: &str,
     offset: (f64, f64),
 ) -> Vec<Value> {
-    selected
-        .iter()
-        .filter(|record| record.ancestors.last().map(String::as_str).unwrap_or("") == parent_key)
-        .map(|record| layout_entry_value(record, selected, offset))
-        .collect()
+    // Group once so each record is visited once while nesting, instead of
+    // rescanning `selected` for every parent. Children keep `selected` order.
+    let mut by_parent: HashMap<&str, Vec<&LayoutRecord>> = HashMap::new();
+    for record in selected {
+        let parent = record.ancestors.last().map(String::as_str).unwrap_or("");
+        by_parent.entry(parent).or_default().push(record);
+    }
+    children_values(&by_parent, parent_key, offset)
+}
+
+fn children_values(
+    by_parent: &HashMap<&str, Vec<&LayoutRecord>>,
+    parent_key: &str,
+    offset: (f64, f64),
+) -> Vec<Value> {
+    by_parent
+        .get(parent_key)
+        .map(|children| {
+            children
+                .iter()
+                .map(|record| layout_entry_value(record, by_parent, offset))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Serialize a document coordinate the way JS `JSON.stringify` does: a
@@ -150,7 +169,7 @@ fn js_number(v: f64) -> Value {
 
 fn layout_entry_value(
     record: &LayoutRecord,
-    selected: &[&LayoutRecord],
+    by_parent: &HashMap<&str, Vec<&LayoutRecord>>,
     offset: (f64, f64),
 ) -> Value {
     let mut obj = Map::new();
@@ -172,7 +191,7 @@ fn layout_entry_value(
     if record.collapsed {
         obj.insert("collapsed".into(), json!(true));
     }
-    let children = layout_children_values(selected, &record.id, offset);
+    let children = children_values(by_parent, &record.id, offset);
     if !children.is_empty() {
         obj.insert("children".into(), Value::Array(children));
     }
