@@ -217,6 +217,9 @@ impl PreviewAnimationState {
         for node in &mut page.children {
             apply_overrides(node, &overrides);
         }
+        for node in &mut page.children {
+            apply_opacity_overrides(node, &overrides);
+        }
     }
 
     pub(crate) fn has_visual_state(&self) -> bool {
@@ -583,10 +586,30 @@ fn apply_overrides(node: &mut SceneNode, overrides: &BTreeMap<TrackKey, serde_js
         .collect();
     node_overrides.sort_by_key(|(target, _)| target.application_order());
     for (target, value) in node_overrides {
-        apply_value(node, target, &value);
+        // Opacity is applied afterwards, children first (see below).
+        if target != BindingTarget::Opacity {
+            apply_value(node, target, &value);
+        }
     }
     for child in &mut node.children {
         apply_overrides(child, overrides);
+    }
+}
+
+/// Apply the opacity overrides of a subtree, deepest nodes first. A node's
+/// opacity write folds its ratio into its children's composite layers while a
+/// child's own write replaces that layer, so the child must be written before
+/// its parent for an animated child inside an animated parent to end at
+/// parent x child.
+fn apply_opacity_overrides(
+    node: &mut SceneNode,
+    overrides: &BTreeMap<TrackKey, serde_json::Value>,
+) {
+    for child in &mut node.children {
+        apply_opacity_overrides(child, overrides);
+    }
+    if let Some(value) = overrides.get(&(node.id.clone(), AnimationProperty::Opacity)) {
+        apply_value(node, BindingTarget::Opacity, &RuntimeValue(value.clone()));
     }
 }
 

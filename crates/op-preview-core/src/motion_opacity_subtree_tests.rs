@@ -431,6 +431,121 @@ fn text_alphas(capture: &Capture, content: &str) -> Vec<f32> {
 }
 
 #[test]
+fn an_animated_child_inside_an_animated_parent_multiplies_both_fades() {
+    // The parent fades its subtree through the child's composite layer; the
+    // child's own opacity write must not wipe that out.
+    let document = document_with(serde_json::json!([
+        {"type":"frame","id":"outer","x":0,"y":0,"width":300,"height":200,"layout":"none",
+         "animations": hold_opacity(0.5),
+         "children":[
+            {"type":"text","id":"item","x":5,"y":5,"width":100,"height":24,
+             "content":"Item","fontSize":16,
+             "fill":[{"type":"solid","color":"#000000"}],
+             "animations": hold_opacity(0.5)}]}
+    ]));
+    let painted = paint(&sample(&document, 50));
+    let item = text_alphas(&painted, "Item");
+    assert!(!item.is_empty());
+    for alpha in item {
+        assert_close(alpha, 0.25, "child 0.5 inside parent 0.5");
+    }
+}
+
+#[test]
+fn an_animated_child_under_an_unanimated_parent_is_unaffected() {
+    let document = document_with(serde_json::json!([
+        {"type":"frame","id":"outer","x":0,"y":0,"width":300,"height":200,"layout":"none",
+         "children":[
+            {"type":"text","id":"item","x":5,"y":5,"width":100,"height":24,
+             "content":"Item","fontSize":16,
+             "fill":[{"type":"solid","color":"#000000"}],
+             "animations": hold_opacity(0.5)}]}
+    ]));
+    let painted = paint(&sample(&document, 50));
+    for alpha in text_alphas(&painted, "Item") {
+        assert_close(alpha, 0.5, "child 0.5 inside a plain parent");
+    }
+}
+
+#[test]
+fn known_limit_a_bound_parent_opacity_is_lost_under_an_animated_child() {
+    // DOCUMENTED LIMIT. Bindings and motion tracks are applied in two separate
+    // passes (bindings first, motion second). The motion pass resets the
+    // child's own layer, so the parent's bound fade is dropped from it: the
+    // child paints at its own 0.5 where 0.5 x 0.5 = 0.25 is wanted. A
+    // motion-only parent (see the test above) does compose.
+    let value = serde_json::json!({
+        "version":"1.1","formatVersion":"1.1",
+        "state":{"fade":{"type":"number","default":0.5}},
+        "children":[{"type":"frame","id":"page","width":400,"height":400,
+            "layout":"none","children":[
+            {"type":"frame","id":"outer","x":0,"y":0,"width":300,"height":200,
+             "layout":"none","bindings":{"opacity":"$app.fade"},
+             "children":[
+                {"type":"text","id":"item","x":5,"y":5,"width":100,"height":24,
+                 "content":"Item","fontSize":16,
+                 "fill":[{"type":"solid","color":"#000000"}],
+                 "animations": hold_opacity(0.5)}]}]}]
+    });
+    let document = jian_ops_schema::load_str(&value.to_string())
+        .expect("fixture")
+        .value;
+    let painted = paint(&sample(&document, 50));
+    let item = text_alphas(&painted, "Item");
+    assert!(!item.is_empty());
+    for alpha in item {
+        assert_close(alpha, 0.5, "limit: the bound parent fade is lost");
+    }
+}
+
+#[test]
+fn colour_and_opacity_keyframes_on_one_text_do_not_overwrite_each_other() {
+    // Whichever of the two tracks is applied first, the colour must carry the
+    // opacity: 0.5, not the unfaded colour (1) and not 0.5 twice (0.25).
+    let document = document_with(serde_json::json!([
+        {"type":"text","id":"label","x":10,"y":10,"width":200,"height":30,
+         "content":"Both","fontSize":20,
+         "fill":[{"type":"solid","color":"#112233"}],
+         "animations":[{"trigger":"mount","durationMs":100,"easing":"linear","keyframes":[
+            {"offset":0,"values":{"opacity":0.5,"fill":"#ffffff"}},
+            {"offset":1,"values":{"opacity":0.5,"fill":"#ffffff"}}]}]}
+    ]));
+    let painted = paint(&sample(&document, 50));
+    let both = text_alphas(&painted, "Both");
+    assert!(!both.is_empty());
+    for alpha in both {
+        assert_close(alpha, 0.5, "text with colour and opacity tracks");
+    }
+}
+
+#[test]
+fn a_bound_text_colour_written_after_the_bound_opacity_keeps_the_fade() {
+    // Binding sites apply in authored-key order, so `opacity` lands before
+    // `textColor` here: the colour write must carry the node's opacity instead
+    // of putting the unfaded colour back.
+    let value = serde_json::json!({
+        "version":"1.1","formatVersion":"1.1",
+        "state":{"fade":{"type":"number","default":0.5},
+                 "ink":{"type":"string","default":"#ffffff"}},
+        "children":[{"type":"frame","id":"page","width":400,"height":400,
+            "layout":"none","children":[
+            {"type":"text","id":"label","x":10,"y":10,"width":200,"height":30,
+             "content":"Bound","fontSize":20,
+             "fill":[{"type":"solid","color":"#112233"}],
+             "bindings":{"opacity":"$app.fade","textColor":"$app.ink"}}]}]
+    });
+    let document = jian_ops_schema::load_str(&value.to_string())
+        .expect("fixture")
+        .value;
+    let painted = paint(&sample(&document, 0));
+    let bound = text_alphas(&painted, "Bound");
+    assert!(!bound.is_empty());
+    for alpha in bound {
+        assert_close(alpha, 0.5, "bound text colour keeps the bound opacity");
+    }
+}
+
+#[test]
 fn known_limit_a_text_without_an_authored_colour_ignores_opacity() {
     // DOCUMENTED LIMIT outside the opacity write. A text with no fill has no
     // colour for the scene builder to bake opacity into, and the painter falls

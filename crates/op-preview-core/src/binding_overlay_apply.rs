@@ -148,12 +148,19 @@ pub(crate) fn apply_value(node: &mut SceneNode, target: BindingTarget, value: &R
 /// the same ratio into every direct child's isolated layer (grandchildren sit
 /// inside it), and drops the node's own layer opacity: opacity values are
 /// absolute and replace the authored one. Because only a ratio is applied,
-/// two writers (a binding, then a motion track) end at the last value, not at
-/// their product.
+/// two writers on the same node (a binding, then a motion track) end at the
+/// last value, not at their product.
 ///
-/// Limit: a leaf authored at ~0 has no recoverable baked alpha, so its text and
-/// legacy colours stay invisible while `node.opacity` (fill layers, images)
-/// still follows the value.
+/// Limits:
+/// - A leaf authored at ~0 has no recoverable baked alpha, so its text and
+///   legacy colours stay invisible while `node.opacity` (fill layers, images)
+///   still follows the value.
+/// - Once a write has taken a node to ~0, a later write to the same node cannot
+///   bring its baked colours or its children back (the ratio is undefined and
+///   is skipped).
+/// - A node's own write replaces the layer opacity its parent folded in. Motion
+///   writes are ordered children first to compose; a bound parent with an
+///   animated child, or a bound child under a bound parent, does not compose.
 fn set_opacity(node: &mut SceneNode, target: f32) {
     let current = node.opacity;
     if current > MIN_RESCALE_OPACITY {
