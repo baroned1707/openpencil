@@ -145,12 +145,13 @@ fn node_declarations(node: &PenNode) -> Vec<(&'static str, String)> {
             .enumerate()
             .map(|(index, animation)| {
                 format!(
-                    "{} {}ms {} {}ms {} both",
+                    "{} {}ms {} {}ms {} {}",
                     animation_name(node.id_str(), index),
                     animation.duration_ms,
                     easing_to_css(&animation.easing),
                     animation.delay_ms,
-                    animation.iterations
+                    animation.iterations,
+                    fill_mode_css(&animation.fill_mode)
                 )
             })
             .collect::<Vec<_>>()
@@ -313,6 +314,16 @@ fn easing_to_css(easing: &Easing) -> String {
         Easing::EmphasizedDecelerate => "cubic-bezier(0.05,0.7,0.1,1)".to_string(),
         Easing::EmphasizedAccelerate => "cubic-bezier(0.3,0,0.8,0.15)".to_string(),
         Easing::CubicBezier(x1, y1, x2, y2) => format!("cubic-bezier({},{},{},{})", x1, y1, x2, y2),
+    }
+}
+
+/// `forwards` also shows the first keyframe during the delay (as Preview
+/// does), so it is CSS `both`; `none` holds nothing after the end, which
+/// is CSS `backwards`.
+fn fill_mode_css(mode: &NodeAnimationFillMode) -> &'static str {
+    match mode {
+        NodeAnimationFillMode::Forwards => "both",
+        NodeAnimationFillMode::None => "backwards",
     }
 }
 

@@ -209,3 +209,21 @@ fn transition_with_only_unknown_properties_emits_no_rule() {
     assert!(!style_block(&html).contains("transition: width"));
     assert!(!style_block(&html).contains("[data-op-motion-node=\"t\"] {\n}"));
 }
+
+#[test]
+fn fill_mode_none_exports_as_backwards_and_forwards_as_both() {
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"a","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}
+       ],"durationMs":200,"fillMode":"none"}]},
+      {"type":"rectangle","id":"b","width":10,"height":10,
+       "animations":[{"trigger":"mount","keyframes":[
+         {"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}
+       ],"durationMs":200}]}
+    ]}"#;
+    let html = export(json);
+    let css = style_block(&html);
+    assert!(css.contains("animation: op-a-0 200ms cubic-bezier(0.2,0,0,1) 0ms 1 backwards;"));
+    assert!(css.contains("animation: op-b-0 200ms cubic-bezier(0.2,0,0,1) 0ms 1 both;"));
+}
