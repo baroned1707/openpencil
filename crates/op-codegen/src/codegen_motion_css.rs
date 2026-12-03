@@ -281,17 +281,32 @@ pub(super) fn data_attribute(node: &PenNode) -> String {
         " data-op-motion-node=\"{}\"",
         html_escape(&css_identifier(node.id_str()))
     );
-    let mut in_view = animations_of(node)
+    let in_view: Vec<(usize, &NodeAnimation)> = animations_of(node)
         .iter()
-        .filter(|animation| animation.trigger == MotionTrigger::InView)
-        .peekable();
-    if in_view.peek().is_some() {
-        let mode = if in_view.all(|animation| animation.once) {
+        .enumerate()
+        .filter(|(_, animation)| animation.trigger == MotionTrigger::InView)
+        .collect();
+    if !in_view.is_empty() {
+        // The script replays only the animations listed in
+        // `data-op-in-view-repeat`; `data-op-in-view` says whether the node
+        // keeps being observed after its first entry.
+        let repeat_names: Vec<String> = in_view
+            .iter()
+            .filter(|(_, animation)| !animation.once)
+            .map(|(index, _)| animation_name(node.id_str(), *index))
+            .collect();
+        let mode = if repeat_names.is_empty() {
             "once"
         } else {
             "repeat"
         };
         attribute.push_str(&format!(" data-op-in-view=\"{mode}\""));
+        if !repeat_names.is_empty() {
+            attribute.push_str(&format!(
+                " data-op-in-view-repeat=\"{}\"",
+                html_escape(&repeat_names.join(" "))
+            ));
+        }
     }
     attribute
 }

@@ -421,3 +421,74 @@ fn documents_without_in_view_have_no_script() {
     assert!(!html.contains("<script>"));
     assert!(!html.contains("data-op-in-view"));
 }
+
+/// A node with a mount animation (index 0), a repeating inView animation
+/// (index 1) and a once inView animation (index 2).
+const MIXED_IN_VIEW: &str = r#"{"version":"1.0","children":[
+  {"type":"rectangle","id":"mixed","width":10,"height":10,
+   "animations":[
+     {"trigger":"mount","keyframes":[{"offset":0,"values":{"translateX":0}},{"offset":1,"values":{"translateX":10}}],"durationMs":100},
+     {"trigger":"inView","keyframes":[{"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}],"durationMs":200,"once":false},
+     {"trigger":"inView","keyframes":[{"offset":0,"values":{"scaleX":1}},{"offset":1,"values":{"scaleX":2}}],"durationMs":200,"once":true}
+   ]}
+]}"#;
+
+#[test]
+fn repeat_attribute_lists_only_the_animations_that_replay() {
+    let html = export(MIXED_IN_VIEW);
+    assert!(
+        html.contains(concat!(
+            "data-op-motion-node=\"mixed\" data-op-in-view=\"repeat\" ",
+            "data-op-in-view-repeat=\"op-mixed-1\""
+        )),
+        "{html}"
+    );
+    // The listed name is a real animation of the node, declared in the CSS.
+    let css = style_block(&html);
+    assert!(css.contains("@keyframes op-mixed-1 {"));
+    assert!(css.contains("op-mixed-1 200ms"));
+}
+
+#[test]
+fn repeat_attribute_names_use_the_original_animation_index() {
+    // Only the animation at index 2 repeats; the once one sits at index 1.
+    let json = MIXED_IN_VIEW
+        .replacen("\"once\":false", "\"once\":@", 1)
+        .replacen("\"once\":true", "\"once\":false", 1)
+        .replacen("\"once\":@", "\"once\":true", 1);
+    let html = export(&json);
+    assert!(
+        html.contains("data-op-in-view=\"repeat\" data-op-in-view-repeat=\"op-mixed-2\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn repeat_attribute_joins_several_names_with_spaces() {
+    let json = MIXED_IN_VIEW.replace("\"once\":true", "\"once\":false");
+    assert!(export(&json).contains("data-op-in-view-repeat=\"op-mixed-1 op-mixed-2\""));
+}
+
+#[test]
+fn all_once_node_has_no_repeat_attribute() {
+    let json = MIXED_IN_VIEW.replace("\"once\":false", "\"once\":true");
+    let html = export(&json);
+    assert!(html.contains("data-op-in-view=\"once\""));
+    // The script reads the attribute name, so look for it as an attribute.
+    assert!(!html.contains("data-op-in-view-repeat=\""), "{html}");
+}
+
+#[test]
+fn mount_only_node_has_no_in_view_attributes() {
+    let html = export(HERO);
+    assert!(html.contains("data-op-motion-node=\"hero\" style="));
+    assert!(!html.contains("data-op-in-view"));
+}
+
+#[test]
+fn script_resets_only_the_listed_animations() {
+    let html = export(MIXED_IN_VIEW);
+    assert!(html.contains("getAnimations"));
+    assert!(html.contains("data-op-in-view-repeat"));
+    assert!(!html.contains("style.animation"), "no node-wide restart");
+}

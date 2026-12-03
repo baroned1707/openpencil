@@ -35,11 +35,19 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           element.classList.add('op-in-view');
           if (element.getAttribute('data-op-in-view') === 'once') observer.unobserve(element);
         } else if (element.classList.contains('op-in-view')) {
-          // repeat: back to the first keyframe, replay on the next entry
+          // Back to the first keyframe for the repeat animations only, so a
+          // mount animation or a once animation is not replayed. Removing the
+          // class pauses the inView rule again, which holds the first
+          // keyframe until the next entry. Accepted limitation: a once
+          // animation still running when the node leaves stays paused and
+          // resumes on re-entry; a finished one stays finished.
           element.classList.remove('op-in-view');
-          element.style.animation = 'none';
-          void element.offsetWidth;
-          element.style.animation = '';
+          if (typeof element.getAnimations === 'function') {
+            var names = (element.getAttribute('data-op-in-view-repeat') || '').split(' ');
+            element.getAnimations().forEach(function (animation) {
+              if (names.indexOf(animation.animationName) >= 0) animation.currentTime = 0;
+            });
+          }
         }
       });
     }, { threshold: 0.1 });
