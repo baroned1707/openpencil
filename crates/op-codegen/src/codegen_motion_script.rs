@@ -26,14 +26,57 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
       return;
     }
     // Approximates Preview, which starts an inView animation when at least 10% of
-    // the node's height is inside the first screen frame (horizontal overlap needed).
-    // Here the observed area is the browser window and the ratio is by area, not height.
+    // the node's HEIGHT is inside the first screen frame (horizontal overlap
+    // needed) and measures the node's layout box, never its transforms.
+    //
+    // A paused rule holds the first keyframe, so observing the animated element
+    // would measure its TRANSFORMED box: a slide-in whose first keyframe is
+    // off-screen would never be reported and never start. Each element gets an
+    // invisible probe with the same untransformed layout box (offsetLeft,
+    // offsetTop, offsetWidth, offsetHeight are unaffected by transforms) and
+    // the observer watches the probes. The observed area is the browser window.
+    // IntersectionObserver's own ratio is by AREA, so the decision is made here
+    // from the entry's rectangles, by height, and the thresholds are fine steps
+    // so the callback re-evaluates while the page scrolls.
+    //
+    // Deliberate deviation from Preview: a node taller than ten windows can
+    // never show 10% of its height, so it also starts once a tenth of the
+    // WINDOW height is covered by it. The callback only runs when a threshold
+    // is crossed, so the start is late by at most 0.1% of the node's height
+    // (the first step above 0). Beyond about a thousand windows of height that
+    // first step is more than the tenth of a window, so such a node still
+    // never starts.
+    var thresholds = [];
+    for (var fine = 0; fine < 10; fine++) thresholds.push(fine / 1000);
+    for (var step = 1; step <= 100; step++) thresholds.push(step / 100);
+    var elementOf = new Map();
+    var pairs = [];
+    function sync() {
+      var boxes = [];
+      for (var k = 0; k < pairs.length; k++) {
+        var source = pairs[k].element;
+        boxes.push([source.offsetLeft, source.offsetTop, source.offsetWidth, source.offsetHeight]);
+      }
+      for (var m = 0; m < pairs.length; m++) {
+        var style = pairs[m].probe.style;
+        style.left = boxes[m][0] + 'px';
+        style.top = boxes[m][1] + 'px';
+        style.width = boxes[m][2] + 'px';
+        style.height = boxes[m][3] + 'px';
+      }
+    }
+    function visibleEnough(entry) {
+      return entry.isIntersecting && entry.boundingClientRect.height > 0 &&
+        (entry.intersectionRect.height / entry.boundingClientRect.height >= 0.1 ||
+         entry.intersectionRect.height >= 0.1 * (entry.rootBounds ? entry.rootBounds.height : window.innerHeight));
+    }
     var observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
-        var element = entry.target;
-        if (entry.isIntersecting) {
+        var probe = entry.target;
+        var element = elementOf.get(probe);
+        if (visibleEnough(entry)) {
           element.classList.add('op-in-view');
-          if (element.getAttribute('data-op-in-view') === 'once') observer.unobserve(element);
+          if (element.getAttribute('data-op-in-view') === 'once') observer.unobserve(probe);
         } else if (element.classList.contains('op-in-view')) {
           // Back to the first keyframe for the repeat animations only, so a
           // mount animation or a once animation is not replayed. Removing the
@@ -50,8 +93,25 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           }
         }
       });
-    }, { threshold: 0.1 });
-    for (var j = 0; j < elements.length; j++) observer.observe(elements[j]);
+    }, { threshold: thresholds });
+    for (var j = 0; j < elements.length; j++) {
+      var element = elements[j];
+      var probe = document.createElement('span');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.setAttribute('data-op-in-view-probe', '');
+      probe.style.cssText = 'position:absolute;pointer-events:none;visibility:hidden;margin:0;padding:0;border:0';
+      element.parentNode.insertBefore(probe, element);
+      elementOf.set(probe, element);
+      pairs.push({ probe: probe, element: element });
+    }
+    sync();
+    // Keep the probes on the elements' boxes when the layout changes.
+    if (typeof ResizeObserver === 'function') {
+      var resizes = new ResizeObserver(sync);
+      for (var n = 0; n < pairs.length; n++) resizes.observe(pairs[n].element);
+    }
+    window.addEventListener('resize', sync);
+    for (var q = 0; q < pairs.length; q++) observer.observe(pairs[q].probe);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

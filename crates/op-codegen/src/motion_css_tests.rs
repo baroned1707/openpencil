@@ -404,7 +404,6 @@ fn in_view_node_is_marked_and_the_script_is_emitted_once() {
     assert!(html.contains("data-op-motion-node=\"card\" data-op-in-view=\"repeat\""));
     assert_eq!(html.matches("<script>").count(), 1);
     assert!(html.contains("new IntersectionObserver"));
-    assert!(html.contains("{ threshold: 0.1 }"));
     assert!(html.find("</style>").unwrap() < html.find("<script>").unwrap());
     assert!(html.find("</script>").unwrap() < html.find("</head>").unwrap());
 }
@@ -491,4 +490,39 @@ fn script_resets_only_the_listed_animations() {
     assert!(html.contains("getAnimations"));
     assert!(html.contains("data-op-in-view-repeat"));
     assert!(!html.contains("style.animation"), "no node-wide restart");
+}
+
+#[test]
+fn script_observes_an_untransformed_probe_not_the_animated_element() {
+    let html = export(IN_VIEW);
+    assert!(html.contains("data-op-in-view-probe"));
+    assert!(html.contains("insertBefore"));
+    assert!(html.contains("offsetLeft") && html.contains("offsetHeight"));
+    assert!(html.contains("ResizeObserver"));
+    assert!(html.contains("'resize'"));
+    // The observer watches probes; the element itself is never observed.
+    assert!(html.contains("observer.observe(pairs[q].probe)"));
+    assert!(!html.contains("observer.observe(element"));
+}
+
+#[test]
+fn script_starts_by_visible_height_ratio_not_by_is_intersecting_alone() {
+    let html = export(IN_VIEW);
+    assert!(html.contains("intersectionRect.height / entry.boundingClientRect.height >= 0.1"));
+    // Deliberate deviation for nodes taller than ten windows.
+    assert!(html.contains("entry.intersectionRect.height >= 0.1 * "));
+    assert!(html.contains("rootBounds"));
+    assert!(!html.contains("if (entry.isIntersecting) {"));
+    assert!(!html.contains("{ threshold: 0.1 }"));
+    // Fine threshold steps so the callback re-evaluates while scrolling.
+    assert!(html.contains("thresholds.push(fine / 1000)"));
+    assert!(html.contains("thresholds.push(step / 100)"));
+}
+
+#[test]
+fn script_puts_the_in_view_class_on_the_element_and_unobserves_the_probe() {
+    let html = export(IN_VIEW);
+    assert!(html.contains("element.classList.add('op-in-view')"));
+    assert!(!html.contains("probe.classList"));
+    assert!(html.contains("observer.unobserve(probe)"));
 }

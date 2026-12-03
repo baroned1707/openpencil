@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Check the HTML export of `inView` animations in a real browser.
 
-A 400 x 4400 page holds three rectangles with one opacity animation each
+A 400 x 76100 page holds three rectangles with one opacity animation each
 (0 to 1, 300 ms, linear): `visible` near the top, and `far-once` and
 `far-repeat` far below the first screen. Two more nodes sit even further down:
 `mixed-repeat` (a long `mount` animation plus a repeating `inView` one) and
 `mixed-once` (a repeating and a once `inView` animation on different
-properties). The tool exports the document with the real HTML exporter
+properties). Three more test where an animation may start: `slide-left` and
+`slide-edge` (first keyframe `translateX` off-screen) and `tall` (50 x 70000,
+over a hundred windows high). The tool exports the document with the real HTML exporter
 (`op-codegen`), serves it over http and checks, in headless Chromium:
 
   1. with the script, only the visible node has played;
@@ -15,8 +17,10 @@ properties). The tool exports the document with the real HTML exporter
      scrolling in again replays the repeating node;
   4. re-entering a node replays only its repeat animations: a `mount`
      animation keeps running and a finished once animation stays finished;
-  5. without JavaScript every node shows its authored values;
-  6. with reduced motion every node shows its authored values, no animation.
+  5. a node whose first keyframe is off-screen still starts and ends in place;
+  6. a node taller than ten windows starts once 10% of the window shows it;
+  7. without JavaScript every node shows its authored values;
+  8. with reduced motion every node shows its authored values, no animation.
 
 No check depends on a fixed sleep: after every scroll the tool waits for the
 expected state (up to 5 s) and only then samples it.
@@ -46,11 +50,11 @@ CASE = "in-view"
 NODES = ["visible", "far-once", "far-repeat"]
 
 
-def animation(trigger, prop, end, duration_ms, once=None):
+def animation(trigger, prop, end, duration_ms, once=None, start=0):
     entry = {
         "trigger": trigger,
         "keyframes": [
-            {"offset": 0, "values": {prop: 0}},
+            {"offset": 0, "values": {prop: start}},
             {"offset": 1, "values": {prop: end}},
         ],
         "durationMs": duration_ms,
@@ -61,10 +65,10 @@ def animation(trigger, prop, end, duration_ms, once=None):
     return entry
 
 
-def node(node_id, y, animations):
+def node(node_id, y, animations, x=100, width=100, height=100):
     return {
         "type": "rectangle", "id": node_id,
-        "x": 100, "y": y, "width": 100, "height": 100,
+        "x": x, "y": y, "width": width, "height": height,
         "fill": [{"type": "solid", "color": "#000000"}],
         "animations": animations,
     }
@@ -74,10 +78,24 @@ def fade(node_id, y, once):
     return node(node_id, y, [animation("inView", "opacity", 1, 300, once)])
 
 
+# Vertical positions of the nodes that slide in or are very tall. Each one has
+# its own scroll offset (see the `*_SCROLL` values) at which no other node of
+# the page is inside the 800 x 600 window.
+SLIDE_LEFT_Y = 4500
+SLIDE_EDGE_Y = 5000
+TALL_Y = 6000
+TALL_HEIGHT = 70000
+SLIDE_LEFT_SCROLL = 4300
+SLIDE_EDGE_SCROLL = 4800
+# Window 5500..6100 shows 100 px of the tall node: 0.14% of its height, but more
+# than 10% of the window height. 5430 shows only 30 px (5% of the window).
+TALL_SCROLL = 5500
+TALL_BARELY_SCROLL = 5430
+
 DOCUMENT = {
     "version": "1.1", "formatVersion": "1.1",
     "children": [{
-        "type": "frame", "id": "page", "width": 400, "height": 4400,
+        "type": "frame", "id": "page", "width": 400, "height": TALL_Y + TALL_HEIGHT + 100,
         "children": [
             fade("visible", 100, True),
             fade("far-once", 3000, True),
@@ -92,6 +110,19 @@ DOCUMENT = {
                 animation("inView", "opacity", 1, 300, False),
                 animation("inView", "translateX", 20, 300, True),
             ]),
+            # The first keyframe is far off-screen to the left: the node's
+            # transformed box never meets the window while it is held there.
+            node("slide-left", SLIDE_LEFT_Y, [
+                animation("inView", "translateX", 0, 300, True, start=-1000),
+            ]),
+            # Slides in from the left edge by its own width.
+            node("slide-edge", SLIDE_EDGE_Y, [
+                animation("inView", "translateX", 0, 300, True, start=-100),
+            ], x=0),
+            # 50 x 70000: its area never reaches 10% of the window area, and one 1% step
+            # of its height (700 px) is already more than a tenth of the window.
+            node("tall", TALL_Y, [animation("inView", "opacity", 1, 300, True)],
+                 x=250, width=50, height=TALL_HEIGHT),
         ],
     }],
 }
@@ -199,6 +230,30 @@ AT_START_JS = """([id, name]) => {
   const found = element.getAnimations().find((a) => a.animationName === name);
   return !!found && found.currentTime === 0 && found.playState === 'paused';
 }"""
+# Left edge of the node's border box in the window (transforms and running
+# animations included) and its computed `translate`.
+RECT_JS = """(id) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  const rect = element.getBoundingClientRect();
+  return { left: rect.left, translate: getComputedStyle(element).translate };
+}"""
+# Box of the node's probe (the element just before it) next to the box of the
+# node itself.
+PROBE_JS = """(id) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  const probe = element.previousElementSibling;
+  const a = probe.getBoundingClientRect();
+  const b = element.getBoundingClientRect();
+  return {
+    isProbe: probe.hasAttribute('data-op-in-view-probe'),
+    probe: [a.left, a.top, a.width, a.height],
+    element: [b.left, b.top, b.width, b.height],
+  };
+}"""
+# Two animation frames: an IntersectionObserver callback caused by a scroll
+# has been delivered by then.
+TWO_FRAMES_JS = """() => new Promise((resolve) => requestAnimationFrame(
+  () => requestAnimationFrame(resolve)))"""
 SCRIPT_RAN_JS = """() => document.documentElement.classList.contains('op-in-view-js')"""
 
 
@@ -365,6 +420,46 @@ def check_mixed_once(browser, url):
     page.close()
 
 
+def check_slide(browser, url, node_id, scroll, expected_left):
+    """A node whose first keyframe is off-screen still starts and ends in place."""
+    page = browser.new_page(viewport={"width": 800, "height": 600})
+    page.goto(url)
+    wait_until(page, f"{node_id}: the script ran", SCRIPT_RAN_JS)
+    held = page.evaluate(STATE_JS, node_id)
+    require(not held["inView"], f"{node_id}: waits before it is scrolled to", held)
+    scroll_to(page, scroll)
+    wait_until(page, f"{node_id}: enters", IN_VIEW_JS, [node_id])
+    wait_until(page, f"{node_id}: finishes", FINISHED_JS,
+               [node_id, f"op-{node_id}-0"])
+    rect = page.evaluate(RECT_JS, node_id)
+    require(abs(rect["left"] - expected_left) < 1 and rect["translate"] in ("0px", "none"),
+            f"{node_id}: ends at its final pose", rect)
+    # Finished, the node has no transform left, so its box is the probe's box.
+    boxes = page.evaluate(PROBE_JS, node_id)
+    require(boxes["isProbe"] and all(
+                abs(a - b) < 1 for a, b in zip(boxes["probe"], boxes["element"])),
+            f"{node_id}: the probe has the node's untransformed box", boxes)
+    page.close()
+
+
+def check_tall(browser, url):
+    """A node far taller than the window starts once 10% of the window shows it."""
+    page = browser.new_page(viewport={"width": 800, "height": 600})
+    page.goto(url)
+    wait_until(page, "tall: the script ran", SCRIPT_RAN_JS)
+    scroll_to(page, TALL_BARELY_SCROLL)
+    page.evaluate(TWO_FRAMES_JS)
+    barely = page.evaluate(STATE_JS, "tall")
+    require(not barely["inView"] and barely["opacity"] == 0,
+            "tall: 30 px (5% of the window) is not enough", barely)
+    scroll_to(page, TALL_SCROLL)
+    wait_until(page, "tall: enters with 100 px visible", IN_VIEW_JS, ["tall"])
+    wait_until(page, "tall: finishes", FINISHED_JS, ["tall", "op-tall-0"])
+    now = page.evaluate(STATE_JS, "tall")
+    require(now["opacity"] == 1, "tall: ends at opacity 1", now)
+    page.close()
+
+
 def check_without_javascript(browser, url):
     context = browser.new_context(java_script_enabled=False,
                                   viewport={"width": 800, "height": 600})
@@ -413,6 +508,9 @@ def main():
                 check_scripted(browser, url)
                 check_mixed_repeat(browser, url)
                 check_mixed_once(browser, url)
+                check_slide(browser, url, "slide-left", SLIDE_LEFT_SCROLL, 100)
+                check_slide(browser, url, "slide-edge", SLIDE_EDGE_SCROLL, 0)
+                check_tall(browser, url)
                 check_without_javascript(browser, url)
                 check_reduced_motion(browser, url)
                 browser.close()
