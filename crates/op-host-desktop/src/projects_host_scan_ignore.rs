@@ -15,15 +15,30 @@
 //! * a plain name (no `/` except a trailing one) matches a directory of that
 //!   name at any depth; a pattern with a `/` in front or in the middle is
 //!   anchored to the root;
-//! * if the file has ANY negation (`!pattern`) the whole file is ignored, because
-//!   a re-included folder must never be hidden by a rule read in isolation;
+//! * a negation (`!pattern`) is never applied, but it removes every plain rule it
+//!   could re-include something under, or that sits under something it
+//!   re-includes; every other rule stays. A real project can carry a handful of
+//!   negations (`!.env.example`, `!/apps/mobile/modules/*/ios/`) next to many big
+//!   ignored folders, and dropping the whole file because of them let one 230k
+//!   entry folder use up the walk's entry budget. A negation is read like this:
+//!   its literal prefix is the leading `/`-separated segments before the first
+//!   one holding a wildcard. No literal prefix (`!*/keep/`, `!**/x`, `!*.keep`,
+//!   or a malformed line) can relate to anything, so no rule is kept. A plain
+//!   name (`!keep`) removes the rules naming it, as a name or as a path segment.
+//!   An anchored path removes the anchored rules that equal, contain or sit
+//!   inside its literal prefix, and the name rules equal to any of its segments
+//!   (a wildcard segment counts as equal to every name it can match);
 //! * a file larger than 256 KiB, or one that cannot be read, is ignored.
 //!
 //! Missing a rule only costs scan time (the old behaviour); the subset can never
-//! hide a folder git does not ignore.
+//! hide a folder git does not ignore. Rules are compared segment by segment,
+//! never as text, so `/spike/out/` is not related to `!/spike/outside/x/`.
 
 use std::collections::HashSet;
 use std::path::Path;
+
+/// Characters that make a pattern more than a plain name or path.
+const WILDCARDS: [char; 5] = ['*', '?', '[', ']', '\\'];
 
 /// A `.gitignore` bigger than this is not read.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
@@ -52,23 +67,44 @@ impl RootIgnore {
     }
 
     pub(crate) fn parse(text: &str) -> Self {
-        let lines: Vec<&str> = text
+        let mut rules = Self::default();
+        let mut negations = Vec::new();
+        let lines = text
             .lines()
             .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .collect();
-        if lines.iter().any(|line| line.starts_with('!')) {
-            return Self::default();
-        }
-        let mut rules = Self::default();
+            .filter(|line| !line.is_empty() && !line.starts_with('#'));
         for line in lines {
-            rules.add(line);
+            match line.strip_prefix('!') {
+                Some(pattern) => negations.push(Negation::parse(pattern)),
+                None => rules.add(line),
+            }
         }
+        rules.drop_reachable(&negations);
         rules
     }
 
+    /// Removes every rule a negation could re-include something under.
+    fn drop_reachable(&mut self, negations: &[Negation]) {
+        if negations
+            .iter()
+            .any(|negation| matches!(negation, Negation::Anything))
+        {
+            self.names.clear();
+            self.anchored.clear();
+            return;
+        }
+        self.names
+            .retain(|name| !negations.iter().any(|negation| negation.reaches_name(name)));
+        self.anchored.retain(|path| {
+            let segments: Vec<&str> = path.split('/').collect();
+            !negations
+                .iter()
+                .any(|negation| negation.reaches_path(&segments))
+        });
+    }
+
     fn add(&mut self, line: &str) {
-        if line.contains(['*', '?', '[', ']', '\\']) {
+        if line.contains(WILDCARDS) {
             return;
         }
         let trimmed = line.trim_end_matches('/');
@@ -96,6 +132,120 @@ impl RootIgnore {
     pub(crate) fn skips(&self, name: &str, relative: &str) -> bool {
         self.names.contains(name) || self.anchored.contains(relative)
     }
+}
+
+/// One `!pattern` line, reduced to what decides which plain rules it can touch.
+enum Negation {
+    /// No literal prefix (or a malformed line): it could relate to any rule.
+    Anything,
+    Path {
+        /// The pattern's `/`-separated segments.
+        segments: Vec<String>,
+        /// How many leading segments hold no wildcard (at least 1).
+        literal_len: usize,
+        /// A leading or inner `/` ties the pattern to the root.
+        anchored: bool,
+    },
+}
+
+impl Negation {
+    /// `pattern` is the line without its `!`.
+    fn parse(pattern: &str) -> Self {
+        let trimmed = pattern.trim_end_matches('/');
+        let anchored = trimmed.starts_with('/') || trimmed.contains('/');
+        let path = trimmed.trim_start_matches('/');
+        let segments: Vec<String> = path.split('/').map(str::to_string).collect();
+        let malformed = segments
+            .iter()
+            .any(|part| part.is_empty() || part == "." || part == "..");
+        let literal_len = segments
+            .iter()
+            .take_while(|part| !part.contains(WILDCARDS))
+            .count();
+        if malformed || literal_len == 0 {
+            return Self::Anything;
+        }
+        Self::Path {
+            segments,
+            literal_len,
+            anchored,
+        }
+    }
+
+    /// Whether a name rule (matches a directory of that name at any depth) could
+    /// be undone by this negation.
+    fn reaches_name(&self, name: &str) -> bool {
+        match self {
+            Self::Anything => true,
+            Self::Path { segments, .. } => segments
+                .iter()
+                .any(|segment| segment_may_match(segment, name)),
+        }
+    }
+
+    /// Whether an anchored rule (the path's segments) could be undone by this
+    /// negation.
+    fn reaches_path(&self, rule: &[&str]) -> bool {
+        match self {
+            Self::Anything => true,
+            Self::Path {
+                segments,
+                anchored: false,
+                ..
+            } => rule.iter().any(|part| *part == segments[0]),
+            Self::Path {
+                segments,
+                literal_len,
+                ..
+            } => {
+                let prefix = &segments[..*literal_len];
+                let shared = rule.len().min(prefix.len());
+                // One of the two paths is a segment-wise prefix of the other.
+                rule[..shared]
+                    .iter()
+                    .zip(&prefix[..shared])
+                    .all(|(left, right)| *left == right.as_str())
+            }
+        }
+    }
+}
+
+/// Whether the negation segment `pattern` can stand for the directory `name`.
+/// A plain segment must be equal; a glob is tested for `*` and `?`, and any
+/// other glob syntax counts as a match, so a rule is only ever dropped too often.
+fn segment_may_match(pattern: &str, name: &str) -> bool {
+    if !pattern.contains(WILDCARDS) {
+        return pattern == name;
+    }
+    if pattern.contains(['[', ']', '\\']) {
+        return true;
+    }
+    let pattern: Vec<char> = pattern.chars().collect();
+    let text: Vec<char> = name.chars().collect();
+    let (mut pattern_at, mut text_at) = (0, 0);
+    // Where the last `*` sat and which text position it currently covers up to.
+    let mut star: Option<(usize, usize)> = None;
+    while text_at < text.len() {
+        match pattern.get(pattern_at) {
+            Some('*') => {
+                star = Some((pattern_at, text_at));
+                pattern_at += 1;
+            }
+            Some(&symbol) if symbol == '?' || symbol == text[text_at] => {
+                pattern_at += 1;
+                text_at += 1;
+            }
+            _ => match star {
+                Some((star_at, covered)) => {
+                    pattern_at = star_at + 1;
+                    text_at = covered + 1;
+                    star = Some((star_at, covered + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    pattern[pattern_at..].iter().all(|symbol| *symbol == '*')
 }
 
 #[cfg(test)]

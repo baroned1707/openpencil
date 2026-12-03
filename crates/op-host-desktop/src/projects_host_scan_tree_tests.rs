@@ -308,9 +308,28 @@ fn a_folder_the_root_gitignore_names_is_not_entered_so_it_cannot_make_the_walk_s
 }
 
 #[test]
-fn a_gitignore_with_a_negation_hides_nothing() {
+fn a_negation_under_an_ignored_name_keeps_that_folder_walked() {
     let tree = Tree::new();
     tree.file("keep/a.op");
     std::fs::write(tree.0.join(".gitignore"), "keep/\n!keep/a.op\n").unwrap();
     assert_eq!(tree.relative(&scan(&tree)), vec!["keep/a.op"]);
+}
+
+#[test]
+fn a_negation_elsewhere_does_not_stop_the_walk_skipping_a_big_ignored_folder() {
+    // The owner's shape: a negation line next to a huge ignored folder that sorts
+    // after `designs` (the walk pops later names first, so it goes there first).
+    let tree = Tree::new();
+    tree.file("designs/a.op");
+    for index in 0..60 {
+        tree.file(&format!("spike/out/f{index}.txt"));
+    }
+    std::fs::write(tree.0.join(".gitignore"), "!.env.example\n/spike/out/\n").unwrap();
+    let limits = TreeLimits {
+        max_entries: 50,
+        ..TreeLimits::default()
+    };
+    let listing = scan_project_tree(&tree.0, &limits);
+    assert_eq!(listing.status, ScanStatus::Ok);
+    assert_eq!(tree.relative(&listing), vec!["designs/a.op"]);
 }
