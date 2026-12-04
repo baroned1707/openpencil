@@ -2,16 +2,14 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use jian_ops_schema::node::PenNode;
-use jian_ops_schema::style::{PenFill, SolidFillBody};
 use op_editor_core::{walkers, EditorState, NodeId, PenNodeExt as _};
 use op_image_enrich::{
     fallback_request_mode, fallback_search_query_for_host, is_failed_image_slot_for_host,
-    is_image_fallback, restore_image_fallback_node,
+    is_image_fallback, retry_reset_node,
 };
 
 use crate::image_search_session::{
     collect_targets, image_request_mode, ImageRequestMode, ImageSearchSession,
-    SEARCH_FAILED_PLACEHOLDER_SRC,
 };
 
 use super::{EnrichError, EnrichSummary, POLL_INTERVAL};
@@ -233,44 +231,6 @@ fn report_failed_targets(state: &EditorState, records: &HashMap<NodeId, TargetRe
     }
 }
 
-fn retry_reset_node(node: &PenNode, mode: ImageRequestMode) -> PenNode {
-    if let Some(restored) = restore_image_fallback_node(node) {
-        return restored;
-    }
-    let mut reset = node.clone();
-    if mode == ImageRequestMode::Generate {
-        return reset;
-    }
-    match &mut reset {
-        PenNode::Image(image) => image.src = "".into(),
-        PenNode::Frame(frame) => reset_failure_fills(frame.container.fill.as_mut()),
-        PenNode::Rectangle(rectangle) => {
-            reset_failure_fills(rectangle.container.fill.as_mut());
-        }
-        _ => {}
-    }
-    reset
-}
-
-fn reset_failure_fills(fills: Option<&mut Vec<PenFill>>) {
-    let Some(fills) = fills else {
-        return;
-    };
-    for fill in fills {
-        if matches!(
-            fill,
-            PenFill::Image(image) if image.url == SEARCH_FAILED_PLACEHOLDER_SRC
-        ) {
-            *fill = PenFill::Solid(SolidFillBody {
-                color: "#D1D5DB".to_string(),
-                explain: None,
-                opacity: None,
-                blend_mode: None,
-            });
-        }
-    }
-}
-
 fn retryable_failure_ids(
     state: &EditorState,
     records: &HashMap<NodeId, TargetRecord>,
@@ -318,7 +278,7 @@ mod tests {
     use std::collections::{HashMap, HashSet, VecDeque};
 
     use super::*;
-    use crate::image_search_session::apply_result;
+    use crate::image_search_session::{apply_result, SEARCH_FAILED_PLACEHOLDER_SRC};
 
     #[derive(Default)]
     struct ScriptedSession {

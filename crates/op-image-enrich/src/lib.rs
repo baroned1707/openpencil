@@ -31,6 +31,7 @@ mod license_policy;
 pub mod net;
 #[cfg(feature = "pixels")]
 pub mod pixels;
+mod retry_reset;
 mod targets;
 
 /// User-Agent of every outbound HTTP client that fetches images or image
@@ -60,6 +61,7 @@ pub use license_policy::{
     LicensePolicy,
 };
 pub use op_editor_core::ImageCredit;
+pub use retry_reset::retry_reset_node;
 pub use targets::{
     collect_targets, collect_targets_with_scene, has_empty_image_fill, image_request_mode,
     is_frame_placeholder_still_unfilled, is_image_area_rectangle_by_heuristic,
