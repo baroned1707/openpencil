@@ -396,7 +396,8 @@ fn design_request_for(
         prompt: req.ai.user.clone(),
         model,
         provider: None,
-        design_md: snapshot.doc.design_md.clone(),
+        // A research-only design.md is not a design system: leave it out.
+        design_md: op_editor_core::design_system_spec(snapshot.doc.design_md.as_ref()),
         continuation_context: None,
         append_context: crate::chat_intent::detect_append_intent(snapshot, &req.ai.user),
         concurrency: req

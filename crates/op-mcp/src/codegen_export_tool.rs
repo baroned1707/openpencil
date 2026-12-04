@@ -23,6 +23,7 @@ use op_editor_core::walkers::find_node;
 use op_editor_core::{EditorState, NodeId};
 use serde_json::{json, Map, Value};
 
+use super::codegen_export_bindings::dropped_bindings_warnings;
 use super::{McpTool, ToolErrorCode, ToolOutcome};
 
 /// Wire token of the variable-table-only target.
@@ -88,9 +89,12 @@ impl McpTool for CodegenExport {
         scoped.children = roots.iter().map(|node| (*node).clone()).collect();
 
         let mut files = Map::new();
+        // Masters of the selection's instances, exported alongside it
+        // (react-tailwind only), so their bindings are dropped too.
+        let mut components: Vec<PenNode> = Vec::new();
         let code = match framework {
             Some(Framework::ReactTailwind) => {
-                let components = referenced_components(&roots, &self.doc);
+                components = referenced_components(&roots, &self.doc);
                 let generated = ReactTailwind.generate_files_with_components(&scoped, &components);
                 files.insert("component.tsx".into(), json!(generated.component));
                 files.insert("app/globals.css".into(), json!(generated.globals_css));
@@ -113,12 +117,20 @@ impl McpTool for CodegenExport {
         if files.is_empty() {
             files.insert(format!("component.{}", extension(framework)), json!(code));
         }
-        let out = json!({
+        let mut out = json!({
             "framework": target,
             "nodeCount": roots.len(),
             "code": code,
             "files": Value::Object(files),
         });
+        // The variable table has no node code, so there is nothing to drop.
+        if framework.is_some() {
+            let exported: Vec<&PenNode> = roots.iter().copied().chain(&components).collect();
+            let warnings = dropped_bindings_warnings(&exported);
+            if !warnings.is_empty() {
+                out["warnings"] = json!(warnings);
+            }
+        }
         ToolOutcome::OkJson(out.to_string())
     }
 }

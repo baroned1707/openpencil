@@ -3,7 +3,7 @@
 //! One function, [`post_write_diagnostics`], turns the detect-only quality scans
 //! into the JSON keys the in-app design agent has always received after a
 //! `batch_design` (`layoutIssues`, `iconIssues`, `fontIssues`,
-//! `structureIssues`, `contrastIssues`, `contrastUncertain` (text over an image,
+//! `structureIssues`, `unnamedNodes` (MCP only), `contrastIssues`, `contrastUncertain` (text over an image,
 //! gradient, translucent or unresolved backdrop: neither pass nor fail),
 //! `shellsRemaining`, `intentQuestions`, `variableIssues`,
 //! `imageSlots`, `navIssues`, plus the `*Hint` sentences). The in-app wrapper
@@ -31,6 +31,7 @@ use super::contrast_scan::ContrastUncertain;
 use super::font_issues::{scan_font_issues, FontKnowledge};
 use super::quality_scans::{contrast_hint, ContrastIssue};
 use super::scan_stages::ScanStages;
+use super::unnamed_nodes::{scan_unnamed_nodes, NodeNameSnapshot};
 use super::*;
 
 /// Facts only the in-app wrapper knows: what its own repair passes just did
@@ -44,6 +45,10 @@ pub struct PostWriteExtras {
     /// `renamed: from -> to` lines for glyph names the write path corrected
     /// (`IconRename::note`). Listed first under `iconIssues`.
     pub icon_notes: Vec<String>,
+    /// Page names as they stood before the write. Present only on the
+    /// external MCP path: it switches on `unnamedNodes` (nodes this write
+    /// created without a `name`). Absent: the scan is skipped.
+    pub name_snapshot: Option<NodeNameSnapshot>,
 }
 
 /// Bounds for feedback that is appended to an external agent's tool result.
@@ -81,7 +86,7 @@ pub const IN_APP_FEEDBACK_CAPS: FeedbackCaps = FeedbackCaps {
 };
 
 /// Keys whose value is a list of items, in the order the envelope lists them.
-pub(crate) const LIST_KEYS: [&str; 10] = [
+pub(crate) const LIST_KEYS: [&str; 11] = [
     "layoutIssues",
     "iconIssues",
     "fontIssues",
@@ -92,6 +97,7 @@ pub(crate) const LIST_KEYS: [&str; 10] = [
     "contrastIssues",
     "contrastUncertain",
     "navIssues",
+    "unnamedNodes",
 ];
 
 /// Marker added when a cap dropped anything.
@@ -160,6 +166,11 @@ fn post_write_diagnostics_scans(
     let mut variable_issues = report.variable_issues;
     let mut image_slots = report.image_slots;
     let mut nav_issues = report.nav_issues;
+    let mut unnamed_nodes = extras
+        .name_snapshot
+        .as_ref()
+        .map(|before| scan_unnamed_nodes(state, before))
+        .unwrap_or_default();
     let mut empty_shells = report.empty_shells;
     let contrast_issues = report.contrast_issues;
     let contrast_uncertain = report.contrast_uncertain;
@@ -177,6 +188,7 @@ fn post_write_diagnostics_scans(
         && variable_issues.is_empty()
         && image_slots.is_empty()
         && nav_issues.is_empty()
+        && unnamed_nodes.is_empty()
         && root_seed_hint.is_none()
         && skipped.is_empty()
     {
@@ -184,7 +196,7 @@ fn post_write_diagnostics_scans(
     }
 
     // Hints are worded from the full lists, before any cap shortens them.
-    let hints = hints(
+    let mut hints = hints(
         &layout_issues,
         &unresolved_icon_issues,
         &intent_questions,
@@ -193,6 +205,12 @@ fn post_write_diagnostics_scans(
         &nav_issues,
         root_seed_hint,
     );
+    if !unnamed_nodes.is_empty() {
+        hints.push(
+            "unnamedNodes: name these nodes so the layer tree reads (a \"name\" field on insert, or U(id, {\"name\":\"Hero\"}) / update_node)."
+                .to_string(),
+        );
+    }
     let contrast_hint_text = (!contrast_issues.is_empty()).then(|| contrast_hint(&contrast_issues));
 
     let mut truncated = false;
@@ -209,6 +227,7 @@ fn post_write_diagnostics_scans(
             &mut image_slots,
             &mut nav_issues,
             &mut empty_shells,
+            &mut unnamed_nodes,
         ] {
             truncated |= cap_lines(list, caps);
         }
@@ -259,6 +278,9 @@ fn post_write_diagnostics_scans(
     }
     if !nav_issues.is_empty() {
         out.insert("navIssues".into(), json!(nav_issues));
+    }
+    if !unnamed_nodes.is_empty() {
+        out.insert("unnamedNodes".into(), json!(unnamed_nodes));
     }
     if !hints.is_empty() {
         out.insert("layoutHint".into(), json!(hints.join(" ")));
@@ -379,6 +401,15 @@ fn fit_total_bytes(map: &mut Map<String, Value>, max_bytes: usize) -> bool {
     let mut dropped = false;
     while size(map) > max_bytes {
         dropped = true;
+        // Naming nags are the least urgent line: shrink them to one before the
+        // hints that explain every other key are dropped.
+        let trimmed = map
+            .get_mut("unnamedNodes")
+            .and_then(Value::as_array_mut)
+            .is_some_and(|items| items.len() > 1 && items.pop().is_some());
+        if trimmed {
+            continue;
+        }
         let hint_key = ["layoutHint", "contrastHint", "shellsRemaining"]
             .into_iter()
             .find(|key| map.contains_key(*key));

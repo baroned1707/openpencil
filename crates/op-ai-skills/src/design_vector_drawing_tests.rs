@@ -53,6 +53,20 @@ fn stays_out_of_edit_and_screen_prompts() {
 }
 
 #[test]
+fn the_first_line_is_the_art_gate() {
+    let text = text();
+    let first = text.trim().lines().next().expect("first line");
+    for required in [
+        "logos, brand marks and illustrations",
+        "only when the brief asks for them",
+        "placeholder frame with a text label",
+        "never a rectangle",
+    ] {
+        assert!(first.contains(required), "art gate lacks {required:?}");
+    }
+}
+
+#[test]
 fn teaches_the_tool_specific_rules() {
     let text = text();
     for required in [

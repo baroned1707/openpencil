@@ -709,6 +709,7 @@ pub(crate) use write_repairs::run_write_repairs_after_apply;
 mod doc_sync;
 pub use doc_sync::*;
 
+mod guideline_topics;
 mod lean_profile;
 mod lean_tools;
 pub(crate) mod schemas;

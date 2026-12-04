@@ -16,7 +16,7 @@ fn script(icon_name: &str) -> String {
     format!(
         r##"I(null, {{"type":"frame","id":"card","name":"Card","width":200,"height":100,
   "layout":"none","fill":[{{"type":"solid","color":"#FFFFFF"}}],
-  "children":[{{"type":"icon_font","id":"star","iconFontName":"{icon_name}",
+  "children":[{{"type":"icon_font","id":"star","name":"Star","iconFontName":"{icon_name}",
                 "iconFontFamily":"lucide","width":20,"height":20}}]}});"##
     )
 }

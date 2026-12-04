@@ -81,6 +81,9 @@ mod update_image_credit_tests;
 pub mod bulk_vars;
 #[cfg(test)]
 mod bulk_vars_tests;
+mod codegen_export_bindings;
+#[cfg(test)]
+mod codegen_export_bindings_tests;
 pub mod codegen_export_tool;
 #[cfg(test)]
 mod codegen_export_tool_tests;
@@ -160,6 +163,8 @@ mod replace_node_tests;
 pub mod scalar_vars;
 #[cfg(test)]
 mod scalar_vars_tests;
+#[cfg(test)]
+mod schema_topic_repair_tests;
 #[cfg(feature = "script")]
 pub mod script_runner;
 pub mod selected_ops_tools;

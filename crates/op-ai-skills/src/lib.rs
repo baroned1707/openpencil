@@ -24,6 +24,8 @@ mod card_corpus_tests;
 pub mod color;
 pub mod compose;
 #[cfg(test)]
+mod craft_research_topic_tests;
+#[cfg(test)]
 mod deck_corpus_tests;
 pub mod design_data;
 pub mod design_data_search;
@@ -35,6 +37,8 @@ mod design_intelligence_tests;
 #[cfg(test)]
 mod design_pack_a_tests;
 #[cfg(test)]
+mod design_pack_b_tests;
+#[cfg(test)]
 mod design_vector_drawing_tests;
 pub mod design_systems;
 pub mod frontmatter;
@@ -45,6 +49,8 @@ pub mod memory;
 pub mod resolve;
 pub mod resolve_style;
 pub mod resolver;
+#[cfg(test)]
+mod schema_topic_tests;
 #[cfg(test)]
 mod scroll_orchestration_corpus_tests;
 #[cfg(test)]
@@ -90,7 +96,7 @@ pub fn append_image_self_check_scope(prompt: &mut String) {
 /// built by concatenating `skill_names` in order (see [`compose_skills`]).
 ///
 /// Adding a topic is a ONE-LINE change here — `guideline_for` and
-/// [`guideline_topics`] both read this table, so neither can go stale
+/// [`all_guideline_topics`] both read this table, so neither can go stale
 /// relative to the other.
 const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
     (
@@ -138,7 +144,36 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
         &["codegen", "tailwind", "react-tailwind"],
         &["codegen-react-tailwind"],
     ),
+    // Craft floor and accessibility quick check for agents that never load
+    // the tool-loop prompt skills (external MCP clients).
+    (
+        "craft",
+        &["a11y"],
+        &["design-craft", "design-wcag-quickcheck"],
+    ),
+    // Debugging a layout that breaks at some width: a topic read on request,
+    // never part of the design loop prompt.
+    ("responsive", &[], &["make-responsive"]),
+    // Research-board workflow; MCP surface only (see `MCP_ONLY_TOPICS`).
+    ("research", &[], &["design-research"]),
+    // The `.op` node JSON an external agent writes through `batch_design`;
+    // MCP surface only (see `MCP_ONLY_TOPICS`).
+    ("schema", &[], &["node-schema"]),
 ];
+
+/// Topics whose MCP-surface text also carries the `design-craft` rules. The
+/// in-app composition stays as listed in `GUIDELINE_TOPICS`: the in-app loop
+/// treats a topic as "already in your instructions" only when EVERY component
+/// is in its prompt (`DesignRunExecutor::covered_guideline_topic`), so adding
+/// `design-craft` to a shared row would make modify runs receive the topic
+/// text again.
+pub(crate) const MCP_CRAFT_TOPICS: &[&str] = &["web-app", "landing-page", "mobile", "dashboard"];
+
+/// Topics served on the MCP surface only. `research` needs web tools the
+/// in-app agent does not have; `schema` describes the node JSON an external
+/// agent writes blind, while the in-app loop already carries the generation
+/// `schema` skill in its own prompt.
+const MCP_ONLY_TOPICS: &[&str] = &["research", "schema"];
 
 /// Compose the named skills (in order) into one coherent guideline doc,
 /// skipping any that are absent. `None` if nothing resolved.
@@ -162,7 +197,8 @@ fn compose_skills(names: &[&str]) -> Option<String> {
 /// no remote fetch.
 ///
 /// Supported topics (aliases in parens) — see [`GUIDELINE_TOPICS`] for the
-/// canonical table; [`guideline_topics`] returns the flattened name list:
+/// canonical table; [`all_guideline_topics`] returns the flattened name list
+/// (for a topic list shown to a model use [`guideline_topics_for`]):
 /// - `"web-app"` (`webapp`) — product principles + web-app depth laws + design craft
 /// - `"mobile"` (`mobile-app`) — the mobile-app three-section architecture
 /// - `"code-to-design"` — agent workflow for converting frontend codebases
@@ -180,6 +216,13 @@ fn compose_skills(names: &[&str]) -> Option<String> {
 /// - `"icons"` (`icon`, `icon-font`, `lucide`) — icon_font/lucide icon catalog
 /// - `"code"` (`codegen`, `tailwind`, `react-tailwind`) — React + Tailwind +
 ///   shadcn/ui export conventions
+/// - `"craft"` (`a11y`) — the design-craft quality floor + WCAG quick check
+/// - `"responsive"` — find the first width where a layout breaks, measure the
+///   overflow, fix the constraint before adding a breakpoint
+/// - `"research"` — Research-board workflow for a new product (MCP surface
+///   only; [`guideline_for_surface`] returns `None` for it in-app)
+/// - `"schema"` — the `.op` node types, fields, enum values and the
+///   "silently repaired" spellings for `batch_design` (MCP surface only)
 ///
 /// Returns `None` for any unrecognised topic so callers can produce a typed
 /// "unknown topic" error without special-casing the string themselves.
@@ -219,11 +262,23 @@ fn finalize_note(surface: PromptSurface) -> &'static str {
 /// [`guideline_for`] for an explicit surface. The MCP surface appends the
 /// `finalize_design` instruction; the in-app surface returns the bare text.
 pub fn guideline_for_surface(topic: &str, surface: PromptSurface) -> Option<String> {
-    let (_, _, skill_names) = GUIDELINE_TOPICS
+    let (name, _, skill_names) = GUIDELINE_TOPICS
         .iter()
         .find(|(name, aliases, _)| *name == topic || aliases.contains(&topic))?;
+    if surface == PromptSurface::InApp && MCP_ONLY_TOPICS.contains(name) {
+        return None;
+    }
     compose_skills(skill_names).map(|mut guideline| {
         if surface == PromptSurface::Mcp {
+            if MCP_CRAFT_TOPICS.contains(name) {
+                if let Some(craft) = get_skill_by_name("design-craft") {
+                    let craft = craft.content.trim();
+                    if !craft.is_empty() && !guideline.contains(craft) {
+                        guideline.push_str("\n\n");
+                        guideline.push_str(craft);
+                    }
+                }
+            }
             guideline.push_str("\n\n");
             guideline.push_str(FINALIZE_NOTE_MCP);
         }
@@ -248,13 +303,25 @@ pub fn guideline_components(topic: &str) -> Vec<String> {
         .collect()
 }
 
-/// The primary name of every topic [`guideline_for`] accepts, in table
-/// order — for callers that need to name the full supported-topic set (e.g.
-/// an "unknown topic" error hint) without hardcoding a copy that can drift
-/// out of sync as topics are added. Aliases are omitted; each is a synonym
-/// for the primary name already listed.
-pub fn guideline_topics() -> Vec<&'static str> {
+/// The primary name of every topic in the table, in table order, INCLUDING the
+/// MCP-only ones such as `research` — so it is not the list to show an in-app
+/// model (`guideline_for` returns `None` for those): use
+/// [`guideline_topics_for`] with the surface instead. Aliases are omitted; each
+/// is a synonym for the primary name already listed.
+pub fn all_guideline_topics() -> Vec<&'static str> {
     GUIDELINE_TOPICS.iter().map(|(name, _, _)| *name).collect()
+}
+
+/// The topics of [`all_guideline_topics`] as one surface can use it: the in-app surface leaves
+/// out the topics served on the MCP surface only. Use this for any topic list
+/// shown to a model (a schema enum, an error hint), so the in-app agent is
+/// never told about a topic it cannot read.
+pub fn guideline_topics_for(surface: PromptSurface) -> Vec<&'static str> {
+    GUIDELINE_TOPICS
+        .iter()
+        .map(|(name, _, _)| *name)
+        .filter(|name| surface == PromptSurface::Mcp || !MCP_ONLY_TOPICS.contains(name))
+        .collect()
 }
 
 const JIAN_COMPONENTS_PLACEHOLDER: &str = "{{jianComponents}}";

@@ -5,6 +5,8 @@ use jian_ops_schema::motion::{Easing, P1_MOTION_PROPERTIES};
 use jian_ops_schema::node::PenNode;
 use serde_json::json;
 
+mod stagger;
+
 pub fn detect_motion_budget(root: &PenNode, _form: DesignForm) -> Vec<Issue> {
     let mut nodes = Vec::new();
     let mut issues = Vec::new();
@@ -76,6 +78,13 @@ fn collect(node: &PenNode, nodes: &mut Vec<String>, issues: &mut Vec<Issue>) {
                 format!("motion property `{property}` is not in the P1 compositor whitelist"),
             ));
         }
+    }
+    for warning in stagger::accumulated_stagger(node) {
+        issues.push(issue(
+            &warning.last_sibling_id,
+            warning.last_delay_ms,
+            warning.reason,
+        ));
     }
     for child in children(node) {
         collect(child, nodes, issues);

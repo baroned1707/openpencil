@@ -26,8 +26,11 @@ pub(crate) const TRANSCRIPT_ARGS_BYTES: usize = 4 * 1024;
 /// A tool call's result is kept up to this many bytes in the transcript.
 pub(crate) const TRANSCRIPT_RESULT_BYTES: usize = 2 * 1024;
 
-/// The diagnostic keys a write result may carry (the same list the in-app
-/// feedback uses); the timeline counts the entries of each.
+/// The diagnostic keys a write result may carry in the in-app loop (the same
+/// list as `LIST_KEYS` minus `unnamedNodes`); the timeline counts the entries
+/// of each. `unnamedNodes` is deliberately absent: only the external MCP write
+/// path computes it, and this recorder drives the in-app loop, where it is
+/// never produced.
 const DIAGNOSTIC_KEYS: [&str; 10] = [
     "layoutIssues",
     "iconIssues",

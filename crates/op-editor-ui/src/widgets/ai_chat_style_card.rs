@@ -135,7 +135,14 @@ impl StyleCard {
         if !due(&state.editor_ui, now_ms) {
             return None;
         }
-        if let Some(spec) = state.doc.design_md.as_ref() {
+        // A design.md holding only research is not a design system, so the
+        // pin (if any) is what the generation pipeline follows.
+        if let Some(spec) = state
+            .doc
+            .design_md
+            .as_ref()
+            .filter(|spec| op_editor_core::has_design_system_content(spec))
+        {
             return Some(Self::from_design_md(spec));
         }
         let pinned = state.editor_ui.pinned_style_guide.as_deref()?;

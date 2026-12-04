@@ -309,6 +309,7 @@ pub fn execute_design_tool_with_root_seed_guard(
                 structure_notes,
                 root_seed_hint,
                 icon_notes,
+                name_snapshot: None,
             },
             Some(&IN_APP_FEEDBACK_CAPS),
         );
@@ -546,6 +547,7 @@ mod post_write_diagnostics;
 mod quality_scans;
 mod root_seed;
 mod scan_stages;
+mod unnamed_nodes;
 
 pub use contrast_scan::*;
 pub use font_catalog_file::with_font_catalog_file;
@@ -553,10 +555,15 @@ pub use icon_auto_rename::{rename_unknown_icons, IconNameSnapshot, IconRename, R
 pub use post_write_diagnostics::*;
 pub use quality_scans::*;
 pub use root_seed::*;
+pub use unnamed_nodes::NodeNameSnapshot;
 
 #[cfg(test)]
 #[path = "design_agent_tools_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "design_agent_tools_unnamed_nodes_tests.rs"]
+mod unnamed_nodes_tests;
 
 #[cfg(test)]
 #[path = "design_agent_tools_seed_tests.rs"]

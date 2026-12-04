@@ -26,6 +26,7 @@
 //! The refusal happens BEFORE the tool runs, so a path-traversal argument on
 //! a denied tool never reaches the code that would open it.
 
+use super::guideline_topics::mcp_schema_static;
 use super::schemas::TOOL_SCHEMAS;
 use super::tool_catalog::{self, McpToolCatalog};
 
@@ -750,16 +751,27 @@ pub fn denied_tool_names() -> Vec<&'static str> {
 ///
 /// `tools/list` filters each response directly because it also appends
 /// document-specific element tools. `ToolSearch` needs a `'static` catalog,
-/// so the one public-deployment variant is built once from the same
-/// [`McpAccessProfile::lists`] decision and then shared by every request.
+/// so each variant is built once (the public-deployment one from the same
+/// [`McpAccessProfile::lists`] decision) and then shared by every request.
 /// Scope does not participate in discovery listing, hence there are exactly
 /// two variants: unrestricted and public/shared.
 pub(crate) fn tool_search_schemas(profile: McpAccessProfile) -> &'static [&'static str] {
+    // ToolSearch hands out whole catalog entries, so it must carry the same
+    // MCP topic list `tools/list` does (`guideline_topics::mcp_schema_static`).
+    static ALL_SCHEMAS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    static ONLINE_SCHEMAS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     if !profile.deny_unshareable_tools {
-        return TOOL_SCHEMAS;
+        return ALL_SCHEMAS
+            .get_or_init(|| {
+                TOOL_SCHEMAS
+                    .iter()
+                    .copied()
+                    .map(mcp_schema_static)
+                    .collect()
+            })
+            .as_slice();
     }
 
-    static ONLINE_SCHEMAS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     ONLINE_SCHEMAS
         .get_or_init(|| {
             let online = McpAccessProfile::online(McpScopes::FULL);
@@ -767,6 +779,7 @@ pub(crate) fn tool_search_schemas(profile: McpAccessProfile) -> &'static [&'stat
                 .iter()
                 .copied()
                 .filter(|schema| schema_name(schema).is_none_or(|name| online.lists(&name)))
+                .map(mcp_schema_static)
                 .collect()
         })
         .as_slice()

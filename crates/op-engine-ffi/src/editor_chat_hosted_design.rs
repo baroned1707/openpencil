@@ -129,7 +129,8 @@ impl MobileHostedDesignHost {
                 .selected_model_entry()
                 .and_then(|entry| entry.hosted.as_ref())
                 .map(|route| route.model_id().into()),
-            design_md: state.doc.design_md.clone(),
+            // A research-only design.md is not a design system: leave it out.
+            design_md: op_editor_core::design_system_spec(state.doc.design_md.as_ref()),
             concurrency: tab.agent_team_size,
             pinned_style_guide: state.editor_ui.pinned_style_guide.clone(),
             // This mobile transport has no screenshot/vision validation input.

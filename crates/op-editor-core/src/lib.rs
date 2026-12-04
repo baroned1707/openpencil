@@ -404,7 +404,10 @@ pub use command_style_replace::StyleReplaceError;
 pub use component_browser_state::ComponentBrowserButton;
 pub use components::{Component, ComponentLibrary, ComponentOption};
 pub use compositing::{fill_blend_mode_at, node_blend_mode, node_mask_type};
-pub use design_md::{extract_design_md_from_document, generate_design_md, parse_design_md};
+pub use design_md::{
+    design_system_raw, design_system_spec, extract_design_md_from_document, generate_design_md,
+    has_design_system_content, parse_design_md,
+};
 pub use design_md_button_state::DesignMdButton;
 pub use document_install::{DocumentInstallError, DocumentInstallReport, PreparedDocument};
 pub use edit_transaction::{

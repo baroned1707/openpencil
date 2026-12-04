@@ -89,6 +89,34 @@ fn guideline_already_in_prompt_returns_a_reference() {
     assert!(!unknown.content.contains("already in your instructions"));
 }
 
+/// The craft rules are appended to `web-app` on the MCP surface only. The
+/// in-app composition has to stay exactly the original components, or a prompt
+/// that holds them would stop counting as "already in your instructions".
+#[test]
+fn a_prompt_holding_the_web_app_components_still_covers_the_web_app_topic() {
+    let components = op_ai_skills::guideline_components("web-app");
+    assert!(!components.is_empty(), "web-app has components");
+    let craft = op_ai_skills::get_skill_by_name("design-craft")
+        .expect("design-craft")
+        .content
+        .trim()
+        .to_string();
+    assert!(
+        !components.iter().any(|component| component == &craft),
+        "design-craft must not be an in-app web-app component"
+    );
+    let prompt = format!("Base instructions.\n\n{}", components.join("\n\n"));
+    let shaped = DesignRunExecutor::wrap(InApp::new(EditorState::new()), &prompt);
+    for topic in ["web-app", "webapp"] {
+        let result = shaped.execute("get_guidelines", &format!(r#"{{"topic":"{topic}"}}"#));
+        assert!(!result.is_error, "{}", result.content);
+        assert_eq!(
+            guide_text(&result),
+            format!("This guideline is already in your instructions: {topic}")
+        );
+    }
+}
+
 fn write_result(layout: &[&str]) -> String {
     json!({ "success": true, "data": {}, "layoutIssues": layout, "layoutHint": "fix" }).to_string()
 }

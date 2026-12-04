@@ -157,6 +157,23 @@ fn no_suggestions_when_design_md_exists() {
 }
 
 #[test]
+fn a_research_only_design_md_does_not_block_suggestions() {
+    if !has_style_table() {
+        return;
+    }
+    let mut state = typed(FINTECH);
+    state.doc.design_md = Some(op_editor_core::parse_design_md(
+        "## 7. Research\n- Rival X uses accent #FF5A5F.\n",
+    ));
+    let mut driver = StyleSuggestDriver::default();
+    settle(&mut driver, &mut state, 0);
+    assert!(
+        !state.chat.style_suggestions.is_empty(),
+        "not a design system"
+    );
+}
+
+#[test]
 fn no_suggestions_for_short_or_modify_text() {
     if !has_style_table() {
         return;

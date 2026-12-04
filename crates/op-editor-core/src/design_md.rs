@@ -24,12 +24,18 @@ enum SectionKey {
     GenerationNotes,
     /// Unrecognised — folded into `component_styles` as a catch-all.
     Unknown,
+    /// Web-sourced reference findings (`## 7. Research`). Kept in `raw` only:
+    /// never read as palette, typography or style rules.
+    Research,
 }
 
 /// Match a `## ` section title to a structured field. Case-insensitive
 /// keyword test — mirrors the TS `matchSectionKey` fallback chain.
 fn match_section_key(title: &str) -> SectionKey {
     let l = title.to_lowercase();
+    if l.trim() == "research" {
+        return SectionKey::Research;
+    }
     let has = |needles: &[&str]| needles.iter().any(|n| l.contains(n));
     if has(&["theme", "vibe", "aesthetic", "atmosphere", "mood"]) {
         SectionKey::VisualTheme
@@ -87,6 +93,71 @@ fn split_sections(markdown: &str) -> (Option<String>, Vec<(SectionKey, String)>)
         sections.push((key, lines.join("\n").trim().to_string()));
     }
     (project_name, sections)
+}
+
+/// `markdown` without its research section(s), for the whole-file fallback
+/// scans: a hex code or font named in web-sourced findings must not become a
+/// palette or typography rule. Borrowed (unchanged) when there is none.
+fn without_research(markdown: &str) -> std::borrow::Cow<'_, str> {
+    let is_research_heading = |line: &str| {
+        line.strip_prefix("## ").is_some_and(|rest| {
+            match_section_key(strip_number_prefix(rest)) == SectionKey::Research
+        })
+    };
+    if !markdown.lines().any(is_research_heading) {
+        return std::borrow::Cow::Borrowed(markdown);
+    }
+    let mut in_research = false;
+    let kept: Vec<&str> = markdown
+        .lines()
+        .filter(|line| {
+            if line.starts_with("## ") {
+                in_research = is_research_heading(line);
+            }
+            !in_research
+        })
+        .collect();
+    std::borrow::Cow::Owned(kept.join("\n"))
+}
+
+/// The free-form text of a design.md that can act as design-system rules: its
+/// raw markdown without the research section(s), trimmed. Empty when nothing
+/// but `# ` title lines is left, so a document that is only a title and
+/// research gives no text.
+pub fn design_system_raw(spec: &DesignMdSpec) -> String {
+    let scannable = without_research(&spec.raw);
+    if has_only_title_lines(&scannable) {
+        return String::new();
+    }
+    scannable.trim().to_string()
+}
+
+/// Whether `text` is blank apart from `# ` title lines.
+fn has_only_title_lines(text: &str) -> bool {
+    text.lines()
+        .all(|line| line.trim().is_empty() || line.starts_with("# "))
+}
+
+/// Whether `spec` holds anything that can steer a design: a structured field,
+/// or free-form text outside the research section and the title. A design.md
+/// that is only `## 7. Research` is reference data, not a design system, so
+/// gates that ask "is there a design.md?" should ask this instead.
+pub fn has_design_system_content(spec: &DesignMdSpec) -> bool {
+    spec.visual_theme.is_some()
+        || spec.color_palette.as_ref().is_some_and(|c| !c.is_empty())
+        || spec.typography.is_some()
+        || spec.component_styles.is_some()
+        || spec.layout_principles.is_some()
+        || spec.generation_notes.is_some()
+        || !design_system_raw(spec).is_empty()
+}
+
+/// The document's design.md as a design system, or `None` when it is absent or
+/// holds nothing but research, `# ` title lines and blank lines. Request builders use this instead of cloning
+/// `doc.design_md`, so the planner treats a research-only document as having
+/// no design.md (and keeps the pinned style guide).
+pub fn design_system_spec(spec: Option<&DesignMdSpec>) -> Option<DesignMdSpec> {
+    spec.filter(|spec| has_design_system_content(spec)).cloned()
 }
 
 /// Index of the first `#RRGGBB` hex token in `line`, plus the hex.
@@ -205,6 +276,7 @@ pub fn parse_design_md(markdown: &str) -> DesignMdSpec {
             SectionKey::Typography => spec.typography = Some(parse_typography(&content)),
             SectionKey::LayoutPrinciples => spec.layout_principles = Some(content),
             SectionKey::GenerationNotes => spec.generation_notes = Some(content),
+            SectionKey::Research => {}
             SectionKey::ComponentStyles | SectionKey::Unknown => {
                 spec.component_styles = Some(append(spec.component_styles.take(), content));
             }
@@ -212,15 +284,17 @@ pub fn parse_design_md(markdown: &str) -> DesignMdSpec {
     }
 
     // Fallbacks — mirror the TS parser so a section-less design.md
-    // still yields something to render.
+    // still yields something to render. The research section is left out of
+    // these whole-file scans.
+    let scannable = without_research(markdown);
     if spec.color_palette.as_ref().is_none_or(|c| c.is_empty()) {
-        let colors = parse_colors(markdown);
+        let colors = parse_colors(&scannable);
         if !colors.is_empty() {
             spec.color_palette = Some(colors);
         }
     }
     if spec.typography.is_none() {
-        let typo = parse_typography(markdown);
+        let typo = parse_typography(&scannable);
         if typo.font_family.is_some() {
             spec.typography = Some(typo);
         }
@@ -235,6 +309,8 @@ pub fn parse_design_md(markdown: &str) -> DesignMdSpec {
         && spec.component_styles.is_none()
         && !had_sections
         && !markdown.trim().is_empty()
+        // A lone title line is a name, not a visual theme.
+        && !has_only_title_lines(markdown)
     {
         spec.visual_theme = Some(markdown.trim().to_string());
     }
@@ -420,6 +496,18 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_title_line_is_not_a_visual_theme() {
+        let spec = parse_design_md("# Design System: Foo\n");
+        assert!(spec.visual_theme.is_none());
+        assert_eq!(spec.raw, "# Design System: Foo\n");
+        assert!(!has_design_system_content(&spec));
+        // Text next to the title still falls back as before.
+        let spec = parse_design_md("# Foo\nfreeform notes");
+        assert!(spec.visual_theme.is_some());
+        assert!(has_design_system_content(&spec));
+    }
+
+    #[test]
     fn blank_markdown_yields_no_sections() {
         // A whitespace-only import must not fabricate a visual-theme
         // section out of the empty body.
@@ -486,3 +574,7 @@ mod tests {
         assert!(spec.raw.contains("# Design System: Aurora"));
     }
 }
+
+#[cfg(test)]
+#[path = "design_md_research_tests.rs"]
+mod research_tests;

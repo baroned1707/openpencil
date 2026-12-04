@@ -61,7 +61,13 @@ impl StyleSuggestDriver {
             return false;
         }
         let text = state.chat.input.effective_text().to_string();
-        let blocked = state.editor_ui.pinned_style_guide.is_some() || state.doc.design_md.is_some();
+        // A design.md that is only research findings is not a design system.
+        let has_design_system = state
+            .doc
+            .design_md
+            .as_ref()
+            .is_some_and(op_editor_core::has_design_system_content);
+        let blocked = state.editor_ui.pinned_style_guide.is_some() || has_design_system;
         if blocked || text.trim().is_empty() {
             self.pending = None;
             return clear_row(state);

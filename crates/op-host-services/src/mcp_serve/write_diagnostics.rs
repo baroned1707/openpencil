@@ -17,8 +17,8 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use op_chat_agent::design_agent_tools::{
-    page_index_for_selector, post_write_diagnostics, IconNameSnapshot, IconRename, PostWriteExtras,
-    RenameRecording, MCP_FEEDBACK_CAPS,
+    page_index_for_selector, post_write_diagnostics, IconNameSnapshot, IconRename,
+    NodeNameSnapshot, PostWriteExtras, RenameRecording, MCP_FEEDBACK_CAPS,
 };
 use op_editor_core::{EditorCommand, EditorState};
 use op_mcp::{RequestId, ToolCall, ToolRegistry, ToolResponse};
@@ -61,6 +61,7 @@ where
         .is_some()
         .then(|| IconNameSnapshot::capture(state));
     let recording = feedback_call.is_some().then(RenameRecording::start);
+    let names_before = names_before_write(feedback_call.as_ref(), state, NodeNameSnapshot::capture);
     let mut applied = false;
     let response = super::process_tool_message_with_registry(registry, line, |tool_name, cmd| {
         let ok = apply(tool_name, state, cmd);
@@ -73,11 +74,32 @@ where
         {
             let selector = page_selector(&call);
             Ok(Some(append_feedback(response, &call.id, || {
-                diagnose(state, selector.as_deref(), &before, &recording)
+                diagnose(
+                    state,
+                    selector.as_deref(),
+                    &before,
+                    &recording,
+                    names_before,
+                )
             })))
         }
         (_, response, _, _) => Ok(response),
     }
+}
+
+/// Names on the page a feedback call targets, for `unnamedNodes`. `None` when
+/// the call is not a feedback call or its diagnostics will be skipped for
+/// being too costly (`capture` is then never run: it clones every id and name
+/// on the page, which an `update_node` on a large page must not pay per edit).
+/// `capture` is a parameter so a test can see whether it ran.
+fn names_before_write(
+    call: Option<&ToolCall>,
+    state: &EditorState,
+    capture: impl FnOnce(&EditorState, usize) -> NodeNameSnapshot,
+) -> Option<NodeNameSnapshot> {
+    let call = call.filter(|call| !too_costly_for_small_writer(call, state))?;
+    let page = page_index_for_selector(state, page_selector(call).as_deref()).unwrap_or(0);
+    Some(capture(state, page))
 }
 
 /// Pages above this many nodes skip the feedback for `update_node`: the
@@ -138,6 +160,7 @@ fn diagnose(
     selector: Option<&str>,
     icon_names_before: &IconNameSnapshot,
     recording: &RenameRecording,
+    names_before: Option<NodeNameSnapshot>,
 ) -> Result<Map<String, Value>, String> {
     let page = page_index_for_selector(state, selector)
         .ok_or_else(|| "write page is not on the document".to_string())?;
@@ -151,6 +174,7 @@ fn diagnose(
         &scratch,
         PostWriteExtras {
             icon_notes,
+            name_snapshot: names_before,
             ..PostWriteExtras::default()
         },
         Some(&MCP_FEEDBACK_CAPS),
@@ -230,3 +254,16 @@ mod tests;
 #[cfg(test)]
 #[path = "write_diagnostics_icon_rename_tests.rs"]
 mod icon_rename_tests;
+
+#[cfg(test)]
+pub(super) fn names_before_write_for_tests(
+    call: Option<&ToolCall>,
+    state: &EditorState,
+    capture: impl FnOnce(&EditorState, usize) -> NodeNameSnapshot,
+) -> Option<NodeNameSnapshot> {
+    names_before_write(call, state, capture)
+}
+
+#[cfg(test)]
+#[path = "write_diagnostics_unnamed_nodes_tests.rs"]
+mod unnamed_nodes_tests;
