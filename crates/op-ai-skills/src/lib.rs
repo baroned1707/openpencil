@@ -50,6 +50,8 @@ pub mod resolve;
 pub mod resolve_style;
 pub mod resolver;
 #[cfg(test)]
+mod schema_topic_tests;
+#[cfg(test)]
 mod scroll_orchestration_corpus_tests;
 #[cfg(test)]
 mod shader_fill_corpus_tests;
@@ -154,6 +156,9 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
     ("responsive", &[], &["make-responsive"]),
     // Research-board workflow; MCP surface only (see `MCP_ONLY_TOPICS`).
     ("research", &[], &["design-research"]),
+    // The `.op` node JSON an external agent writes through `batch_design`;
+    // MCP surface only (see `MCP_ONLY_TOPICS`).
+    ("schema", &[], &["node-schema"]),
 ];
 
 /// Topics whose MCP-surface text also carries the `design-craft` rules. The
@@ -165,8 +170,10 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
 pub(crate) const MCP_CRAFT_TOPICS: &[&str] = &["web-app", "landing-page", "mobile", "dashboard"];
 
 /// Topics served on the MCP surface only. `research` needs web tools the
-/// in-app agent does not have.
-const MCP_ONLY_TOPICS: &[&str] = &["research"];
+/// in-app agent does not have; `schema` describes the node JSON an external
+/// agent writes blind, while the in-app loop already carries the generation
+/// `schema` skill in its own prompt.
+const MCP_ONLY_TOPICS: &[&str] = &["research", "schema"];
 
 /// Compose the named skills (in order) into one coherent guideline doc,
 /// skipping any that are absent. `None` if nothing resolved.
@@ -214,6 +221,8 @@ fn compose_skills(names: &[&str]) -> Option<String> {
 ///   overflow, fix the constraint before adding a breakpoint
 /// - `"research"` — Research-board workflow for a new product (MCP surface
 ///   only; [`guideline_for_surface`] returns `None` for it in-app)
+/// - `"schema"` — the `.op` node types, fields, enum values and the
+///   "silently repaired" spellings for `batch_design` (MCP surface only)
 ///
 /// Returns `None` for any unrecognised topic so callers can produce a typed
 /// "unknown topic" error without special-casing the string themselves.

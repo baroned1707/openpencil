@@ -33,6 +33,7 @@ fn the_in_app_catalog_entry_keeps_the_in_app_topic_list() {
     assert_eq!(topics, guideline_topics_for(PromptSurface::InApp));
     assert!(topics.contains(&"craft".to_string()));
     assert!(!topics.contains(&"research".to_string()));
+    assert!(!topics.contains(&"schema".to_string()));
 }
 
 #[test]
@@ -53,6 +54,7 @@ fn the_full_tools_list_names_every_mcp_topic() {
     let topics = topic_enum(&entry.to_string());
     assert_eq!(topics, all_guideline_topics());
     assert!(topics.contains(&"research".to_string()));
+    assert!(topics.contains(&"schema".to_string()));
 }
 
 #[test]

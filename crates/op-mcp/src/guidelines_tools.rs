@@ -570,6 +570,7 @@ mod tests {
                 !hint.contains("research"),
                 "in-app hint names research: {hint}"
             );
+            assert!(!hint.contains("schema"), "in-app hint names schema: {hint}");
             assert!(hint.contains("craft"), "in-app hint lists craft: {hint}");
         }
         // The MCP hint does list it.
@@ -577,14 +578,17 @@ mod tests {
             panic!("missing topic is an error");
         };
         assert!(mcp_hint.contains("research"), "{mcp_hint}");
+        assert!(mcp_hint.contains("schema"), "{mcp_hint}");
         // And the in-app tool refuses to serve it.
-        let research = BTreeMap::from([("topic".to_string(), "research".to_string())]);
-        let ToolOutcome::Ok(out) = in_app.call(&research) else {
-            panic!("research in-app answers Ok with an error key");
-        };
-        assert!(
-            out.contains_key("error") && !out.contains_key("content"),
-            "{out:?}"
-        );
+        for topic in ["research", "schema"] {
+            let request = BTreeMap::from([("topic".to_string(), topic.to_string())]);
+            let ToolOutcome::Ok(out) = in_app.call(&request) else {
+                panic!("{topic} in-app answers Ok with an error key");
+            };
+            assert!(
+                out.contains_key("error") && !out.contains_key("content"),
+                "{topic}: {out:?}"
+            );
+        }
     }
 }
