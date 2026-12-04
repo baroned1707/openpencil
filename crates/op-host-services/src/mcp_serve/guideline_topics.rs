@@ -7,7 +7,7 @@
 //! [`mcp_schema`], which swaps in the MCP topic list from the one canonical
 //! table (`op_ai_skills::guideline_topics_for`).
 
-use std::sync::OnceLock;
+use std::borrow::Cow;
 
 use op_ai_skills::{guideline_topics_for, PromptSurface};
 
@@ -24,20 +24,31 @@ fn enum_text(surface: PromptSurface) -> String {
 
 /// The catalog entry as an MCP client should see it: for `get_guidelines` the
 /// `topic` enum lists every MCP topic, every other entry is returned as is.
-pub(super) fn mcp_schema(schema: &'static str) -> &'static str {
+/// Computed from the entry it is given, so there is no shared state to go
+/// stale if a second `get_guidelines`-shaped schema ever appears.
+pub(super) fn mcp_schema(schema: &'static str) -> Cow<'static, str> {
     if schema_name(schema).as_deref() != Some("get_guidelines") {
-        return schema;
+        return Cow::Borrowed(schema);
     }
-    static PATCHED: OnceLock<String> = OnceLock::new();
-    PATCHED
-        .get_or_init(|| {
-            schema.replacen(
-                &enum_text(PromptSurface::InApp),
-                &enum_text(PromptSurface::Mcp),
-                1,
-            )
-        })
-        .as_str()
+    let patched = schema.replacen(
+        &enum_text(PromptSurface::InApp),
+        &enum_text(PromptSurface::Mcp),
+        1,
+    );
+    debug_assert_ne!(
+        patched, schema,
+        "the get_guidelines topic enum no longer matches the in-app topic list"
+    );
+    Cow::Owned(patched)
+}
+
+/// [`mcp_schema`] for a catalog that must hold `'static` strings: a patched
+/// entry is leaked once (the catalogs that call this are each built once).
+pub(super) fn mcp_schema_static(schema: &'static str) -> &'static str {
+    match mcp_schema(schema) {
+        Cow::Borrowed(unchanged) => unchanged,
+        Cow::Owned(patched) => Box::leak(patched.into_boxed_str()),
+    }
 }
 
 #[cfg(test)]

@@ -92,7 +92,7 @@ pub fn append_image_self_check_scope(prompt: &mut String) {
 /// built by concatenating `skill_names` in order (see [`compose_skills`]).
 ///
 /// Adding a topic is a ONE-LINE change here — `guideline_for` and
-/// [`guideline_topics`] both read this table, so neither can go stale
+/// [`all_guideline_topics`] both read this table, so neither can go stale
 /// relative to the other.
 const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
     (
@@ -157,7 +157,7 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
 /// is in its prompt (`DesignRunExecutor::covered_guideline_topic`), so adding
 /// `design-craft` to a shared row would make modify runs receive the topic
 /// text again.
-const MCP_CRAFT_TOPICS: &[&str] = &["web-app", "landing-page", "mobile", "dashboard"];
+pub(crate) const MCP_CRAFT_TOPICS: &[&str] = &["web-app", "landing-page", "mobile", "dashboard"];
 
 /// Topics served on the MCP surface only. `research` needs web tools the
 /// in-app agent does not have.
@@ -185,7 +185,8 @@ fn compose_skills(names: &[&str]) -> Option<String> {
 /// no remote fetch.
 ///
 /// Supported topics (aliases in parens) — see [`GUIDELINE_TOPICS`] for the
-/// canonical table; [`guideline_topics`] returns the flattened name list:
+/// canonical table; [`all_guideline_topics`] returns the flattened name list
+/// (for a topic list shown to a model use [`guideline_topics_for`]):
 /// - `"web-app"` (`webapp`) — product principles + web-app depth laws + design craft
 /// - `"mobile"` (`mobile-app`) — the mobile-app three-section architecture
 /// - `"code-to-design"` — agent workflow for converting frontend codebases
@@ -286,16 +287,16 @@ pub fn guideline_components(topic: &str) -> Vec<String> {
         .collect()
 }
 
-/// The primary name of every topic [`guideline_for`] accepts, in table
-/// order — for callers that need to name the full supported-topic set (e.g.
-/// an "unknown topic" error hint) without hardcoding a copy that can drift
-/// out of sync as topics are added. Aliases are omitted; each is a synonym
-/// for the primary name already listed.
-pub fn guideline_topics() -> Vec<&'static str> {
+/// The primary name of every topic in the table, in table order, INCLUDING the
+/// MCP-only ones such as `research` — so it is not the list to show an in-app
+/// model (`guideline_for` returns `None` for those): use
+/// [`guideline_topics_for`] with the surface instead. Aliases are omitted; each
+/// is a synonym for the primary name already listed.
+pub fn all_guideline_topics() -> Vec<&'static str> {
     GUIDELINE_TOPICS.iter().map(|(name, _, _)| *name).collect()
 }
 
-/// [`guideline_topics`] as one surface can use it: the in-app surface leaves
+/// The topics of [`all_guideline_topics`] as one surface can use it: the in-app surface leaves
 /// out the topics served on the MCP surface only. Use this for any topic list
 /// shown to a model (a schema enum, an error hint), so the in-app agent is
 /// never told about a topic it cannot read.

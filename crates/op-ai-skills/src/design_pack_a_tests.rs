@@ -181,12 +181,14 @@ fn pack_a_stays_inside_the_skill_budgets() {
 /// 3,580 tokens) and pinned 5% above so a growing skill is noticed.
 #[test]
 fn the_mcp_topics_that_carry_the_craft_rules_stay_inside_their_size_pins() {
-    for (topic, pin) in [
-        ("web-app", 3_550),
-        ("landing-page", 2_740),
-        ("mobile", 3_510),
-        ("dashboard", 3_760),
-    ] {
+    for &topic in crate::MCP_CRAFT_TOPICS {
+        let pin = match topic {
+            "web-app" => 3_550,
+            "landing-page" => 2_740,
+            "mobile" => 3_510,
+            "dashboard" => 3_760,
+            other => panic!("a new craft topic {other:?} needs a size pin"),
+        };
         let text = guideline_for_surface(topic, PromptSurface::Mcp).expect(topic);
         let tokens = estimate_tokens(&text);
         assert!(

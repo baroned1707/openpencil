@@ -571,7 +571,7 @@ fn guideline_for_scroll_and_card_carry_their_contracts() {
     let card = guideline_for("card").expect("card guideline must be present");
     assert!(!card.trim().is_empty());
     assert!(guideline_for("cards").is_some(), "cards alias resolves");
-    let topics = guideline_topics();
+    let topics = all_guideline_topics();
     assert!(topics.contains(&"scroll") && topics.contains(&"card"));
 }
 
@@ -584,7 +584,7 @@ fn guideline_for_icons_carries_the_catalog() {
     for alias in ["icon", "icon-font", "lucide"] {
         assert!(guideline_for(alias).is_some(), "{alias} alias resolves");
     }
-    assert!(guideline_topics().contains(&"icons"));
+    assert!(all_guideline_topics().contains(&"icons"));
 }
 
 #[test]

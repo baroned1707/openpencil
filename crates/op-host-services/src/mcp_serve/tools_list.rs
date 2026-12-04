@@ -44,7 +44,7 @@ pub(super) fn tools_list_response(
         .iter()
         .copied()
         .filter(|schema| listed(schema))
-        .map(|schema| tool_annotations::decorate_entry(mcp_schema(schema)))
+        .map(|schema| tool_annotations::decorate_entry(&mcp_schema(schema)))
         .collect();
     entries.extend(
         op_mcp::element_tools::element_tool_schemas(state)

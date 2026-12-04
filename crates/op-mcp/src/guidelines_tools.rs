@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn mcp_guidelines_still_tell_agents_to_call_finalize_design() {
-        for topic in op_ai_skills::guideline_topics() {
+        for topic in op_ai_skills::all_guideline_topics() {
             let text = guide_content(&get_guidelines_snapshot(), topic);
             assert!(
                 text.ends_with("call `finalize_design` once — it runs the same repair passes the built-in pipeline applies."),
@@ -506,7 +506,7 @@ mod tests {
                 // version of this message still said "web-app, mobile,
                 // code-to-design" after five more topics — including
                 // `interactivity` — had already shipped).
-                for topic in op_ai_skills::guideline_topics() {
+                for topic in op_ai_skills::all_guideline_topics() {
                     assert!(
                         msg.contains(topic),
                         "unknown-topic hint must name every real topic, missing {topic:?}: {msg}"
@@ -522,7 +522,7 @@ mod tests {
         let out = get_guidelines_snapshot().call(&BTreeMap::new());
         match &out {
             ToolOutcome::Err(ToolErrorCode::MissingArgument, msg) => {
-                for topic in op_ai_skills::guideline_topics() {
+                for topic in op_ai_skills::all_guideline_topics() {
                     assert!(
                         msg.contains(topic),
                         "missing-arg hint must name every real topic, missing {topic:?}: {msg}"
@@ -535,10 +535,10 @@ mod tests {
 
     #[test]
     fn guideline_topics_hint_matches_the_canonical_topic_list_exactly() {
-        // Locks the hint string generator itself to `guideline_topics()` so
+        // Locks the hint string generator itself to `all_guideline_topics()` so
         // the two can never diverge, independent of how `call_guide` uses it.
         let hint = guideline_topics_hint(PromptSurface::Mcp);
-        assert_eq!(hint, op_ai_skills::guideline_topics().join(", "));
+        assert_eq!(hint, op_ai_skills::all_guideline_topics().join(", "));
         // Every listed name must itself resolve on the surface that lists it —
         // the table backing both functions can't list a topic the surface
         // doesn't actually serve.

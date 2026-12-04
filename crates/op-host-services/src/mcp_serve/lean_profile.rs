@@ -126,7 +126,7 @@ fn lean_schema(tool: &str) -> String {
         .map(mcp_schema)
         .unwrap_or_else(|| panic!("lean tool {tool} has no full-catalog schema"));
     let mut schema: Value =
-        serde_json::from_str(full).unwrap_or_else(|e| panic!("{tool} schema JSON: {e}"));
+        serde_json::from_str(&full).unwrap_or_else(|e| panic!("{tool} schema JSON: {e}"));
     schema["description"] = Value::String(lean_description(tool));
     let input = schema["inputSchema"]
         .as_object_mut()
