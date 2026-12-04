@@ -749,3 +749,6 @@ mod image_tests;
 
 #[path = "batch_program_interactivity_tests.rs"]
 mod interactivity_tests;
+
+#[path = "batch_program_copy_tests.rs"]
+mod copy_tests;

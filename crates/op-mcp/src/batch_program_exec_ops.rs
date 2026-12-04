@@ -42,8 +42,8 @@ pub(crate) fn execute_copy(binding: &str, args: &str, ctx: &mut ProgramCtx) -> R
     };
     let mut cloned_value = serde_json::to_value(source)
         .map_err(|e| ProgramError::InvalidNode(format!("Copy source unserializable: {e}")))?;
-    // TS `Object.assign(cloned, data)` minus `id` (never overridden)
-    // and `descendants` (a TS no-op — see module docs).
+    // TS `Object.assign(cloned, data)` minus `id` (never overridden);
+    // `descendants` is applied below, keyed by SOURCE id paths.
     let overrides = parse_json_arg(data_str)?;
     let Some(overrides) = overrides.as_object() else {
         return Err(ProgramError::Syntax(
@@ -57,6 +57,13 @@ pub(crate) fn execute_copy(binding: &str, args: &str, ctx: &mut ProgramCtx) -> R
             }
             obj.insert(key.clone(), value.clone());
         }
+    }
+    if let Some(descendants) = overrides.get("descendants") {
+        super::batch_program_copy_overrides::apply_descendant_overrides(
+            &mut cloned_value,
+            descendants,
+            &ctx.alias,
+        )?;
     }
     normalize_node_shape(&mut cloned_value);
     let mut node: PenNode = serde_json::from_value(cloned_value).map_err(|e| {
