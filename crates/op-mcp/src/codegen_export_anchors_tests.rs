@@ -242,3 +242,62 @@ fn an_unreadable_anchors_value_is_refused() {
         ToolOutcome::Err(ToolErrorCode::InvalidArgument, _)
     ));
 }
+
+/// A frame that holds an instance (`ref`) of a component on another page.
+fn state_with_instance() -> EditorState {
+    let doc = jian_ops_schema::load_str(
+        r##"{"version":"1.0.0","pages":[
+          {"id":"p1","name":"Page","children":[
+            {"type":"frame","id":"card","name":"Card","x":0,"y":0,"width":200,"height":100,
+             "layout":"vertical","children":[
+               {"type":"ref","id":"cta","ref":"btn","width":120,"height":40}]}]},
+          {"id":"p2","name":"Components","children":[
+            {"type":"frame","id":"btn","name":"Button","reusable":true,"width":120,"height":40,
+             "children":[{"type":"text","id":"btn-label","content":"Buy","width":40,"height":16}]}]}
+        ]}"##,
+    )
+    .expect("fixture")
+    .value;
+    EditorState::from_document(doc)
+}
+
+#[test]
+fn an_instance_is_anchored_but_its_expanded_children_are_not() {
+    for framework in ["html", "react"] {
+        let out = json(call(
+            &state_with_instance(),
+            &[
+                ("framework", framework),
+                ("nodeIds", "card"),
+                ("anchors", "true"),
+            ],
+        ));
+        let code = out["code"].as_str().unwrap();
+        assert!(!code.contains("btn-label"), "{framework}: {code}");
+        assert!(out.get("warnings").is_none(), "{framework}: {out}");
+        let ids: Vec<String> = bounds(&out).into_iter().map(|b| b.0).collect();
+        assert_eq!(ids, ["card", "cta"], "{framework}");
+        // Resolved against the engine: the instance sits inside the card.
+        let cta = bounds(&out)[1].clone();
+        assert_eq!((cta.1, cta.2), (0.0, 0.0), "{framework}");
+        assert!(cta.3 > 0.0 && cta.4 > 0.0, "{framework}: {cta:?}");
+    }
+}
+
+#[test]
+fn an_anchored_id_without_scene_bounds_is_named_in_a_warning_not_listed() {
+    let state = state();
+    let page = &state.doc.pages.as_ref().expect("pages")[0];
+    let root = &page.children[0];
+    let resolved = super::codegen_export_anchors::resolve_anchors(
+        &state,
+        &[root],
+        &["a".to_string(), "no-such-node".to_string()],
+    );
+    assert_eq!(resolved.entries.len(), 1);
+    assert_eq!(resolved.entries[0]["nodeId"], "a");
+    assert_eq!(
+        resolved.warnings,
+        ["anchor no-such-node has no resolved bounds"]
+    );
+}
