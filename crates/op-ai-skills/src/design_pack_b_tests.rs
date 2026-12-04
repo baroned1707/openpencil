@@ -29,3 +29,43 @@ fn the_mobile_blueprint_builds_the_chrome_before_the_sections() {
     // The build-order rule is silent planning, like the rest of the block.
     assert!(blueprint.find("Do NOT output this blueprint as text") > blueprint.find("Build order"));
 }
+
+#[test]
+fn slides_state_their_delivery_assumptions_without_undercutting_the_floors() {
+    let text = skill_text("slides");
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("- Delivery assumptions:"))
+        .expect("delivery assumptions line");
+    for required in [
+        "projected in a room",
+        "16:9 at 1920×1080",
+        "no text under 24 px",
+        "read alone",
+    ] {
+        assert!(line.contains(required), "delivery line lacks {required:?}");
+    }
+    // The stated floor is the one the typography section already enforces.
+    assert!(text.contains("Body ≥24px"));
+}
+
+#[test]
+fn deck_words_load_the_slide_guidance_and_a_sales_pitch_does_not() {
+    use crate::{resolve_skills, Phase, ResolveOptions};
+    let loads = |prompt: &str| {
+        resolve_skills(Phase::Generation, prompt, &ResolveOptions::default())
+            .skills
+            .iter()
+            .any(|skill| skill.meta.name == "slides")
+    };
+    for prompt in [
+        "make a deck for our seed round",
+        "Make a 5-slide pitch deck for a startup",
+        "build a keynote about our roadmap",
+    ] {
+        assert!(loads(prompt), "{prompt:?} should load slides");
+    }
+    // A bare "pitch" stays out of the keywords: a landing page for a sales
+    // pitch tool is not a deck.
+    assert!(!loads("design a landing page for a sales pitch tool"));
+}
