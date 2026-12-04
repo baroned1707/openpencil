@@ -17,9 +17,10 @@ pub(super) fn map_codegen(positionals: &[String], flags: &Flags) -> Result<Comma
     }
 }
 
-/// `op codegen:export [--framework F] [--nodes ids] [--page P] [--out DIR]`
+/// `op codegen:export [--framework F] [--nodes ids] [--page P] [--anchors] [--out DIR]`
 /// — the deterministic `codegen_export` tool; `--out` writes every
-/// returned file under DIR instead of printing the JSON result.
+/// returned file under DIR instead of printing the JSON result. `--anchors`
+/// (html and react) asks for `data-op` anchors and their bounds.
 fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
     let mut arguments = serde_json::Map::new();
     let pairs = [
@@ -31,6 +32,16 @@ fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
         if let Some(value) = flag_value(flags, flag) {
             arguments.insert(key.into(), Value::String(value));
         }
+    }
+    // A bare `--anchors` is on; `--anchors=false` is passed through as written.
+    match flags.get("anchors") {
+        Some(None) => {
+            arguments.insert("anchors".into(), Value::String("true".into()));
+        }
+        Some(Some(value)) => {
+            arguments.insert("anchors".into(), Value::String(value.clone()));
+        }
+        None => {}
     }
     if let Some(file_path) = flag_value(flags, "file") {
         arguments.insert(
@@ -45,8 +56,8 @@ fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
 }
 
 /// Write each `files` entry of a `codegen_export` result under `out_dir`,
-/// returning a JSON summary (`framework`, `files`, and `warnings` when the
-/// server reported any). Entry paths come from the server, so any
+/// returning a JSON summary (`framework`, `files`, and `warnings` and
+/// `anchors` when the server reported any). Entry paths come from the server, so any
 /// absolute or parent-escaping path is refused rather than written.
 pub(super) fn write_codegen_export(response: &str, out_dir: &str) -> Result<String, CliError> {
     let value: Value = serde_json::from_str(response).map_err(|error| {
@@ -89,6 +100,10 @@ pub(super) fn write_codegen_export(response: &str, out_dir: &str) -> Result<Stri
         .filter(|warnings| warnings.as_array().is_some_and(|list| !list.is_empty()))
     {
         summary["warnings"] = warnings.clone();
+    }
+    // The bounds of an anchored export are the point of asking for anchors.
+    if let Some(anchors) = value.get("anchors") {
+        summary["anchors"] = anchors.clone();
     }
     Ok(summary.to_string())
 }

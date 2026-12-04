@@ -363,6 +363,38 @@ fn codegen_export_writes_every_file_and_refuses_escaping_paths() {
 }
 
 #[test]
+fn parse_args_passes_the_anchors_flag_to_codegen_export() {
+    let export_args = |extra: &[&str]| -> serde_json::Value {
+        let mut args = vec![
+            "codegen:export".to_string(),
+            "--framework".into(),
+            "html".into(),
+        ];
+        args.extend(extra.iter().map(|s| s.to_string()));
+        let Command::CodegenExport { args_json, .. } = parse_args(&args).expect("export").command
+        else {
+            panic!("expected CodegenExport");
+        };
+        serde_json::from_str(&args_json).expect("args json")
+    };
+    assert_eq!(export_args(&["--anchors"])["anchors"], "true");
+    assert_eq!(export_args(&["--anchors=false"])["anchors"], "false");
+    assert!(export_args(&[]).get("anchors").is_none());
+}
+
+#[test]
+fn codegen_export_summary_carries_the_anchors_when_the_server_returned_them() {
+    let dir = std::env::temp_dir().join(format!("op-codegen-anchors-{}", std::process::id()));
+    let anchored = r#"{"framework":"html","files":{"component.html":"x"},"anchors":[{"anchor":"a","nodeId":"a","x":0,"y":0,"width":1,"height":2}]}"#;
+    let summary: serde_json::Value = serde_json::from_str(
+        &super::codegen_cli::write_codegen_export(anchored, dir.to_str().unwrap()).expect("write"),
+    )
+    .expect("summary json");
+    assert_eq!(summary["anchors"][0]["height"], 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn codegen_export_summary_carries_the_server_warnings_only_when_present() {
     let dir = std::env::temp_dir().join(format!("op-codegen-warn-{}", std::process::id()));
     let warned = r#"{"framework":"react","files":{"component.tsx":"x"},"warnings":["node hero 'Hero': bindings (opacity) were dropped; bindings are not exported yet"]}"#;
