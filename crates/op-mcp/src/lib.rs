@@ -50,6 +50,7 @@ mod batch_page;
 mod image_annotation;
 pub use image_annotation::annotate_image_snapshot;
 mod batch_program;
+mod batch_program_copy_overrides;
 mod batch_program_dialect;
 #[cfg(test)]
 mod batch_program_dialect_corpus;
