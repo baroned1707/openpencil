@@ -750,43 +750,5 @@ mod image_tests;
 #[path = "batch_program_interactivity_tests.rs"]
 mod interactivity_tests;
 
-#[test]
-fn copy_applies_descendant_overrides_in_one_call() {
-    let mut state = sample();
-    let program = r##"card=I("n10", {"type":"frame","name":"Card","width":200,"height":120,"children":[{"type":"text","id":"title","name":"Title","content":"Hi","width":100,"height":24}]})
-copy=C(card, null, {"name":"Card FR","descendants":{"title":{"content":"Bonjour"}}})"##;
-    let (envelope, cmd) = call_operations(&state, program);
-    assert!(envelope.get("errors").is_none(), "{envelope}");
-    assert!(state.apply(cmd.expect("command")));
-    let copy_id = binding_id(&envelope, "copy");
-    let card_id = binding_id(&envelope, "card");
-    let children = state.active_children();
-    let copy = op_editor_core::walkers::find_node(children, &NodeId::new(&copy_id)).expect("copy");
-    let original =
-        op_editor_core::walkers::find_node(children, &NodeId::new(&card_id)).expect("card");
-    assert!(serde_json::to_string(copy).unwrap().contains("Bonjour"));
-    assert!(
-        serde_json::to_string(original).unwrap().contains("\"Hi\""),
-        "the source stays untouched"
-    );
-}
-
-#[test]
-fn copy_with_an_unknown_descendant_key_applies_nothing() {
-    let state = sample();
-    let program = r##"card=I("n10", {"type":"frame","name":"Card","width":200,"height":120,"children":[{"type":"text","id":"title","name":"Title","content":"Hi","width":100,"height":24}]})
-copy=C(card, null, {"descendants":{"missing":{"content":"x"}}})"##;
-    let (envelope, cmd) = call_operations(&state, program);
-    assert!(
-        cmd.is_none(),
-        "a failing program is transactional: no command"
-    );
-    assert_eq!(envelope["applied"], Value::Bool(false), "{envelope}");
-    let errors = envelope["errors"].as_array().expect("errors");
-    assert_eq!(errors.len(), 1, "{envelope}");
-    let message = errors[0]["error"].as_str().expect("error text");
-    assert!(
-        message.contains("missing") && message.contains("matches no node"),
-        "{envelope}"
-    );
-}
+#[path = "batch_program_copy_tests.rs"]
+mod copy_tests;
