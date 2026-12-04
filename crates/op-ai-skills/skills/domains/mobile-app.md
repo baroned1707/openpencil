@@ -125,5 +125,7 @@ Before generating nodes, mentally verify these three layers are accounted for:
 2. App Content: what is the header, primary content, action placement, scroll behavior?
 3. Bottom Bar: None, integrated bar, or floating capsule (which idiom, which tabs)?
 
+Build order: chrome before content. The status bar is already there, so never emit one. If the screen has a bottom bar, create it in the FIRST batch, before any section content, so the sections are sized against the room it leaves. Once the sections exist, move the bar to the end with `M(barId, root, index)` so it stays the last child.
+
 Do NOT output this blueprint as text. Apply it silently through your node structure.
 Your output must remain valid JSON/JSONL only.

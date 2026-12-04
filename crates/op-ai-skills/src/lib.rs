@@ -37,6 +37,8 @@ mod design_intelligence_tests;
 #[cfg(test)]
 mod design_pack_a_tests;
 #[cfg(test)]
+mod design_pack_b_tests;
+#[cfg(test)]
 mod design_vector_drawing_tests;
 pub mod design_systems;
 pub mod frontmatter;
