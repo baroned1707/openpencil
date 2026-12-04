@@ -240,3 +240,40 @@ fn codegen_schemas_list_every_selectable_target() {
     frameworks.sort();
     assert_eq!(enum_of("codegen_assemble"), frameworks);
 }
+
+#[test]
+fn codegen_export_anchors_travel_as_a_json_boolean_and_are_in_the_schema() {
+    let mut state = codegen_state();
+    let line = |anchors: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":72,"method":"tools/call","params":{{"name":"codegen_export","arguments":{{"framework":"html","nodeIds":"n1"{anchors}}}}}}}"#
+        )
+    };
+    let plain: serde_json::Value = serde_json::from_str(&crate::mcp_serve::tool_text(&dispatch(
+        &mut state,
+        &line(""),
+    )))
+    .expect("plain json");
+    let anchored: serde_json::Value = serde_json::from_str(&crate::mcp_serve::tool_text(
+        &dispatch(&mut state, &line(r#","anchors":true"#)),
+    ))
+    .expect("anchored json");
+    assert!(plain.get("anchors").is_none());
+    assert!(!plain["code"].as_str().unwrap().contains("data-op="));
+    let entries = anchored["anchors"].as_array().expect("anchors array");
+    assert_eq!(entries[0]["nodeId"], "n1");
+    assert!(anchored["code"]
+        .as_str()
+        .unwrap()
+        .contains(r#" data-op="n1""#));
+
+    let raw = TOOL_SCHEMAS
+        .iter()
+        .find(|schema| schema.contains(r#""name":"codegen_export""#))
+        .expect("codegen_export schema");
+    let schema: serde_json::Value = serde_json::from_str(raw).expect("schema json");
+    assert_eq!(
+        schema["inputSchema"]["properties"]["anchors"]["type"],
+        "boolean"
+    );
+}

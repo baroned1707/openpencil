@@ -81,6 +81,9 @@ mod update_image_credit_tests;
 pub mod bulk_vars;
 #[cfg(test)]
 mod bulk_vars_tests;
+mod codegen_export_anchors;
+#[cfg(test)]
+mod codegen_export_anchors_tests;
 mod codegen_export_bindings;
 #[cfg(test)]
 mod codegen_export_bindings_tests;

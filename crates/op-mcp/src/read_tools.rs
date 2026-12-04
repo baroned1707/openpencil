@@ -159,7 +159,7 @@ fn children_values(
 /// Serialize a document coordinate the way JS `JSON.stringify` does: a
 /// whole number as an integer (`100`, not `100.0`), a fractional value as a
 /// decimal — so the wire bytes match TS `LayoutEntry` numbers exactly.
-fn js_number(v: f64) -> Value {
+pub(crate) fn js_number(v: f64) -> Value {
     if v.is_finite() && v.fract() == 0.0 && v.abs() < 9_007_199_254_740_992.0 {
         json!(v as i64)
     } else {
