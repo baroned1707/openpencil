@@ -103,7 +103,7 @@ pub async fn run_best_of(
         };
         let request = DesignRequest {
             prompt: template.prompt.clone(),
-            design_md: sink.state.doc.design_md.clone(),
+            design_md: op_editor_core::design_system_spec(sink.state.doc.design_md.as_ref()),
             ..template.clone()
         };
         let mut on_progress = |p: op_orchestrator::Progress| {

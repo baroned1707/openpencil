@@ -114,3 +114,15 @@ fn free_form_text_and_structured_fields_count_without_a_research_section() {
         "a structured field counts"
     );
 }
+
+#[test]
+fn design_system_spec_drops_a_research_only_document_and_keeps_a_real_one() {
+    let research_only = parse_design_md(&format!("# Design System: Notes\n\n{RESEARCH}\n"));
+    assert_eq!(design_system_spec(Some(&research_only)), None);
+    assert_eq!(design_system_spec(None), None);
+
+    let real = parse_design_md(&format!(
+        "# Design System: Aurora\n\n## 1. Visual Theme\nCalm.\n\n{RESEARCH}\n"
+    ));
+    assert_eq!(design_system_spec(Some(&real)), Some(real));
+}

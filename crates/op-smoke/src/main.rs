@@ -503,7 +503,7 @@ async fn main() -> std::process::ExitCode {
         prompt,
         model: Some(model),
         provider: None,
-        design_md: sink.state.doc.design_md.clone(),
+        design_md: op_editor_core::design_system_spec(sink.state.doc.design_md.as_ref()),
         continuation_context: None,
         append_context: None,
         concurrency: std::env::var("OPENPENCIL_SMOKE_CONCURRENCY")

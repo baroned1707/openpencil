@@ -150,6 +150,14 @@ pub fn has_design_system_content(spec: &DesignMdSpec) -> bool {
         || !design_system_raw(spec).is_empty()
 }
 
+/// The document's design.md as a design system, or `None` when it holds only
+/// research and a title. Request builders use this instead of cloning
+/// `doc.design_md`, so the planner treats a research-only document as having
+/// no design.md (and keeps the pinned style guide).
+pub fn design_system_spec(spec: Option<&DesignMdSpec>) -> Option<DesignMdSpec> {
+    spec.filter(|spec| has_design_system_content(spec)).cloned()
+}
+
 /// Index of the first `#RRGGBB` hex token in `line`, plus the hex.
 fn find_hex(line: &str) -> Option<(usize, String)> {
     let bytes = line.as_bytes();

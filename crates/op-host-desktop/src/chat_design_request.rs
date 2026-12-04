@@ -36,7 +36,8 @@ pub(crate) fn build_design_request(
         prompt,
         model: selected_orchestrator_model(state),
         provider: None,
-        design_md: state.doc.design_md.clone(),
+        // A research-only design.md is not a design system: leave it out.
+        design_md: op_editor_core::design_system_spec(state.doc.design_md.as_ref()),
         // Detected by `chat_intent::detect_append_intent` when the
         // prompt asks to extend the existing page (GAP #33). TS wires
         // this from the agent tool executor (agent-tool-executor.ts:234);
@@ -108,6 +109,26 @@ mod tests {
         // No selected model entry → no model id (CLI agents pick their own).
         assert_eq!(req.model, None);
         assert!(req.append_context.is_none());
+    }
+
+    #[test]
+    fn a_research_only_design_md_stays_out_of_the_request() {
+        let research = "# Design System: Notes\n\n## 7. Research\n- Rival X uses accent #FF5A5F.\n";
+        let mut state = EditorState::new();
+        state.editor_ui.pinned_style_guide = Some("nordic-frost-light".into());
+        state.doc.design_md = Some(op_editor_core::parse_design_md(research));
+        let req = build_design_request("draw a dashboard".into(), &state, None);
+        assert_eq!(req.design_md, None);
+        assert_eq!(
+            req.pinned_style_guide.as_deref(),
+            Some("nordic-frost-light")
+        );
+
+        let real =
+            op_editor_core::parse_design_md(&format!("## 1. Visual Theme\nCalm.\n\n{research}"));
+        state.doc.design_md = Some(real.clone());
+        let req = build_design_request("draw a dashboard".into(), &state, None);
+        assert_eq!(req.design_md, Some(real));
     }
 
     #[test]
