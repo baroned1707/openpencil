@@ -23,7 +23,7 @@ const CLEAN_SCRIPT: &str = r##"
 I(null, {"type":"frame","id":"card","name":"Card","width":294,"height":236,
   "layout":"none","fill":[{"type":"solid","color":"#FFFFFF"}],
   "children":[
-    {"type":"icon_font","id":"star","iconFontName":"search","width":20,"height":20}
+    {"type":"icon_font","id":"star","name":"Star","iconFontName":"search","width":20,"height":20}
   ]});
 "##;
 

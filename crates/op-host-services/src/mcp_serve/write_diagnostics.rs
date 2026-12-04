@@ -17,8 +17,8 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use op_chat_agent::design_agent_tools::{
-    page_index_for_selector, post_write_diagnostics, IconNameSnapshot, IconRename, PostWriteExtras,
-    RenameRecording, MCP_FEEDBACK_CAPS,
+    page_index_for_selector, post_write_diagnostics, IconNameSnapshot, IconRename,
+    NodeNameSnapshot, PostWriteExtras, RenameRecording, MCP_FEEDBACK_CAPS,
 };
 use op_editor_core::{EditorCommand, EditorState};
 use op_mcp::{RequestId, ToolCall, ToolRegistry, ToolResponse};
@@ -61,22 +61,39 @@ where
         .is_some()
         .then(|| IconNameSnapshot::capture(state));
     let recording = feedback_call.is_some().then(RenameRecording::start);
+    // Names on the page the write targets, for `unnamedNodes`.
+    let names_before = feedback_call.as_ref().map(|call| {
+        let page = page_index_for_selector(state, page_selector(call).as_deref()).unwrap_or(0);
+        NodeNameSnapshot::capture(state, page)
+    });
     let mut applied = false;
     let response = super::process_tool_message_with_registry(registry, line, |tool_name, cmd| {
         let ok = apply(tool_name, state, cmd);
         applied |= ok;
         ok
     })?;
-    match (feedback_call, response, icon_names_before, recording) {
-        (Some(call), Some(response), Some(before), Some(recording))
+    match (
+        feedback_call,
+        response,
+        icon_names_before,
+        recording,
+        names_before,
+    ) {
+        (Some(call), Some(response), Some(before), Some(recording), Some(names_before))
             if applied && !too_costly_for_small_writer(&call, state) =>
         {
             let selector = page_selector(&call);
             Ok(Some(append_feedback(response, &call.id, || {
-                diagnose(state, selector.as_deref(), &before, &recording)
+                diagnose(
+                    state,
+                    selector.as_deref(),
+                    &before,
+                    &recording,
+                    names_before,
+                )
             })))
         }
-        (_, response, _, _) => Ok(response),
+        (_, response, _, _, _) => Ok(response),
     }
 }
 
@@ -138,6 +155,7 @@ fn diagnose(
     selector: Option<&str>,
     icon_names_before: &IconNameSnapshot,
     recording: &RenameRecording,
+    names_before: NodeNameSnapshot,
 ) -> Result<Map<String, Value>, String> {
     let page = page_index_for_selector(state, selector)
         .ok_or_else(|| "write page is not on the document".to_string())?;
@@ -151,6 +169,7 @@ fn diagnose(
         &scratch,
         PostWriteExtras {
             icon_notes,
+            name_snapshot: Some(names_before),
             ..PostWriteExtras::default()
         },
         Some(&MCP_FEEDBACK_CAPS),
@@ -230,3 +249,7 @@ mod tests;
 #[cfg(test)]
 #[path = "write_diagnostics_icon_rename_tests.rs"]
 mod icon_rename_tests;
+
+#[cfg(test)]
+#[path = "write_diagnostics_unnamed_nodes_tests.rs"]
+mod unnamed_nodes_tests;
