@@ -8,9 +8,9 @@ A 400 x 77600 page holds three rectangles with one opacity animation each
 `mixed-once` (a repeating and a once `inView` animation on different
 properties). Three more test where an animation may start: `slide-left` and
 `slide-edge` (first keyframe `translateX` off-screen) and `tall` (50 x 70000,
-over a hundred windows high). Below all of them, `focus-delayed` (a 2 s delay)
-a `focus-outer` frame holding `focus-inner` and a repeating `focus-repeat` (2 s
-delay) test keyboard focus. The tool exports the document with the real HTML exporter
+over a hundred windows high). Below all of them, `focus-delayed` (a 2 s delay),
+a `focus-outer` frame holding `focus-inner`, and a repeating `focus-repeat`
+(2 s delay) test keyboard focus. The tool exports the document with the real HTML exporter
 (`op-codegen`), serves it over http and checks, in headless Chromium:
 
   1. with the script, only the visible node has played;
@@ -25,8 +25,9 @@ delay) test keyboard focus. The tool exports the document with the real HTML exp
   8. with reduced motion every node shows its authored values, no animation;
   9. keyboard focus on a delayed node reveals it at once, without its delay;
  10. keyboard focus on a nested node also reveals its animated ancestor;
- 11. a repeating node drops the focus reveal when it leaves the window without
-     focus, and replays with its original delay on re-entry;
+ 11. a repeating node that holds focus stays revealed and unreset when it is
+     only partly visible or out of view; once focus is gone, the next leave
+     drops the reveal and the next entry replays with the original delay;
  12. with reduced motion, keyboard focus starts no animation.
 
 No check depends on a fixed sleep: after every scroll the tool waits for the
@@ -107,6 +108,9 @@ FOCUS_NESTED_Y = FOCUS_Y + 200
 FOCUS_DELAY_MS = 2000
 FOCUS_REPEAT_Y = FOCUS_NESTED_Y + 800
 FOCUS_REPEAT_SCROLL = FOCUS_REPEAT_Y - 200
+# The window ends 5 px below the node's top: 5% of its height, under the 10%
+# threshold, and under a tenth of the window height too.
+FOCUS_REPEAT_PARTLY_SCROLL = FOCUS_REPEAT_Y - 595
 PAGE_HEIGHT = FOCUS_REPEAT_Y + 600
 
 DOCUMENT = {
@@ -582,7 +586,7 @@ BLUR_JS = """() => document.activeElement.blur()"""
 
 
 def check_focus_release(browser, url):
-    """A repeating node drops the focus reveal on leaving and replays with its delay."""
+    """A focused repeating node stays revealed; an unfocused one is released."""
     node_id, name = "focus-repeat", "op-focus-repeat-0"
     page = browser.new_page(viewport={"width": 800, "height": 600})
     page.goto(url)
@@ -596,16 +600,39 @@ def check_focus_release(browser, url):
     wait_until(page, "focus release: the node plays to its end", FINISHED_JS,
                [node_id, name])
 
-    # Focus is still inside the node: leaving hides it again but keeps the
-    # focus reveal, so a focused control never sits at opacity 0.
-    scroll_to(page, 0)
-    wait_until(page, "focus release: the focused node leaves", OUT_OF_VIEW_JS, [node_id])
-    held = page.evaluate(FOCUS_CLASSES_JS, node_id)
-    require(held["focus"], "focus release: a node holding focus keeps the reveal", held)
+    # (ii) Only 5% of the node's height is visible, below the 10% threshold:
+    # the observer reports it as left, but a focused node must not fade back.
+    scroll_to(page, FOCUS_REPEAT_PARTLY_SCROLL)
+    for round_number in range(3):
+        page.evaluate(TWO_FRAMES_JS)
+        sample = page.evaluate(STATE_JS, node_id)
+        require(sample["opacity"] == 1 and sample["inView"],
+                f"focus release: a partly visible focused node keeps opacity 1 "
+                f"(sample {round_number + 1})", sample)
 
+    # (i) Out of view with focus inside: not hidden, not reset, not replayed.
+    scroll_to(page, 0)
+    for round_number in range(3):
+        page.evaluate(TWO_FRAMES_JS)
+        held = page.evaluate(FOCUS_CLASSES_JS, node_id)
+        played = animation_state(page, node_id, name)
+        require(held["inView"] and held["focus"]
+                and played["state"] == "finished" and played["time"] >= 300,
+                f"focus release: a focused node out of view keeps its classes and "
+                f"its finished animation (sample {round_number + 1})",
+                {"classes": held, "animation": played})
+
+    # (iii) Focus leaves while the node is off-screen. Known limitation: the
+    # next re-entry does not replay and the node keeps its reveal ...
     page.evaluate(BLUR_JS)
     scroll_to(page, FOCUS_REPEAT_SCROLL)
-    wait_until(page, "focus release: the node re-enters", IN_VIEW_JS, [node_id])
+    page.evaluate(TWO_FRAMES_JS)
+    kept = page.evaluate(FOCUS_CLASSES_JS, node_id)
+    played = animation_state(page, node_id, name)
+    require(kept["focus"] and played["state"] == "finished",
+            "focus release: the first re-entry after an off-screen blur does not replay",
+            {"classes": kept, "animation": played})
+    # ... and the leave after that releases the class and resets the animation.
     scroll_to(page, 0)
     wait_until(page, "focus release: the node leaves again", OUT_OF_VIEW_JS, [node_id])
     wait_until(page, "focus release: leaving without focus drops the reveal",

@@ -176,6 +176,8 @@ fn has_in_view_animation(node: &PenNode) -> bool {
 /// per-node rules (0,1,0), so the delay inside their `animation` shorthand is
 /// overridden. It never touches `animation-name`, so the reduced-motion
 /// blocks that follow still disable the animation with `animation: none`.
+/// `animation-delay: 0s` applies to every animation of the node, so on a
+/// mixed node it also drops the delay of a mount animation.
 fn render_focus_rule(out: &mut String) {
     out.push_str(&format!(
         ":where(.{IN_VIEW_SCRIPT_CLASS}) [data-op-in-view].{IN_VIEW_FOCUS_CLASS} {{\n  animation-delay: 0s;\n  animation-play-state: running;\n}}\n"

@@ -80,6 +80,12 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           element.classList.add('op-in-view');
           if (element.getAttribute('data-op-in-view') === 'once') observer.unobserve(probe);
         } else if (element.classList.contains('op-in-view')) {
+          // A node that holds keyboard focus stays revealed: it is neither
+          // hidden nor reset, so a focused control never fades out or flickers
+          // when it scrolls away or is only partly visible. Known limitation:
+          // if focus leaves it while it is off-screen, the next re-entry does
+          // not replay; it replays from the following leave on.
+          if (element.contains(document.activeElement)) return;
           // Back to the first keyframe for the repeat animations only, so a
           // mount animation or a once animation is not replayed. Removing the
           // class pauses the inView rule again, which holds the first
@@ -88,9 +94,9 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           // resumes on re-entry; a finished one stays finished.
           element.classList.remove('op-in-view');
           // A repeat node gives up its focus reveal (and with it the dropped
-          // delay) so the next entry replays as authored; a once node keeps it,
-          // or it would freeze mid-animation. A node holding focus keeps it.
-          if (element.getAttribute('data-op-in-view') === 'repeat' && !element.contains(document.activeElement)) element.classList.remove('op-in-view-focus');
+          // delay) so the next entry replays as authored; a once node is never
+          // observed again after its entry, so it keeps the class.
+          if (element.getAttribute('data-op-in-view') === 'repeat') element.classList.remove('op-in-view-focus');
           if (typeof element.getAnimations === 'function') {
             var names = (element.getAttribute('data-op-in-view-repeat') || '').split(' ');
             element.getAnimations().forEach(function (animation) {
@@ -146,15 +152,27 @@ mod tests {
     }
 
     #[test]
-    fn a_repeat_node_loses_the_focus_class_when_it_leaves_unless_focus_is_inside() {
-        let release = "if (element.getAttribute('data-op-in-view') === 'repeat' && \
-!element.contains(document.activeElement)) \
-element.classList.remove('op-in-view-focus');";
-        let leave = IN_VIEW_SCRIPT
-            .find("element.classList.remove('op-in-view');")
+    fn a_focused_node_stays_revealed_and_a_repeat_node_drops_the_focus_class_on_leaving() {
+        // Token-level, not an exact line, so harmless reformatting keeps passing.
+        let branch_start = IN_VIEW_SCRIPT
+            .find("else if (element.classList.contains('op-in-view'))")
             .expect("leave branch");
-        let release_at = IN_VIEW_SCRIPT.find(release).expect("focus class release");
-        assert!(leave < release_at, "release belongs in the leave branch");
+        let branch_end = IN_VIEW_SCRIPT[branch_start..]
+            .find("{ threshold: thresholds }")
+            .expect("end of the observer callback")
+            + branch_start;
+        let branch = &IN_VIEW_SCRIPT[branch_start..branch_end];
+        let guard = branch
+            .find("contains(document.activeElement)")
+            .expect("a node holding focus is checked in the leave branch");
+        let hide = branch
+            .find("remove('op-in-view')")
+            .expect("leave branch hides the node");
+        assert!(
+            guard < hide,
+            "the focus check must come before any state change"
+        );
+        assert!(branch.contains("remove('op-in-view-focus')"));
         assert_eq!(
             IN_VIEW_SCRIPT.matches("remove('op-in-view-focus')").count(),
             1
