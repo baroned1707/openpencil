@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Check the HTML export of `inView` animations in a real browser.
 
-A 400 x 76100 page holds three rectangles with one opacity animation each
+A 400 x 76800 page holds three rectangles with one opacity animation each
 (0 to 1, 300 ms, linear): `visible` near the top, and `far-once` and
 `far-repeat` far below the first screen. Two more nodes sit even further down:
 `mixed-repeat` (a long `mount` animation plus a repeating `inView` one) and
 `mixed-once` (a repeating and a once `inView` animation on different
 properties). Three more test where an animation may start: `slide-left` and
 `slide-edge` (first keyframe `translateX` off-screen) and `tall` (50 x 70000,
-over a hundred windows high). The tool exports the document with the real HTML exporter
+over a hundred windows high). Below all of them, `focus-delayed` (a 2 s delay)
+and a `focus-outer` frame holding `focus-inner` test keyboard focus. The tool exports the document with the real HTML exporter
 (`op-codegen`), serves it over http and checks, in headless Chromium:
 
   1. with the script, only the visible node has played;
@@ -20,7 +21,9 @@ over a hundred windows high). The tool exports the document with the real HTML e
   5. a node whose first keyframe is off-screen still starts and ends in place;
   6. a node taller than ten windows starts once 10% of the window shows it;
   7. without JavaScript every node shows its authored values;
-  8. with reduced motion every node shows its authored values, no animation.
+  8. with reduced motion every node shows its authored values, no animation;
+  9. keyboard focus on a delayed node reveals it at once, without its delay;
+ 10. keyboard focus on a nested node also reveals its animated ancestor.
 
 No check depends on a fixed sleep: after every scroll the tool waits for the
 expected state (up to 5 s) and only then samples it.
@@ -50,7 +53,7 @@ CASE = "in-view"
 NODES = ["visible", "far-once", "far-repeat"]
 
 
-def animation(trigger, prop, end, duration_ms, once=None, start=0):
+def animation(trigger, prop, end, duration_ms, once=None, start=0, delay_ms=0):
     entry = {
         "trigger": trigger,
         "keyframes": [
@@ -62,6 +65,8 @@ def animation(trigger, prop, end, duration_ms, once=None, start=0):
     }
     if once is not None:
         entry["once"] = once
+    if delay_ms:
+        entry["delayMs"] = delay_ms
     return entry
 
 
@@ -91,11 +96,17 @@ SLIDE_EDGE_SCROLL = 4800
 # than 10% of the window height. 5430 shows only 30 px (5% of the window).
 TALL_SCROLL = 5500
 TALL_BARELY_SCROLL = 5430
+# The focus nodes sit below the tall node and far from every scroll window
+# above, so only keyboard focus (never scrolling) can reveal them.
+FOCUS_Y = TALL_Y + TALL_HEIGHT + 200
+FOCUS_NESTED_Y = FOCUS_Y + 200
+FOCUS_DELAY_MS = 2000
+PAGE_HEIGHT = FOCUS_NESTED_Y + 600
 
 DOCUMENT = {
     "version": "1.1", "formatVersion": "1.1",
     "children": [{
-        "type": "frame", "id": "page", "width": 400, "height": TALL_Y + TALL_HEIGHT + 100,
+        "type": "frame", "id": "page", "width": 400, "height": PAGE_HEIGHT,
         "children": [
             fade("visible", 100, True),
             fade("far-once", 3000, True),
@@ -123,6 +134,19 @@ DOCUMENT = {
             # of its height (700 px) is already more than a tenth of the window.
             node("tall", TALL_Y, [animation("inView", "opacity", 1, 300, True)],
                  x=250, width=50, height=TALL_HEIGHT),
+            # A delayed node: only focus can show it before the delay is over.
+            node("focus-delayed", FOCUS_Y, [
+                animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
+            ]),
+            # An animated container with an animated child: focusing the child
+            # must reveal the container too.
+            dict(node("focus-outer", FOCUS_NESTED_Y, [
+                animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
+            ]), type="frame", children=[
+                node("focus-inner", 0, [
+                    animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
+                ], x=0),
+            ]),
         ],
     }],
 }
@@ -460,6 +484,88 @@ def check_tall(browser, url):
     page.close()
 
 
+FOCUS_CLASSES_JS = """(id) => {
+  const classes = document.querySelector(`[data-op-motion-node="${id}"]`).classList;
+  return {
+    inView: classes.contains('op-in-view'),
+    focus: classes.contains('op-in-view-focus'),
+  };
+}"""
+FOCUSED_JS = """([id]) => document.querySelector(
+  `[data-op-motion-node="${id}"]`).classList.contains('op-in-view-focus')"""
+ANIMATION_DELAY_JS = """(id) => getComputedStyle(
+  document.querySelector(`[data-op-motion-node="${id}"]`)).animationDelay"""
+FOCUS_JS = """(id) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  element.tabIndex = 0;
+  element.focus({ preventScroll: true });
+  return document.activeElement === element;
+}"""
+RUNNING_JS = """([id, name]) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  return element.getAnimations().some((a) => a.animationName === name
+    && (a.playState === 'running' || a.playState === 'finished'));
+}"""
+
+
+def check_focus(browser, url):
+    """Focus reveals a delayed inView node at once, without its delay."""
+    node_id = "focus-delayed"
+    page = browser.new_page(viewport={"width": 800, "height": 600})
+    page.goto(url)
+    wait_until(page, "focus: the script ran", SCRIPT_RAN_JS)
+    # The first observer callback reports every node at once; focusing before
+    # it could let that callback undo the reveal.
+    wait_until(page, "focus: the first observer callback arrived", IN_VIEW_JS, ["visible"])
+    before = page.evaluate(FOCUS_CLASSES_JS, node_id)
+    require(not before["inView"] and not before["focus"],
+            "focus: focus-delayed does not start before focus", before)
+    delay = page.evaluate(ANIMATION_DELAY_JS, node_id)
+    require(delay.split(",")[0].strip() == "2s",
+            "focus: focus-delayed carries its 2 s delay before focus", delay)
+    require(page.evaluate(FOCUS_JS, node_id), "focus: the node took keyboard focus")
+    wait_until(page, "focus: focus reveals the node", FOCUSED_JS, [node_id])
+    delay = page.evaluate(ANIMATION_DELAY_JS, node_id)
+    require(delay.split(",")[0].strip() == "0s",
+            "focus: focus drops the delay of a delayed node", delay)
+    wait_until(page, "focus: the animation runs", RUNNING_JS,
+               [node_id, f"op-{node_id}-0"])
+    now = page.evaluate(FOCUS_CLASSES_JS, node_id)
+    require(now["inView"] and now["focus"],
+            "focus: focus reveals a delayed inView node at once", now)
+    page.close()
+
+
+def check_focus_ancestor(browser, url):
+    """Focus on a nested inView node also reveals its animated ancestor."""
+    outer, inner = "focus-outer", "focus-inner"
+    page = browser.new_page(viewport={"width": 800, "height": 600})
+    page.goto(url)
+    wait_until(page, "focus ancestor: the script ran", SCRIPT_RAN_JS)
+    wait_until(page, "focus ancestor: the first observer callback arrived",
+               IN_VIEW_JS, ["visible"])
+    nested = page.evaluate(
+        """([outer, inner]) => document.querySelector(
+          `[data-op-motion-node="${outer}"]`).contains(document.querySelector(
+          `[data-op-motion-node="${inner}"]`))""", [outer, inner])
+    require(nested, "focus ancestor: the inner node sits inside the outer one")
+    for name in (outer, inner):
+        before = page.evaluate(FOCUS_CLASSES_JS, name)
+        require(not before["inView"] and not before["focus"],
+                f"focus ancestor: {name} does not start before focus", before)
+    require(page.evaluate(FOCUS_JS, inner),
+            "focus ancestor: the inner node took keyboard focus")
+    for name in (inner, outer):
+        wait_until(page, f"focus ancestor: focus reveals {name}", FOCUSED_JS, [name])
+        now = page.evaluate(FOCUS_CLASSES_JS, name)
+        require(now["inView"] and now["focus"],
+                f"focus ancestor: {name} carries both reveal classes", now)
+        delay = page.evaluate(ANIMATION_DELAY_JS, name)
+        require(delay.split(",")[0].strip() == "0s",
+                f"focus ancestor: {name} lost its delay", delay)
+    page.close()
+
+
 def check_without_javascript(browser, url):
     context = browser.new_context(java_script_enabled=False,
                                   viewport={"width": 800, "height": 600})
@@ -511,6 +617,8 @@ def main():
                 check_slide(browser, url, "slide-left", SLIDE_LEFT_SCROLL, 100)
                 check_slide(browser, url, "slide-edge", SLIDE_EDGE_SCROLL, 0)
                 check_tall(browser, url)
+                check_focus(browser, url)
+                check_focus_ancestor(browser, url)
                 check_without_javascript(browser, url)
                 check_reduced_motion(browser, url)
                 browser.close()
