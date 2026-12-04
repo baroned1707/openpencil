@@ -21,9 +21,9 @@ fn slides_state_their_delivery_assumptions_without_undercutting_the_floors() {
         .expect("delivery assumptions line");
     for required in [
         "projected in a room",
-        "16:9 at 1920×1080",
         "no text under 24 px",
         "read alone",
+        "speaker notes",
     ] {
         assert!(line.contains(required), "delivery line lacks {required:?}");
     }
