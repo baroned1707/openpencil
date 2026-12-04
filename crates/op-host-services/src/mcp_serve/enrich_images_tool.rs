@@ -37,8 +37,9 @@ use std::time::{Duration, Instant};
 
 use op_editor_core::{walkers, EditorCommand, EditorState, NodeId, PenNodeExt as _};
 use op_image_enrich::{
-    apply_result_with_credit, collect_targets, is_failed_image_slot_for_host, FoundImage,
-    ImageRequestMode, ImageSearchTarget, SEARCH_FAILED_PLACEHOLDER_SRC,
+    apply_result_with_credit, collect_targets, is_failed_image_slot_for_host, is_image_fallback,
+    retry_reset_node, FoundImage, ImageRequestMode, ImageSearchTarget,
+    SEARCH_FAILED_PLACEHOLDER_SRC,
 };
 use op_mcp::{McpTool, ToolErrorCode, ToolOutcome};
 
@@ -401,6 +402,7 @@ pub(crate) fn run_enrich_sync(
                 state,
                 &target.node_id,
                 &FoundImage::from(SEARCH_FAILED_PLACEHOLDER_SRC),
+                None,
                 &mut run.commands,
             );
             acted.push(target.node_id);
@@ -418,7 +420,11 @@ pub(crate) fn run_enrich_sync(
     for (target, attempt) in searchable.into_iter().zip(attempts) {
         if let ImageSearchAttempt::Completed(found) = attempt {
             let found = found.unwrap_or_else(|| FoundImage::from(SEARCH_FAILED_PLACEHOLDER_SRC));
-            record_apply(state, &target.node_id, &found, &mut run.commands);
+            // A slot left as a fallback tile by an earlier call goes back to
+            // its pre-fallback state first, as the CLI retry does, so a
+            // successful retry carries no fallback name, `explain` or tile.
+            let tile = restore_fallback_for_retry(state, &target);
+            record_apply(state, &target.node_id, &found, tile, &mut run.commands);
             acted.push(target.node_id);
         }
     }
@@ -470,6 +476,23 @@ fn collect_subtree_ids(node: &PenNode, out: &mut std::collections::HashSet<Strin
     }
 }
 
+/// Put a fallback-tile target back into the slot it was made from, in place,
+/// and return the tile it replaced. Other nodes (and `Generate` slots, which
+/// are never retried as a stock search) are left alone and give `None`.
+fn restore_fallback_for_retry(
+    state: &mut EditorState,
+    target: &ImageSearchTarget,
+) -> Option<PenNode> {
+    let node = walkers::find_node_mut(state.active_children_mut(), &target.node_id)?;
+    if target.mode == ImageRequestMode::Generate || !is_image_fallback(node) {
+        return None;
+    }
+    let tile = node.clone();
+    *node = retry_reset_node(&tile, target.mode);
+    state.mark_document_changed();
+    Some(tile)
+}
+
 /// Land `found` on `node_id` through the shared `apply_result_with_credit`,
 /// then record the change as a `PatchNodeData` carrying exactly the top-level
 /// keys that changed — so the host's replay of the batch reproduces the
@@ -477,16 +500,29 @@ fn collect_subtree_ids(node: &PenNode, out: &mut std::collections::HashSet<Strin
 /// top-level key of the node (`imageCredit`), so it travels in the same patch
 /// as the url and lands in the same undo step; a credit that was REMOVED is
 /// sent as `null`, because the shallow merge would otherwise keep it.
+///
+/// `tile` is the fallback tile [`restore_fallback_for_retry`] replaced in
+/// `state`: the patch is then the difference from that tile (which is what
+/// the live document still holds), with every key the tile had and the result
+/// lacks sent as `null`. If the write does not land, the tile is put back.
 fn record_apply(
     state: &mut EditorState,
     node_id: &NodeId,
     found: &FoundImage,
+    tile: Option<PenNode>,
     commands: &mut Vec<EditorCommand>,
 ) {
-    let Some(before) = walkers::find_node(state.active_children(), node_id).cloned() else {
+    let Some(current) = walkers::find_node(state.active_children(), node_id).cloned() else {
         return;
     };
+    let before = tile.clone().unwrap_or(current);
     if !apply_result_with_credit(state, node_id, &found.url, found.credit.as_ref()) {
+        if let (Some(tile), Some(node)) = (
+            tile,
+            walkers::find_node_mut(state.active_children_mut(), node_id),
+        ) {
+            *node = tile;
+        }
         return;
     }
     // The image is applied: report it to a provider that asks for that
@@ -515,6 +551,16 @@ fn record_apply(
     }
     if before_obj.contains_key(IMAGE_CREDIT_KEY) && !after_obj.contains_key(IMAGE_CREDIT_KEY) {
         patch.insert(IMAGE_CREDIT_KEY.into(), serde_json::Value::Null);
+    }
+    if tile.is_some() {
+        // The tile had keys (children, layout, ...) the restored slot does
+        // not: a shallow merge keeps them unless they are sent as `null`.
+        for key in before_obj
+            .keys()
+            .filter(|key| !after_obj.contains_key(*key))
+        {
+            patch.insert(key.clone(), serde_json::Value::Null);
+        }
     }
     if patch.is_empty() {
         return;

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::style::PenFill;
-use op_editor_core::{EditorCommand, EditorState, NodeId};
+use op_editor_core::{EditorCommand, EditorState, NodeId, PenNodeExt as _};
 use op_image_enrich::{FoundImage, ImageCredit, ImageSearchTarget};
 use op_mcp::{McpTool, ToolOutcome};
 
@@ -521,3 +521,171 @@ fn enrich_images_without_a_credit_clears_a_stale_one_on_the_live_state() {
     assert!(live.apply(EditorCommand::Batch { commands }));
     assert_eq!(credit_of(&live, "slot"), None);
 }
+
+/// Run the tool once against `live` and return the summary JSON text plus the
+/// batch commands (empty when the call wrote nothing).
+fn call_tool(live: &EditorState, backend: StubBackend) -> (String, Vec<EditorCommand>) {
+    let tool = EnrichImagesTool::for_test(live, Arc::new(backend));
+    match tool.call(&BTreeMap::new()) {
+        ToolOutcome::OkJsonWithCommand(json, EditorCommand::Batch { commands }) => (json, commands),
+        ToolOutcome::OkJson(json) => (json, Vec::new()),
+        other => panic!("unexpected outcome: {other:?}"),
+    }
+}
+
+/// Apply one call's writes to the live state, the way the host does.
+fn land(live: &mut EditorState, commands: Vec<EditorCommand>) {
+    if !commands.is_empty() {
+        assert!(live.apply(EditorCommand::Batch { commands }));
+    }
+}
+
+fn explain_of(state: &EditorState, id: &str) -> Option<String> {
+    find(state.active_children(), id).and_then(|node| node.base().explain.clone())
+}
+
+fn name_of(state: &EditorState, id: &str) -> Option<String> {
+    find(state.active_children(), id).and_then(|node| node.base().name.clone())
+}
+
+fn picture_of(state: &EditorState, id: &str) -> Option<String> {
+    find(state.active_children(), id)
+        .and_then(|node| op_editor_core::node_image_source(node).into_iter().next())
+        .map(str::to_string)
+}
+
+#[test]
+fn a_successful_retry_of_a_fallback_tile_restores_the_node_and_counts_resolved() {
+    // (fixture, node id, original name, query, calls to the Generate slot that
+    // can never resolve and so stays `failed` on every call)
+    for (fixture, id, name, query, permanent_failures) in [
+        (MIXED_FIXTURE, "photo", "Hero", "mountain lake", 1),
+        (EMPTY_FILL_FIXTURE, "slot", "Banner", "forest trail", 0),
+    ] {
+        let mut live = load(fixture);
+        let original_explain = explain_of(&live, id);
+
+        // Call 1: the search finds nothing, so the slot becomes a fallback tile.
+        let (first, commands) = call_tool(&live, StubBackend::default());
+        assert_eq!(summary_of(&first).failed, 1 + permanent_failures, "{id}");
+        land(&mut live, commands);
+        assert_eq!(
+            name_of(&live, id).as_deref(),
+            Some(format!("{name} (image fallback)").as_str()),
+            "{id}: fixture must reach the fallback state"
+        );
+        assert!(explain_of(&live, id).is_some_and(|e| e.starts_with("image fallback")));
+
+        // Call 2: the same slot is retried and the image lands.
+        let backend = StubBackend::with(query, "data:image/png;base64,AA==");
+        let (second, commands) = call_tool(&live, backend);
+        let summary = summary_of(&second);
+        assert_eq!(summary.failed, permanent_failures, "{id}: {second}");
+        assert_eq!(summary.unresolved, 0, "{id}: {second}");
+        assert_eq!(
+            summary.resolved,
+            summary.targets - permanent_failures,
+            "{id}"
+        );
+        land(&mut live, commands);
+
+        assert_eq!(
+            name_of(&live, id).as_deref(),
+            Some(name),
+            "{id}: name restored"
+        );
+        assert_eq!(
+            explain_of(&live, id),
+            original_explain,
+            "{id}: explain restored"
+        );
+        assert_eq!(
+            picture_of(&live, id).as_deref(),
+            Some("data:image/png;base64,AA=="),
+            "{id}: the image landed"
+        );
+        assert!(
+            !is_image_fallback_node(&live, id),
+            "{id}: no longer a fallback tile"
+        );
+
+        // An image slot ends exactly as a slot that never failed. A frame
+        // with an image fill comes back as an image node (the shared restore
+        // keeps no record of the original type, same as the CLI), so only
+        // the picture is compared there.
+        if id == "photo" {
+            let mut fresh = load(fixture);
+            let backend = StubBackend::with(query, "data:image/png;base64,AA==");
+            let (_, commands) = call_tool(&fresh, backend);
+            land(&mut fresh, commands);
+            assert_eq!(
+                serde_json::to_value(find(live.active_children(), id).unwrap()).unwrap(),
+                serde_json::to_value(find(fresh.active_children(), id).unwrap()).unwrap(),
+                "{id}: the retried slot matches a slot that never failed"
+            );
+        }
+    }
+}
+
+fn is_image_fallback_node(state: &EditorState, id: &str) -> bool {
+    find(state.active_children(), id).is_some_and(op_image_enrich::is_image_fallback)
+}
+
+#[test]
+fn a_retry_that_fails_again_keeps_the_fallback_tile_and_counts_failed() {
+    let mut live = load(MIXED_FIXTURE);
+    let (_, commands) = call_tool(&live, StubBackend::default());
+    land(&mut live, commands);
+    let after_first = serde_json::to_value(find(live.active_children(), "photo").unwrap()).unwrap();
+
+    // Call 2 finds nothing again.
+    let (second, commands) = call_tool(&live, StubBackend::default());
+    let summary = summary_of(&second);
+    assert_eq!(
+        (summary.targets, summary.failed, summary.resolved),
+        (2, 2, 0)
+    );
+    assert_eq!(summary.unresolved, 0);
+    land(&mut live, commands);
+
+    let after_second =
+        serde_json::to_value(find(live.active_children(), "photo").unwrap()).unwrap();
+    assert_eq!(after_second, after_first, "the fallback tile is unchanged");
+    assert!(is_image_fallback_node(&live, "photo"));
+    assert_eq!(
+        name_of(&live, "photo").as_deref(),
+        Some("Hero (image fallback)")
+    );
+}
+
+#[test]
+fn a_call_without_a_previous_fallback_node_is_byte_identical() {
+    // Pinned from the behaviour before the retry-restore change: the summary
+    // text and the exact patch for a plain first call.
+    let live = load(MIXED_FIXTURE);
+    let backend = StubBackend::with("mountain lake", "data:image/png;base64,AA==");
+    let (json, commands) = call_tool(&live, backend);
+    assert_eq!(
+        json,
+        r#"{"targets":2,"resolved":1,"failed":1,"unresolved":0}"#
+    );
+    let patches: Vec<String> = commands
+        .iter()
+        .filter_map(|command| match command {
+            EditorCommand::PatchNodeData {
+                node_id,
+                patch_json,
+                page_id,
+            } => Some(format!("{}|{patch_json}|{page_id:?}", node_id.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(patches, PINNED_FIRST_CALL_PATCHES);
+}
+
+/// The exact `PatchNodeData` writes of a plain first call over
+/// `MIXED_FIXTURE` (`node|patch|page_id`), recorded before the retry fix.
+const PINNED_FIRST_CALL_PATCHES: [&str; 2] = [
+    r##"art|{"type":"frame","name":"Art (image fallback)","explain":"image fallback: media {\"imageSearchQuery\":null,\"imagePrompt\":\"paint a moonlit forest\",\"imageRequestMode\":\"generate\",\"originalExplain\":null}","layout":"vertical","justifyContent":"center","alignItems":"center","fill":[{"type":"solid","color":"$--muted"}],"children":[{"type":"icon_font","id":"art-image-fallback-icon","name":"Image fallback icon","iconFontName":"image","iconFontFamily":"lucide","width":30.0,"height":30.0,"fill":[{"type":"solid","color":"$--muted-foreground"}]},{"type":"text","id":"art-image-fallback-caption","name":"Image fallback caption","width":"fill_container","height":"fit_content","content":"Paint a moonlit forest","fontSize":12.0,"textAlign":"center","textGrowth":"fixed-width","fill":[{"type":"solid","color":"$--muted-foreground"}]}]}|None"##,
+    r##"photo|{"src":"data:image/png;base64,AA=="}|None"##,
+];
