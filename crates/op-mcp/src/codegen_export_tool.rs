@@ -10,7 +10,8 @@
 //! With `anchors: true` the html and react targets also write a
 //! `data-op="<nodeId>"` attribute on each element they emit for a node, and
 //! the result carries `anchors`: the resolved bounds of those nodes (see
-//! `codegen_export_anchors`). Without it the output is unchanged.
+//! `codegen_export_anchors`) and `manifest`: a content hash per section (see
+//! `codegen_export_manifest`). Without `anchors` the output is unchanged.
 //!
 //! Target nodes, first match wins: `nodeIds` (anywhere in the document),
 //! `pageId` (that page's roots), the live selection, the active page.
@@ -19,8 +20,8 @@ use std::collections::BTreeMap;
 
 use jian_ops_schema::node::PenNode;
 use op_codegen::{
-    referenced_components, Codegen, Compose, CssVariables, Flutter, Html, React, ReactNative,
-    ReactTailwind, Svelte, SwiftUi, Vue,
+    referenced_components, AnchoredExport, Codegen, Compose, CssVariables, Flutter, Html, React,
+    ReactNative, ReactTailwind, Svelte, SwiftUi, Vue,
 };
 use op_editor_core::codegen::Framework;
 use op_editor_core::walkers::find_node;
@@ -29,6 +30,7 @@ use serde_json::{json, Map, Value};
 
 use super::codegen_export_anchors::resolve_anchors;
 use super::codegen_export_bindings::dropped_bindings_warnings;
+use super::codegen_export_manifest;
 use super::{McpTool, ToolErrorCode, ToolOutcome};
 
 /// Wire token of the variable-table-only target.
@@ -109,7 +111,7 @@ impl McpTool for CodegenExport {
         // Masters of the selection's instances, exported alongside it
         // (react-tailwind only), so their bindings are dropped too.
         let mut components: Vec<PenNode> = Vec::new();
-        let mut anchored_ids: Vec<String> = Vec::new();
+        let mut anchored: Option<AnchoredExport> = None;
         let code = match framework {
             Some(Framework::ReactTailwind) => {
                 components = referenced_components(&roots, &self.state.doc);
@@ -123,17 +125,19 @@ impl McpTool for CodegenExport {
                 generated.to_single_file()
             }
             Some(Framework::React) if anchors => {
-                let anchored = React.generate_anchored(&scoped);
-                anchored_ids = anchored.anchors;
-                anchored.code
+                let export = React.generate_anchored(&scoped);
+                let code = export.code.clone();
+                anchored = Some(export);
+                code
             }
             Some(Framework::React) => React.generate(&scoped),
             Some(Framework::Vue) => Vue.generate(&scoped),
             Some(Framework::Svelte) => Svelte.generate(&scoped),
             Some(Framework::Html) if anchors => {
-                let anchored = Html.generate_anchored(&scoped);
-                anchored_ids = anchored.anchors;
-                anchored.code
+                let export = Html.generate_anchored(&scoped);
+                let code = export.code.clone();
+                anchored = Some(export);
+                code
             }
             Some(Framework::Html) => Html.generate(&scoped),
             Some(Framework::Flutter) => Flutter.generate(&scoped),
@@ -157,10 +161,13 @@ impl McpTool for CodegenExport {
             let exported: Vec<&PenNode> = roots.iter().copied().chain(&components).collect();
             warnings = dropped_bindings_warnings(&exported);
         }
-        if anchors {
-            let resolved = resolve_anchors(&self.state, &roots, &anchored_ids);
+        if let Some(export) = &anchored {
+            let resolved = resolve_anchors(&self.state, &roots, &export.anchors);
             out["anchors"] = Value::Array(resolved.entries);
             warnings.extend(resolved.warnings);
+            let (manifest, duplicates) = codegen_export_manifest::build(export);
+            out["manifest"] = manifest.to_json();
+            warnings.extend(duplicates);
         }
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);

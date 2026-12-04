@@ -74,10 +74,6 @@ mod batch_program_test_support;
 mod batch_program_tests;
 #[cfg(test)]
 mod batch_program_update_tests;
-#[cfg(test)]
-mod document_info_credits_tests;
-#[cfg(test)]
-mod update_image_credit_tests;
 pub mod bulk_vars;
 #[cfg(test)]
 mod bulk_vars_tests;
@@ -87,6 +83,9 @@ mod codegen_export_anchors_tests;
 mod codegen_export_bindings;
 #[cfg(test)]
 mod codegen_export_bindings_tests;
+mod codegen_export_manifest;
+#[cfg(test)]
+mod codegen_export_manifest_tests;
 pub mod codegen_export_tool;
 #[cfg(test)]
 mod codegen_export_tool_tests;
@@ -115,6 +114,8 @@ pub mod design_prompt;
 #[cfg(test)]
 mod design_prompt_tests;
 pub mod design_refine_result;
+#[cfg(test)]
+mod document_info_credits_tests;
 pub mod document_save;
 #[cfg(test)]
 mod document_save_tests;
@@ -140,6 +141,8 @@ pub mod import_snapshot_tool;
 mod import_snapshot_tool_tests;
 mod insert_node_args;
 mod insert_node_data;
+#[cfg(test)]
+mod update_image_credit_tests;
 pub use insert_node_data::validate_replacement_node_data;
 pub mod json_serializer;
 pub mod lint_tools;
@@ -203,15 +206,15 @@ mod write_tools_variables;
 // Cross-cutting tests for the crate spine — stdio dispatch + parser
 // invariants + a few read-tool registry round-trips.
 #[cfg(test)]
-mod mcp_read_tests;
-#[cfg(test)]
-mod snapshot_layout_flag_tests;
-#[cfg(test)]
 mod layout_html_parity_export;
+#[cfg(test)]
+mod mcp_read_tests;
 #[cfg(test)]
 mod mcp_tests;
 #[cfg(test)]
 mod snapshot_layout_characterization_tests;
+#[cfg(test)]
+mod snapshot_layout_flag_tests;
 #[cfg(test)]
 mod snapshot_layout_page_scope_tests;
 
