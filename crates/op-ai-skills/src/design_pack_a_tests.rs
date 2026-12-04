@@ -118,6 +118,28 @@ fn the_generic_default_check_sits_in_direction_without_repeating_avoid() {
 }
 
 #[test]
+fn the_avoid_list_names_neon_cyan_glow_and_beige_grounds_with_a_yield_clause() {
+    let craft = skill_text("design-craft");
+    let avoid = craft
+        .lines()
+        .find(|line| line.starts_with("AVOID by default"))
+        .expect("AVOID paragraph");
+    for item in ["neon accents", "cyan glow on dark", "beige, cream or sand"] {
+        assert!(avoid.contains(item), "AVOID lacks {item:?}");
+    }
+    // The colour items give way to a pinned style, the slide tier and the brief.
+    for exception in [
+        "a pinned style",
+        "the slide tier's paper ground (#F2EEE2)",
+        "the user's brief",
+    ] {
+        assert!(avoid.contains(exception), "yield clause lacks {exception:?}");
+    }
+    // One list, one yield: the clause is not a second AVOID paragraph.
+    assert_eq!(craft.matches("AVOID by default").count(), 1);
+}
+
+#[test]
 fn the_brief_asks_for_a_content_inventory_before_building() {
     let brief = skill_text("design-brief");
     let inventory = brief
