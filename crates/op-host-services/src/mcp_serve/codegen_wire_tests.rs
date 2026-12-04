@@ -277,3 +277,40 @@ fn codegen_export_anchors_travel_as_a_json_boolean_and_are_in_the_schema() {
         "boolean"
     );
 }
+
+#[test]
+fn codegen_export_previous_manifest_travels_as_an_array_or_a_string_and_is_in_the_schema() {
+    let mut state = codegen_state();
+    let call = |state: &mut _, extra: &str| -> serde_json::Value {
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":73,"method":"tools/call","params":{{"name":"codegen_export","arguments":{{"framework":"html","nodeIds":"n1","anchors":true{extra}}}}}}}"#
+        );
+        serde_json::from_str(&crate::mcp_serve::tool_text(&dispatch(state, &line)))
+            .expect("result json")
+    };
+    let full = call(&mut state, "");
+    let manifest = full["manifest"].clone();
+    assert_eq!(manifest[0]["anchor"], "n1");
+
+    // As a real JSON array and as the same array inside a string.
+    for previous in [
+        manifest.to_string(),
+        serde_json::json!(manifest.to_string()).to_string(),
+    ] {
+        let delta = call(&mut state, &format!(r#","previousManifest":{previous}"#));
+        assert_eq!(delta["unchanged"], serde_json::json!(["n1"]), "{previous}");
+        assert_eq!(delta["changed"], serde_json::json!([]));
+        assert_eq!(delta["shellChanged"], false);
+        assert!(delta.get("code").is_none());
+    }
+
+    let raw = TOOL_SCHEMAS
+        .iter()
+        .find(|schema| schema.contains(r#""name":"codegen_export""#))
+        .expect("codegen_export schema");
+    let schema: serde_json::Value = serde_json::from_str(raw).expect("schema json");
+    assert_eq!(
+        schema["inputSchema"]["properties"]["previousManifest"]["type"],
+        "string"
+    );
+}
