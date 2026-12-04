@@ -24,6 +24,8 @@ mod card_corpus_tests;
 pub mod color;
 pub mod compose;
 #[cfg(test)]
+mod craft_research_topic_tests;
+#[cfg(test)]
 mod deck_corpus_tests;
 pub mod design_data;
 pub mod design_data_search;
