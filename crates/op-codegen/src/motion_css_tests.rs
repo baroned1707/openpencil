@@ -543,7 +543,8 @@ fn in_view_documents_carry_one_focus_reveal_rule_before_the_reduced_block() {
         .expect("reduced block");
     assert!(
         rule_at < reduced_at,
-        "the reduced-motion block must come last so it wins"
+        "the focus rule precedes the reduced-motion block; that block still disables \
+         the animation because the focus rule never sets `animation-name`"
     );
 }
 

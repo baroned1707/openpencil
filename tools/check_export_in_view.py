@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the HTML export of `inView` animations in a real browser.
 
-A 400 x 76800 page holds three rectangles with one opacity animation each
+A 400 x 77600 page holds three rectangles with one opacity animation each
 (0 to 1, 300 ms, linear): `visible` near the top, and `far-once` and
 `far-repeat` far below the first screen. Two more nodes sit even further down:
 `mixed-repeat` (a long `mount` animation plus a repeating `inView` one) and
@@ -9,7 +9,8 @@ A 400 x 76800 page holds three rectangles with one opacity animation each
 properties). Three more test where an animation may start: `slide-left` and
 `slide-edge` (first keyframe `translateX` off-screen) and `tall` (50 x 70000,
 over a hundred windows high). Below all of them, `focus-delayed` (a 2 s delay)
-and a `focus-outer` frame holding `focus-inner` test keyboard focus. The tool exports the document with the real HTML exporter
+a `focus-outer` frame holding `focus-inner` and a repeating `focus-repeat` (2 s
+delay) test keyboard focus. The tool exports the document with the real HTML exporter
 (`op-codegen`), serves it over http and checks, in headless Chromium:
 
   1. with the script, only the visible node has played;
@@ -23,7 +24,10 @@ and a `focus-outer` frame holding `focus-inner` test keyboard focus. The tool ex
   7. without JavaScript every node shows its authored values;
   8. with reduced motion every node shows its authored values, no animation;
   9. keyboard focus on a delayed node reveals it at once, without its delay;
- 10. keyboard focus on a nested node also reveals its animated ancestor.
+ 10. keyboard focus on a nested node also reveals its animated ancestor;
+ 11. a repeating node drops the focus reveal when it leaves the window without
+     focus, and replays with its original delay on re-entry;
+ 12. with reduced motion, keyboard focus starts no animation.
 
 No check depends on a fixed sleep: after every scroll the tool waits for the
 expected state (up to 5 s) and only then samples it.
@@ -101,7 +105,9 @@ TALL_BARELY_SCROLL = 5430
 FOCUS_Y = TALL_Y + TALL_HEIGHT + 200
 FOCUS_NESTED_Y = FOCUS_Y + 200
 FOCUS_DELAY_MS = 2000
-PAGE_HEIGHT = FOCUS_NESTED_Y + 600
+FOCUS_REPEAT_Y = FOCUS_NESTED_Y + 800
+FOCUS_REPEAT_SCROLL = FOCUS_REPEAT_Y - 200
+PAGE_HEIGHT = FOCUS_REPEAT_Y + 600
 
 DOCUMENT = {
     "version": "1.1", "formatVersion": "1.1",
@@ -146,6 +152,10 @@ DOCUMENT = {
                 node("focus-inner", 0, [
                     animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
                 ], x=0),
+            ]),
+            # A repeating delayed node: it must give up the focus reveal on leaving.
+            node("focus-repeat", FOCUS_REPEAT_Y, [
+                animation("inView", "opacity", 1, 300, False, delay_ms=FOCUS_DELAY_MS),
             ]),
         ],
     }],
@@ -566,6 +576,84 @@ def check_focus_ancestor(browser, url):
     page.close()
 
 
+UNFOCUSED_JS = """([id]) => !document.querySelector(
+  `[data-op-motion-node="${id}"]`).classList.contains('op-in-view-focus')"""
+BLUR_JS = """() => document.activeElement.blur()"""
+
+
+def check_focus_release(browser, url):
+    """A repeating node drops the focus reveal on leaving and replays with its delay."""
+    node_id, name = "focus-repeat", "op-focus-repeat-0"
+    page = browser.new_page(viewport={"width": 800, "height": 600})
+    page.goto(url)
+    wait_until(page, "focus release: the script ran", SCRIPT_RAN_JS)
+    wait_until(page, "focus release: the first observer callback arrived",
+               IN_VIEW_JS, ["visible"])
+    require(page.evaluate(FOCUS_JS, node_id),
+            "focus release: the node took keyboard focus")
+    wait_until(page, "focus release: focus reveals the node", FOCUSED_JS, [node_id])
+    scroll_to(page, FOCUS_REPEAT_SCROLL)
+    wait_until(page, "focus release: the node plays to its end", FINISHED_JS,
+               [node_id, name])
+
+    # Focus is still inside the node: leaving hides it again but keeps the
+    # focus reveal, so a focused control never sits at opacity 0.
+    scroll_to(page, 0)
+    wait_until(page, "focus release: the focused node leaves", OUT_OF_VIEW_JS, [node_id])
+    held = page.evaluate(FOCUS_CLASSES_JS, node_id)
+    require(held["focus"], "focus release: a node holding focus keeps the reveal", held)
+
+    page.evaluate(BLUR_JS)
+    scroll_to(page, FOCUS_REPEAT_SCROLL)
+    wait_until(page, "focus release: the node re-enters", IN_VIEW_JS, [node_id])
+    scroll_to(page, 0)
+    wait_until(page, "focus release: the node leaves again", OUT_OF_VIEW_JS, [node_id])
+    wait_until(page, "focus release: leaving without focus drops the reveal",
+               UNFOCUSED_JS, [node_id])
+    wait_until(page, "focus release: the animation is back at its start",
+               AT_START_JS, [node_id, name])
+    delay = page.evaluate(ANIMATION_DELAY_JS, node_id)
+    require(delay.split(",")[0].strip() == "2s",
+            "focus release: the original delay is back after leaving", delay)
+
+    page.evaluate("""([id, name]) => {
+      const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+      const found = element.getAnimations().find((a) => a.animationName === name);
+      window.__replayed = false;
+      found.finished.then(() => { window.__replayed = true; });
+    }""", [node_id, name])
+    scroll_to(page, FOCUS_REPEAT_SCROLL)
+    wait_until(page, "focus release: the node re-enters again", IN_VIEW_JS, [node_id])
+    wait_until(page, "focus release: the animation replays to its end",
+               "() => window.__replayed === true")
+    played = animation_state(page, node_id, name)
+    require(played["time"] >= FOCUS_DELAY_MS + 300,
+            "focus release: the replay waited for the original delay", played)
+    page.close()
+
+
+def check_focus_reduced_motion(browser, url):
+    """With reduced motion, keyboard focus starts no animation."""
+    node_id = "focus-delayed"
+    context = browser.new_context(reduced_motion="reduce",
+                                  viewport={"width": 800, "height": 600})
+    page = context.new_page()
+    page.goto(url)
+    wait_until(page, "focus reduced motion: the script ran", SCRIPT_RAN_JS)
+    wait_until(page, "focus reduced motion: the first observer callback arrived",
+               IN_VIEW_JS, ["visible"])
+    require(page.evaluate(FOCUS_JS, node_id),
+            "focus reduced motion: the node took keyboard focus")
+    wait_until(page, "focus reduced motion: focus reaches the node", FOCUSED_JS, [node_id])
+    now = page.evaluate(STATE_JS, node_id)
+    running = page.evaluate(
+        """(id) => document.querySelector(`[data-op-motion-node="${id}"]`)
+          .getAnimations().filter((a) => a.playState === 'running').length""", node_id)
+    require(now["animationName"] == "none" and running == 0,
+            "focus reduced motion: focus starts no animation", {"state": now, "running": running})
+    context.close()
+
+
 def check_without_javascript(browser, url):
     context = browser.new_context(java_script_enabled=False,
                                   viewport={"width": 800, "height": 600})
@@ -619,6 +707,8 @@ def main():
                 check_tall(browser, url)
                 check_focus(browser, url)
                 check_focus_ancestor(browser, url)
+                check_focus_release(browser, url)
+                check_focus_reduced_motion(browser, url)
                 check_without_javascript(browser, url)
                 check_reduced_motion(browser, url)
                 browser.close()

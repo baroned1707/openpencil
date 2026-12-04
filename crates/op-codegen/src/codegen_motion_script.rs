@@ -21,6 +21,8 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
   document.documentElement.classList.add('op-in-view-js');
   function start() {
     var elements = document.querySelectorAll('[data-op-in-view]');
+    // Without IntersectionObserver every node is shown at once, so the focus
+    // listener below is attached only when the observer exists.
     if (!('IntersectionObserver' in window)) {
       for (var i = 0; i < elements.length; i++) elements[i].classList.add('op-in-view');
       return;
@@ -85,6 +87,10 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           // animation still running when the node leaves stays paused and
           // resumes on re-entry; a finished one stays finished.
           element.classList.remove('op-in-view');
+          // A repeat node gives up its focus reveal (and with it the dropped
+          // delay) so the next entry replays as authored; a once node keeps it,
+          // or it would freeze mid-animation. A node holding focus keeps it.
+          if (element.getAttribute('data-op-in-view') === 'repeat' && !element.contains(document.activeElement)) element.classList.remove('op-in-view-focus');
           if (typeof element.getAnimations === 'function') {
             var names = (element.getAttribute('data-op-in-view-repeat') || '').split(' ');
             element.getAnimations().forEach(function (animation) {
@@ -133,6 +139,25 @@ mod tests {
 
     #[test]
     fn the_script_uses_the_focus_class_the_stylesheet_declares() {
-        assert!(IN_VIEW_SCRIPT.contains(codegen_motion_css::IN_VIEW_FOCUS_CLASS));
+        // Quoted, so a renamed class cannot hide inside a longer one such as
+        // `op-in-view-focus-x`; the script writes the class as a string literal.
+        let quoted = format!("'{}'", codegen_motion_css::IN_VIEW_FOCUS_CLASS);
+        assert!(IN_VIEW_SCRIPT.contains(&quoted));
+    }
+
+    #[test]
+    fn a_repeat_node_loses_the_focus_class_when_it_leaves_unless_focus_is_inside() {
+        let release = "if (element.getAttribute('data-op-in-view') === 'repeat' && \
+!element.contains(document.activeElement)) \
+element.classList.remove('op-in-view-focus');";
+        let leave = IN_VIEW_SCRIPT
+            .find("element.classList.remove('op-in-view');")
+            .expect("leave branch");
+        let release_at = IN_VIEW_SCRIPT.find(release).expect("focus class release");
+        assert!(leave < release_at, "release belongs in the leave branch");
+        assert_eq!(
+            IN_VIEW_SCRIPT.matches("remove('op-in-view-focus')").count(),
+            1
+        );
     }
 }
