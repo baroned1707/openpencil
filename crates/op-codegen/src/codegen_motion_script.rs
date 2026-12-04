@@ -112,7 +112,27 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
     }
     window.addEventListener('resize', sync);
     for (var q = 0; q < pairs.length; q++) observer.observe(pairs[q].probe);
+    // A focused control must be visible at once: reveal it and every animated
+    // ancestor (an invisible container would still hide it), ignoring delays.
+    document.addEventListener('focusin', function (event) {
+      for (var node = event.target; node && node.nodeType === 1; node = node.parentNode) {
+        if (node.hasAttribute('data-op-in-view')) {
+          node.classList.add('op-in-view');
+          node.classList.add('op-in-view-focus');
+        }
+      }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_script_uses_the_focus_class_the_stylesheet_declares() {
+        assert!(IN_VIEW_SCRIPT.contains(codegen_motion_css::IN_VIEW_FOCUS_CLASS));
+    }
+}

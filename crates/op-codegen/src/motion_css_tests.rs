@@ -552,3 +552,22 @@ fn documents_without_in_view_animations_have_no_focus_rule() {
     let html = export(HERO); // mount animation only
     assert!(!style_block(&html).contains("op-in-view-focus"));
 }
+
+/// Text inside the exported `<script>` element.
+fn script_block(html: &str) -> &str {
+    let start = html.find("<script>\n").expect("script block") + "<script>\n".len();
+    let end = html[start..].find("</script>").expect("script close") + start;
+    &html[start..end]
+}
+
+#[test]
+fn the_script_reveals_the_focused_node_and_its_animated_ancestors() {
+    let html = export(IN_VIEW);
+    let script = script_block(&html);
+    assert!(
+        script.contains("addEventListener('focusin'"),
+        "listener missing"
+    );
+    assert!(script.contains("op-in-view-focus"));
+    assert!(script.contains("node.parentNode"), "ancestor walk missing");
+}
