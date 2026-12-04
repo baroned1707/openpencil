@@ -53,18 +53,25 @@ fn deck_words_load_the_slide_guidance_and_a_sales_pitch_does_not() {
 }
 
 #[test]
-fn staggered_reveals_carry_numeric_defaults_with_a_total_cap() {
+fn staggered_reveals_use_our_own_preset_values_and_the_lint_cap() {
     let text = skill_text("interactivity");
+    let flat = text.replace('\n', " ");
     for required in [
-        "`translateY` 12–24 px",
-        "`durationMs` 450–650",
-        "50–90 ms between siblings",
-        "last sibling's `delayMs` at about 600",
+        "`translateY` 12–16 px to 0",
+        "`durationMs` 300–400",
+        "about 60 ms between siblings",
+        "`delayMs` at most 600",
+        "`delayMs` 0 / 60 / 120 / 180 / 240 / 300",
+        "Animate only the first ~6 siblings and show the rest at once",
     ] {
-        assert!(text.contains(required), "stagger rule lacks {required:?}");
+        assert!(flat.contains(required), "stagger rule lacks {required:?}");
     }
-    // The mount fade-up keeps its own, shorter range.
+    // The mount fade-up keeps its own range.
     assert!(text.contains("200–500 ms `mount` fade-up"));
+    // The old ranges are gone.
+    for old in ["12–24", "450–650", "50–90"] {
+        assert!(!text.contains(old), "old range {old} is still there");
+    }
 }
 
 #[test]
