@@ -41,9 +41,11 @@ const CSS_VARIABLES: &str = "css-variables";
 const DEFAULT_TARGET: &str = "react-tailwind";
 
 pub struct CodegenExport {
-    // The whole state, not only the document: anchor bounds come from the
-    // layout scene, which depends on the active theme.
+    // The whole state when anchors may be asked for (their bounds come from
+    // the layout scene, which depends on the active theme), else only the
+    // document in a fresh state.
     state: EditorState,
+    has_layout_state: bool,
     active_page: usize,
     selection: Vec<String>,
 }
@@ -58,8 +60,28 @@ pub fn codegen_export_targets() -> Vec<&'static str> {
 }
 
 pub fn codegen_export_snapshot(state: &EditorState) -> CodegenExport {
+    snapshot(state, true)
+}
+
+/// A snapshot for one call: only the document is cloned unless the call asks
+/// for `anchors` (or its arguments are not known, as when the whole tool
+/// catalog is listed). The result is the same either way.
+pub fn codegen_export_snapshot_for_call(
+    state: &EditorState,
+    arguments: Option<&BTreeMap<String, String>>,
+) -> CodegenExport {
+    let anchors = arguments.is_none_or(|args| anchors_requested(args).unwrap_or(true));
+    snapshot(state, anchors)
+}
+
+fn snapshot(state: &EditorState, with_layout_state: bool) -> CodegenExport {
     CodegenExport {
-        state: state.clone(),
+        state: if with_layout_state {
+            state.clone()
+        } else {
+            EditorState::from_document(state.doc.clone())
+        },
+        has_layout_state: with_layout_state,
         active_page: state.ui.active_page_index,
         selection: state
             .selection
@@ -99,6 +121,14 @@ impl McpTool for CodegenExport {
             return ToolOutcome::Err(
                 ToolErrorCode::InvalidArgument,
                 format!("anchors is supported for the html and react targets only, not {target:?}"),
+            );
+        }
+        if anchors && !self.has_layout_state {
+            return ToolOutcome::Err(
+                ToolErrorCode::Internal,
+                "this codegen_export snapshot was built without layout state, so it cannot \
+                 resolve anchors"
+                    .into(),
             );
         }
         let previous = match previous_manifest(args, anchors) {

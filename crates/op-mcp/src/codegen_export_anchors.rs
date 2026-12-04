@@ -6,7 +6,7 @@
 //! `snapshot_layout` reads, in document px, relative to the top-left corner of
 //! the export root that contains the node (so each export root is at 0, 0).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{LayoutScene, SceneNode};
@@ -59,7 +59,18 @@ pub(crate) fn resolve_anchors(
         entries: Vec::with_capacity(anchored.len()),
         warnings: Vec::new(),
     };
+    // A node exported both as a root and inside another root (or listed
+    // twice) has several elements with the same id. Its bounds can be
+    // relative to only one root: the first that holds it.
+    let mut seen = BTreeSet::new();
+    let mut repeated: Vec<&str> = Vec::new();
     for id in anchored {
+        if !seen.insert(id.as_str()) {
+            if !repeated.contains(&id.as_str()) {
+                repeated.push(id);
+            }
+            continue;
+        }
         let Some([x, y, width, height]) = bounds.get(id).copied() else {
             resolved
                 .warnings
@@ -78,7 +89,26 @@ pub(crate) fn resolve_anchors(
         entry.insert("height".into(), js_number(height));
         resolved.entries.push(Value::Object(entry));
     }
+    if !repeated.is_empty() {
+        resolved.warnings.push(repeated_warning(&repeated));
+    }
     resolved
+}
+
+/// At most this many repeated ids are named in the warning.
+const REPEATED_NAMED: usize = 5;
+
+fn repeated_warning(repeated: &[&str]) -> String {
+    let named = repeated[..repeated.len().min(REPEATED_NAMED)].join(", ");
+    let more = match repeated.len().saturating_sub(REPEATED_NAMED) {
+        0 => String::new(),
+        rest => format!(" and {rest} more"),
+    };
+    format!(
+        "{named}{more} appear more than once in the export (a node that is both an export root \
+         and inside another root, or listed twice): each is anchored once, with its bounds \
+         relative to the first root that holds it"
+    )
 }
 
 /// Index of the page whose tree holds `root` (0 for a document without pages).

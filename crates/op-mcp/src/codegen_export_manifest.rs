@@ -125,7 +125,11 @@ pub(crate) fn parse_previous(raw: &str) -> Result<Previous, String> {
             ));
         };
         if anchor == SHELL_ANCHOR {
-            previous.shell_hash = Some(hash.to_string());
+            if previous.shell_hash.replace(hash.to_string()).is_some() {
+                return Err(
+                    "previousManifest lists the shell entry (empty anchor) more than once".into(),
+                );
+            }
         } else if previous
             .sections
             .insert(anchor.to_string(), hash.to_string())

@@ -267,6 +267,10 @@ fn a_malformed_previous_manifest_is_an_invalid_argument() {
             r#"[{"anchor":"a","contentHash":"1"},{"anchor":"a","contentHash":"2"}]"#,
             "more than once",
         ),
+        (
+            r#"[{"anchor":"","contentHash":"1"},{"anchor":"","contentHash":"2"}]"#,
+            "more than once",
+        ),
     ];
     for (raw, expected) in bad {
         match call(

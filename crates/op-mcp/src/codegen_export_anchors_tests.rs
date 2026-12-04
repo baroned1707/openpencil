@@ -301,3 +301,33 @@ fn an_anchored_id_without_scene_bounds_is_named_in_a_warning_not_listed() {
         ["anchor no-such-node has no resolved bounds"]
     );
 }
+
+#[test]
+fn a_node_exported_as_a_root_and_inside_another_root_is_anchored_once_with_a_warning() {
+    let out = json(call(
+        &state(),
+        &[
+            ("framework", "html"),
+            ("nodeIds", "page,inner"),
+            ("anchors", "true"),
+        ],
+    ));
+    // `inner` has two elements (inside `page`, and as a root) but one anchor:
+    // the bounds relative to the first root that holds it, `page`.
+    let inner: Vec<_> = bounds(&out)
+        .into_iter()
+        .filter(|entry| entry.0 == "inner")
+        .collect();
+    assert_eq!(inner, vec![("inner".to_string(), 0.0, 60.0, 100.0, 40.0)]);
+    let i1 = bounds(&out)
+        .into_iter()
+        .filter(|entry| entry.0 == "i1")
+        .count();
+    assert_eq!(i1, 1);
+    // One warning names the repeated nodes (the root and its descendants).
+    let warnings = out["warnings"].as_array().expect("warnings");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let warning = warnings[0].as_str().unwrap();
+    assert!(warning.contains("inner, i1, i2"), "{warning}");
+    assert!(warning.contains("more than once"), "{warning}");
+}

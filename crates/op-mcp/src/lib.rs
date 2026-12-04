@@ -239,7 +239,10 @@ pub use bulk_vars::{
     apply_design_system_snapshot, get_variables_snapshot, set_themes_snapshot,
     set_variables_snapshot, GetVariables, SetThemes, SetVariables,
 };
-pub use codegen_export_tool::{codegen_export_snapshot, codegen_export_targets, CodegenExport};
+pub use codegen_export_tool::{
+    codegen_export_snapshot, codegen_export_snapshot_for_call, codegen_export_targets,
+    CodegenExport,
+};
 pub use codegen_tools::{
     codegen_assemble_snapshot, codegen_clean_snapshot, codegen_plan_snapshot,
     codegen_submit_chunk_snapshot, CodegenAssemble, CodegenClean, CodegenPlan, CodegenSubmitChunk,

@@ -24,7 +24,7 @@ use op_mcp::{
     add_node_effect_snapshot, add_page_snapshot, align_selected_snapshot,
     apply_design_system_snapshot, batch_design_snapshot, batch_get_snapshot,
     clear_selection_snapshot, codegen_assemble_snapshot, codegen_clean_snapshot,
-    codegen_export_snapshot, codegen_plan_snapshot, codegen_submit_chunk_snapshot,
+    codegen_export_snapshot_for_call, codegen_plan_snapshot, codegen_submit_chunk_snapshot,
     conversion_status_snapshot, copy_node_snapshot, copy_selected_snapshot, count_nodes_snapshot,
     create_component_snapshot, create_variable_snapshot, cut_selected_snapshot,
     cycle_active_axis_value_snapshot, debug_tools_enabled, delete_component_snapshot,
