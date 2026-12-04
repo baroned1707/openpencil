@@ -1,61 +1,67 @@
 ---
 name: make-responsive
-description: Fix a layout that breaks at some width - find the first failing width, measure the overflow, find the rule that wins, change the constraint before adding a breakpoint
+description: Fix a design or page that breaks at some width - probe on a copy, measure what overflows, find the setting that decides the size, repair the constraint, report the widths checked
 phase: [planning]
 trigger:
-  keywords: [make responsive, make it responsive, make this responsive, fix responsive, fix the responsive, responsive bug, responsive issue, layout breaks, layout breaks on mobile]
+  flags: [responsiveTopicOnly]
 priority: 20
 budget: 1200
 category: knowledge
 ---
 
-# Making a layout hold at every width
+# Fixing a layout that breaks at some width
 
-Use this when a page or screen breaks at some width, or has to be adapted to
-other widths. Work from measurements, one width at a time, never from a guess
-at the cause.
+Read this with `get_guidelines` topic `responsive` when a screen or page falls
+apart at some width, or has to work at more widths than it was drawn for. The
+rule of the job: measure first, and leave the user's design the size it had.
 
-## 1. Find the first width where it breaks
+## Set up a safe probe
 
-Walk down from the design width in fixed steps: 1440, 1024, 768, 480, 390, 320.
-When one step fails and the step above passed, bisect between the two until you
-know the first failing width. That width points at the constraint that gave out;
-a break at 320 alone is usually a symptom of a rule that already failed higher
-up.
+Resizing a frame to test it changes the design. Duplicate the frame and probe
+the copy, or write down the original width and restore it before you finish.
+Delete the copy once the fix is applied to the original.
 
-## 2. Measure the overflow
+## Reproduce
 
-- In a browser, at that width, compare `document.documentElement.scrollWidth`
-  with `clientWidth`. Equal means nothing overflows the page. Larger means
-  something does: list the elements whose `getBoundingClientRect().right`
-  exceeds `clientWidth` and start with the right-most. Repeat the comparison on
-  a container whose content looks cut off.
-- On an OpenPencil canvas, resize the frame to that width and read
-  `snapshot_layout`: a node flagged `clipped` or `collapsed`, or a child whose
-  bounds leave its parent's, is the overflow.
+Try a ladder of widths: 1440, 1024, 768, 480, 390, 320. Note pass or fail for
+each. When two neighbours disagree, test the midpoint, and repeat until you
+know the widest width that fails. That width is the one to explain; a failure
+at 320 alone is often the late effect of a constraint that broke earlier.
 
-## 3. Find the rule that wins
+## Measure
 
-Read what actually sets the culprit's width, not what you expect to set it.
-- In code, list the declarations that apply and which one wins by specificity,
-  order or an inline style. Usual suspects: a fixed `width` or `min-width`, a
-  flex or grid child that cannot shrink (`min-width: auto`), `white-space:
-  nowrap`, a media query that applies later than you think.
-- On the canvas, read the node's size mode (fixed number, `fill_container`,
-  `fit_content`), its layout direction, wrap and padding.
+- Canvas (the default path): resize the copy, then read `snapshot_layout`. A
+  node flagged `clipped` or `collapsed` is a hit, and so is a child whose
+  right edge lies beyond its parent's.
+- Browser (only when you can open the page, for example an HTML export): an
+  element whose `scrollWidth` exceeds its `clientWidth` is overflowing. Find
+  the innermost such element; the right-most box inside it is the offender.
 
-## 4. Fix the constraint before adding a breakpoint
+## Diagnose
 
-Prefer a change that makes the layout fluid: drop the fixed width, let the child
-shrink (`min-width: 0`), allow wrapping (`flex-wrap`, a grid with `minmax`),
-size with `max-width`, percentages or `clamp()`; on the canvas use
-`fill_container` and wrapping rows instead of numbers. Add a breakpoint only
-when the structure itself has to change (three columns to one), and set it at
-the width found in step 1, not at a device name.
+Ask what decides the offender's width, and read it rather than assuming.
+- Canvas: its size mode (fixed number, `fill_container` or `fit_content`),
+  its parent's layout direction and wrap, padding, and any fixed-width sibling.
+- Code: which declaration wins, a fixed `width` or `min-width`, a flex or grid
+  child that cannot shrink, `white-space: nowrap`, or an inline style.
 
-## 5. Re-check and report
+## Repair the constraint
 
-After each fix repeat the sweep, including the widths above the one you changed:
-a fix for 390 must not break 1024. End with a short report: the widths checked
-and the result at each, the first failing width, the rule that caused it, the
-change you made, and any width you did not check.
+Change what makes the size rigid before touching structure: fixed number to
+`fill_container`, a row that needs `wrap`, a column that should stack, an
+oversized image given a maximum width. In code, let the child shrink, wrap or
+size by a ratio. A fix that works at the failing width must be re-tested at
+the others.
+
+## Add a breakpoint only if the structure must change
+
+Three columns that cannot become two is a structural change. On the canvas, a
+width-specific variant of a screen is a second top-level frame with the same
+`screen` path and a `breakpoint` of `minWidth` / `maxWidth`; pick the range
+from the failing width you found, not from a device name. If a constraint fix
+is enough, skip the variant.
+
+## Report
+
+List every width you checked with its result, the widest failing width, the
+setting that caused it, what you changed, and the widths you did not check.

@@ -75,49 +75,55 @@ fn staggered_reveals_use_our_own_preset_values_and_the_lint_cap() {
 }
 
 #[test]
-fn make_responsive_is_a_topic_only_planning_skill_with_the_measuring_steps() {
-    use crate::{resolve_skills, Phase, ResolveOptions, SkillCategory};
+fn make_responsive_is_reachable_only_through_its_topic_and_runs_safely() {
+    use crate::{
+        guideline_for_surface, resolve_skills, Phase, PromptSurface, ResolveOptions, SkillCategory,
+    };
     let skill = get_skill_by_name("make-responsive").expect("make-responsive registered");
     assert_eq!(skill.meta.category, SkillCategory::Knowledge);
-    assert_eq!(skill.meta.phase, vec![Phase::Planning]);
-    for required in [
-        "first width where it breaks",
-        "scrollWidth",
-        "clientWidth",
-        "Find the rule that wins",
-        "Fix the constraint before adding a breakpoint",
-        "the widths checked",
-        "`snapshot_layout`",
+    // Never auto-loaded in any phase, however clear the request.
+    for phase in [
+        Phase::Planning,
+        Phase::Generation,
+        Phase::Validation,
+        Phase::Maintenance,
     ] {
-        assert!(skill.content.contains(required), "lacks {required:?}");
+        for prompt in [
+            "make this responsive",
+            "fix the responsive bug: the layout breaks on mobile",
+            "design a responsive landing page",
+        ] {
+            let context = resolve_skills(phase, prompt, &ResolveOptions::default());
+            assert!(
+                context
+                    .skills
+                    .iter()
+                    .all(|loaded| loaded.meta.name != "make-responsive"),
+                "make-responsive auto-loaded for {phase:?} / {prompt:?}"
+            );
+        }
+    }
+    // The topic serves it on both surfaces.
+    for surface in [PromptSurface::InApp, PromptSurface::Mcp] {
+        let text = guideline_for_surface("responsive", surface).expect("responsive topic");
+        assert!(text.contains("Fixing a layout that breaks at some width"));
+    }
+    for required in [
+        "Duplicate the frame",
+        "restore it before you finish",
+        "`snapshot_layout`",
+        "`clipped` or `collapsed`",
+        "`scrollWidth` exceeds its `clientWidth`",
+        "only when you can open the page",
+        "`breakpoint` of `minWidth` / `maxWidth`",
+        "the widths you did not check",
+    ] {
+        let flat = skill.content.replace('\n', " ");
+        assert!(
+            flat.contains(required) || skill.content.contains(required),
+            "lacks {required:?}"
+        );
     }
     // In-app text never names a tool the loop lacks.
     assert!(!skill.content.contains("finalize_design"));
-    // It never reaches the design loop (generation phase), whatever the prompt.
-    let in_loop = |prompt: &str| {
-        resolve_skills(Phase::Generation, prompt, &ResolveOptions::default())
-            .skills
-            .iter()
-            .any(|skill| skill.meta.name == "make-responsive")
-    };
-    assert!(!in_loop("make this responsive"));
-    // In planning only a clear responsive-fix request names it.
-    let in_planning = |prompt: &str| {
-        resolve_skills(Phase::Planning, prompt, &ResolveOptions::default())
-            .skills
-            .iter()
-            .any(|skill| skill.meta.name == "make-responsive")
-    };
-    for prompt in [
-        "make this responsive",
-        "the layout breaks on mobile, fix the responsive bug",
-    ] {
-        assert!(in_planning(prompt), "{prompt:?} should load it");
-    }
-    for prompt in [
-        "design a responsive landing page for a coffee roaster",
-        "build a dashboard that works on mobile and desktop",
-    ] {
-        assert!(!in_planning(prompt), "{prompt:?} must not load it");
-    }
 }
