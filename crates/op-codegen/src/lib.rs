@@ -18,6 +18,8 @@
 #[cfg(feature = "ai")]
 pub mod ai;
 
+#[cfg(test)]
+mod anchor_tests;
 mod codegen_tailwind;
 mod codegen_targets;
 #[cfg(test)]
@@ -34,7 +36,7 @@ mod tests;
 
 pub use crate::codegen_tailwind::{referenced_components, ReactTailwind, TailwindFiles};
 pub use crate::codegen_targets::{
-    Compose, Flutter, Html, React, ReactNative, Svelte, SwiftUi, Vue,
+    AnchoredExport, Compose, Flutter, Html, React, ReactNative, Svelte, SwiftUi, Vue,
 };
 
 use jian_ops_schema::node::PenNode;
