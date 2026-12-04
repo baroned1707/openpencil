@@ -17,6 +17,7 @@ fn get_design_md_returns_persisted_spec_and_markdown() {
     match get_design_md_snapshot(&state).call(&BTreeMap::new()) {
         ToolOutcome::Ok(out) => {
             assert_eq!(out.get("hasDesignMd"), Some(&"true".to_string()));
+            assert_eq!(out.get("stored"), Some(&"true".to_string()));
             assert!(out.get("markdown").is_some_and(|md| md.contains("Aurora")));
             let spec: serde_json::Value =
                 serde_json::from_str(out.get("spec").expect("spec json")).expect("spec json");
@@ -38,6 +39,7 @@ fn get_design_md_reports_a_research_only_document_as_not_a_design_system() {
     match get_design_md_snapshot(&state).call(&BTreeMap::new()) {
         ToolOutcome::Ok(out) => {
             assert_eq!(out.get("hasDesignMd"), Some(&"false".to_string()));
+            assert_eq!(out.get("stored"), Some(&"true".to_string()), "it is stored");
             assert!(out.get("markdown").is_some_and(|md| md.contains("FF5A5F")));
             assert!(out.contains_key("spec"));
         }
@@ -95,5 +97,41 @@ fn export_design_md_extracts_from_document_when_absent() {
             assert!(markdown.contains("#3366FF"));
         }
         other => panic!("expected export ok, got {other:?}"),
+    }
+}
+
+#[test]
+fn get_design_md_says_when_the_markdown_is_generated_from_variables() {
+    let mut state = op_editor_core::EditorState::new();
+    state.doc.variables = Some(std::collections::BTreeMap::from([(
+        "brand".into(),
+        jian_ops_schema::variable::VariableDefinition {
+            kind: jian_ops_schema::variable::VariableKind::Color,
+            value: jian_ops_schema::variable::VariableValue::Scalar(
+                jian_ops_schema::variable::VariableScalar::Str("#3366ff".into()),
+            ),
+        },
+    )]));
+
+    match get_design_md_snapshot(&state).call(&BTreeMap::new()) {
+        ToolOutcome::Ok(out) => {
+            assert_eq!(out.get("hasDesignMd"), Some(&"true".to_string()));
+            assert_eq!(out.get("stored"), Some(&"false".to_string()));
+            assert!(out.get("markdown").is_some_and(|md| md.contains("#3366FF")));
+        }
+        other => panic!("expected get ok, got {other:?}"),
+    }
+}
+
+#[test]
+fn get_design_md_with_nothing_at_all_is_not_stored() {
+    let state = op_editor_core::EditorState::new();
+    match get_design_md_snapshot(&state).call(&BTreeMap::new()) {
+        ToolOutcome::Ok(out) => {
+            assert_eq!(out.get("hasDesignMd"), Some(&"false".to_string()));
+            assert_eq!(out.get("stored"), Some(&"false".to_string()));
+            assert!(!out.contains_key("markdown"));
+        }
+        other => panic!("expected get ok, got {other:?}"),
     }
 }
