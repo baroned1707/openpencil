@@ -218,7 +218,8 @@ fn a_research_only_design_md_does_not_displace_the_pin_card() {
     let mut pinned = state_hovering(Some(0));
     pinned.doc.design_md = Some(op_editor_core::parse_design_md(research));
     let card = card_at(&pinned, STYLE_CARD_DWELL_MS).expect("the pin's card");
-    assert_ne!(card.source, StyleCardSource::DocumentDesignMd);
+    assert_eq!(card.source, StyleCardSource::Imported);
+    assert_eq!(card.name, "Dimension");
 
     let mut alone = state_hovering(Some(0));
     alone.editor_ui.pinned_style_guide = None;

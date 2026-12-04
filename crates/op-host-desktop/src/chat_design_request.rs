@@ -132,6 +132,16 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_or_title_only_design_md_counts_as_no_design_md() {
+        let mut state = EditorState::new();
+        for markdown in ["", "# Design System: Notes\n"] {
+            state.doc.design_md = Some(op_editor_core::parse_design_md(markdown));
+            let req = build_design_request("draw a dashboard".into(), &state, None);
+            assert_eq!(req.design_md, None, "{markdown:?}");
+        }
+    }
+
+    #[test]
     fn a_pinned_style_guide_rides_the_request() {
         // The pin is the user overriding style inference; if it does not
         // reach the request, the Asset Center's selected card is decoration.

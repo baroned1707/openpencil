@@ -126,14 +126,16 @@ fn without_research(markdown: &str) -> std::borrow::Cow<'_, str> {
 /// research gives no text.
 pub fn design_system_raw(spec: &DesignMdSpec) -> String {
     let scannable = without_research(&spec.raw);
-    let is_title = |line: &str| line.starts_with("# ");
-    if scannable
-        .lines()
-        .all(|line| line.trim().is_empty() || is_title(line))
-    {
+    if has_only_title_lines(&scannable) {
         return String::new();
     }
     scannable.trim().to_string()
+}
+
+/// Whether `text` is blank apart from `# ` title lines.
+fn has_only_title_lines(text: &str) -> bool {
+    text.lines()
+        .all(|line| line.trim().is_empty() || line.starts_with("# "))
 }
 
 /// Whether `spec` holds anything that can steer a design: a structured field,
@@ -150,8 +152,8 @@ pub fn has_design_system_content(spec: &DesignMdSpec) -> bool {
         || !design_system_raw(spec).is_empty()
 }
 
-/// The document's design.md as a design system, or `None` when it holds only
-/// research and a title. Request builders use this instead of cloning
+/// The document's design.md as a design system, or `None` when it is absent or
+/// holds nothing but research, `# ` title lines and blank lines. Request builders use this instead of cloning
 /// `doc.design_md`, so the planner treats a research-only document as having
 /// no design.md (and keeps the pinned style guide).
 pub fn design_system_spec(spec: Option<&DesignMdSpec>) -> Option<DesignMdSpec> {
@@ -307,6 +309,8 @@ pub fn parse_design_md(markdown: &str) -> DesignMdSpec {
         && spec.component_styles.is_none()
         && !had_sections
         && !markdown.trim().is_empty()
+        // A lone title line is a name, not a visual theme.
+        && !has_only_title_lines(markdown)
     {
         spec.visual_theme = Some(markdown.trim().to_string());
     }
@@ -489,6 +493,18 @@ mod tests {
             Some("just some freeform notes")
         );
         assert_eq!(spec.raw, "just some freeform notes");
+    }
+
+    #[test]
+    fn a_lone_title_line_is_not_a_visual_theme() {
+        let spec = parse_design_md("# Design System: Foo\n");
+        assert!(spec.visual_theme.is_none());
+        assert_eq!(spec.raw, "# Design System: Foo\n");
+        assert!(!has_design_system_content(&spec));
+        // Text next to the title still falls back as before.
+        let spec = parse_design_md("# Foo\nfreeform notes");
+        assert!(spec.visual_theme.is_some());
+        assert!(has_design_system_content(&spec));
     }
 
     #[test]

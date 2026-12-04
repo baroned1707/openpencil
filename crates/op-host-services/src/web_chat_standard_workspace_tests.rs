@@ -106,6 +106,20 @@ fn novice_quick_actions_keep_the_selected_page_and_review_never_writes() {
 }
 
 #[test]
+fn an_empty_or_title_only_design_md_counts_as_no_design_md() {
+    let req = request(false, "design a login form");
+    let mut snapshot = EditorState::new();
+    for markdown in ["", "# Design System: Notes\n"] {
+        snapshot.doc.design_md = Some(op_editor_core::parse_design_md(markdown));
+        assert_eq!(
+            design_request_for(&req, &snapshot, None).design_md,
+            None,
+            "{markdown:?}"
+        );
+    }
+}
+
+#[test]
 fn a_research_only_design_md_stays_out_of_the_design_request() {
     let req = request(false, "design a login form");
     let research = "# Design System: Notes\n\n## 7. Research\n- Rival X uses accent #FF5A5F.\n";
