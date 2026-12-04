@@ -5,11 +5,18 @@ A small design with auto-layout (vertical and horizontal containers, gap,
 padding in 1, 2 and 4-value forms, space_between, space_around, nested
 fill_container on both axes, a hidden child, a positioned child inside a flex
 container and a `layout: none` stack) is exported with the real HTML exporter
-(`op-codegen`) and measured with the real layout engine (the `snapshot_layout`
-tool of `op-mcp`). The export is then opened in headless Chromium and, for
-every node, the browser's `getBoundingClientRect()` is compared with the
-engine's bounds. All positions are taken relative to the root node, so the
-page margin of the browser does not count.
+(`op-codegen`) through the real `codegen_export` tool of `op-mcp` called with
+`anchors: true`. The result carries `data-op="<nodeId>"` on every element and an
+`anchors` array: the layout engine's bounds of each anchored node (the scene
+`snapshot_layout` reads), in px relative to the export root. The export is
+opened in headless Chromium and, for every `[data-op]` element, the browser's
+`getBoundingClientRect()` (relative to the rect of the root element, so the
+page margin of the browser does not count) is compared with the bounds of the
+anchor of the same node id.
+
+Before any number is compared the tool checks that the page and the anchors
+name the same nodes (no element without an anchor, no anchor without an
+element, no id twice): a mismatch fails the run whatever the case is marked.
 
 The React export (`React`, inline styles) is checked the same way. It is a
 module that needs React to run, so the tool installs `react` and `react-dom`
@@ -19,10 +26,10 @@ the style objects to CSS) and measures that markup in the browser. If Bun or
 the packages are not available the React rows are reported UNAVAILABLE and the
 tool exits with status 2 after the HTML rows: no React parity is claimed then.
 
-The emitter has no id attribute on its elements, so an element is matched to
-its node by order: the elements of the page in document order are the nodes of
-the design in depth-first order, hidden nodes skipped. The fixture has no
-widgets (they nest extra elements) and no strokes.
+Hidden nodes are neither emitted nor anchored. Anchors do not exist for the
+other targets (`react-tailwind`, vue, svelte, ...): they are not measured. The
+fixture has no widgets (they nest extra elements), no strokes and no rotation
+(the browser rect of a rotated element is its axis-aligned box).
 
 Every case marked `parity` must stay within `--tolerance` px (default 1) on
 left, top, width and height of every node, or the tool exits with status 1.
@@ -153,10 +160,21 @@ CASES = [
          note="text is measured with the engine's font metrics; reported only"),
 ]
 
-RECTS_JS = """() => [...document.body.querySelectorAll('*')].map((e) => {
-  const r = e.getBoundingClientRect();
-  return [r.left, r.top, r.width, r.height];
-})"""
+RECTS_JS = """() => {
+  const outermost = (element) => {
+    let root = element;
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      if (parent.hasAttribute('data-op')) root = parent;
+    }
+    return root;
+  };
+  return [...document.body.querySelectorAll('[data-op]')].map((element) => {
+    const rect = element.getBoundingClientRect();
+    const origin = outermost(element).getBoundingClientRect();
+    return [element.getAttribute('data-op'), rect.left - origin.left, rect.top - origin.top,
+            rect.width, rect.height];
+  });
+}"""
 
 
 def cargo_command():
@@ -215,40 +233,25 @@ def serve(directory):
     return server
 
 
-def flatten_layout(entries, out):
-    for entry in entries:
-        out[entry["id"]] = (entry["x"], entry["y"], entry["width"], entry["height"])
-        flatten_layout(entry.get("children", []), out)
-
-
-def visible_ids(nodes, out):
-    """Ids of the nodes that become elements, in depth-first order."""
-    for node in nodes:
-        if node.get("visible") is False:
-            continue
-        out.append(node["id"])
-        visible_ids(node.get("children", []), out)
-
-
-def measure(page, url, document, layout_json):
+def measure(page, url, anchors):
+    """Rows `(node id, engine box, browser box, deviation)` of one exported page."""
     page.goto(url)
     boxes = page.evaluate(RECTS_JS)
-    ids = []
-    visible_ids(document["children"], ids)
-    if len(boxes) != len(ids):
-        raise SystemExit(f"FAIL: {len(boxes)} elements for {len(ids)} nodes ({url})")
-    engine = {}
-    flatten_layout(json.loads(layout_json)["layout"], engine)
-    root = ids[0]
-    ox, oy = engine[root][0], engine[root][1]
-    bx, by = boxes[0][0], boxes[0][1]
+    in_page = [box[0] for box in boxes]
+    in_anchors = [anchor["nodeId"] for anchor in anchors]
+    if len(set(in_page)) != len(in_page) or sorted(in_page) != sorted(in_anchors):
+        raise SystemExit(f"FAIL: the page and its anchors name different nodes ({url})\n"
+                         f"  page:    {sorted(in_page)}\n  anchors: {sorted(in_anchors)}")
+    for anchor in anchors:
+        if anchor["anchor"] != anchor["nodeId"]:
+            raise SystemExit(f"FAIL: anchor {anchor['anchor']} is not node {anchor['nodeId']}")
+    by_id = {box[0]: tuple(box[1:]) for box in boxes}
     rows = []
-    for node_id, box in zip(ids, boxes):
-        ex, ey, ew, eh = engine[node_id]
-        expected = (ex - ox, ey - oy, ew, eh)
-        actual = (box[0] - bx, box[1] - by, box[2], box[3])
+    for anchor in anchors:
+        expected = (anchor["x"], anchor["y"], anchor["width"], anchor["height"])
+        actual = by_id[anchor["nodeId"]]
         deviation = max(abs(a - e) for a, e in zip(actual, expected))
-        rows.append((node_id, expected, actual, deviation))
+        rows.append((anchor["nodeId"], expected, actual, deviation))
     return rows
 
 
@@ -296,11 +299,11 @@ def main():
                     targets.append(("react", "{name}.react.html"))
                 for case in CASES:
                     name = case["name"]
-                    layout_json = (scratch / f"{name}.layout.json").read_text()
+                    anchors = json.loads((scratch / f"{name}.anchors.json").read_text())
                     for target, page_name in targets:
                         url = (f"http://127.0.0.1:{server.server_address[1]}/"
                                f"{page_name.format(name=name)}")
-                        rows = measure(page, url, case["document"], layout_json)
+                        rows = measure(page, url, anchors)
                         worst = max(rows, key=lambda row: row[3])
                         label = "parity" if case["parity"] else "known difference"
                         print(f"{name} {target} [{label}]: {len(rows)} nodes, max deviation "
