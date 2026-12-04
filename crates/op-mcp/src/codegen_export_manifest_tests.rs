@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use op_editor_core::EditorState;
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use super::codegen_export_manifest::content_hash;
+use super::codegen_export_manifest::{content_hash, parse_previous};
 use super::codegen_export_tool::codegen_export_snapshot;
-use super::{McpTool, ToolOutcome};
+use super::{McpTool, ToolErrorCode, ToolOutcome};
 
 /// Page text with `{HERO}`, `{ORDER}` and `{MOTION}` holes the tests fill.
 fn page(hero_text: &str, roots: &[&str], duration_ms: u32) -> String {
@@ -148,6 +148,164 @@ fn reordering_the_sections_changes_no_hash() {
         let forward = export(&page("Hi", &ROOTS, 200), framework, &[]);
         let reversed = export(&page("Hi", &["foot", "card", "hero"], 200), framework, &[]);
         assert_eq!(hashes(&forward), hashes(&reversed), "{framework}");
+        // The shell is the same too, so the delta of a pure reorder is empty.
+        let delta = export(
+            &page("Hi", &["foot", "card", "hero"], 200),
+            framework,
+            &[("previousManifest", &forward["manifest"].to_string())],
+        );
+        assert!(names(&delta["changed"]).is_empty(), "{framework}");
+        assert_eq!(delta["shellChanged"], false);
+    }
+}
+
+#[test]
+fn a_delta_returns_only_the_changed_sections() {
+    for framework in BOTH {
+        let first = export(&page("Hi", &ROOTS, 200), framework, &[]);
+        let delta = export(
+            &page("Hello", &ROOTS, 200),
+            framework,
+            &[("previousManifest", &first["manifest"].to_string())],
+        );
+        assert_eq!(names(&delta["changed"]), ["hero"], "{framework}");
+        assert_eq!(names(&delta["unchanged"]), ["card", "foot"]);
+        assert!(names(&delta["removed"]).is_empty());
+        assert_eq!(delta["shellChanged"], false);
+        let sections = delta["sections"].as_array().unwrap();
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0]["anchor"], "hero");
+        assert!(sections[0]["code"].as_str().unwrap().contains("Hello"));
+        // Nothing but the changed sections: no whole-file code.
+        assert!(delta.get("code").is_none() && delta.get("files").is_none());
+        // The new manifest is there to pass to the next run.
+        assert_eq!(hashes(&delta).len(), 3);
+    }
+}
+
+#[test]
+fn an_added_section_is_changed_and_a_removed_one_is_removed() {
+    for framework in BOTH {
+        let first = export(&page("Hi", &["hero", "card"], 200), framework, &[]);
+        let delta = export(
+            &page("Hi", &["hero", "foot"], 200),
+            framework,
+            &[("previousManifest", &first["manifest"].to_string())],
+        );
+        assert_eq!(names(&delta["changed"]), ["foot"], "{framework}");
+        assert_eq!(names(&delta["unchanged"]), ["hero"]);
+        assert_eq!(names(&delta["removed"]), ["card"]);
+        assert_eq!(delta["sections"][0]["anchor"], "foot");
+    }
+}
+
+#[test]
+fn a_motion_only_change_moves_the_shell_not_the_section_and_returns_the_whole_file() {
+    // The keyframe duration lives in the html head, outside every section.
+    let first = export(&page("Hi", &ROOTS, 200), "html", &[]);
+    let delta = export(
+        &page("Hi", &ROOTS, 900),
+        "html",
+        &[("previousManifest", &first["manifest"].to_string())],
+    );
+    assert!(names(&delta["changed"]).is_empty());
+    assert_eq!(delta["shellChanged"], true);
+    assert!(delta["code"].as_str().unwrap().contains("900ms"));
+    assert!(delta["files"].is_object());
+}
+
+#[test]
+fn a_manifest_without_a_shell_entry_counts_the_shell_as_changed() {
+    let first = export(&page("Hi", &ROOTS, 200), "react", &[]);
+    let mut entries = first["manifest"].as_array().unwrap().clone();
+    entries.retain(|entry| entry["anchor"] != "");
+    let delta = export(
+        &page("Hi", &ROOTS, 200),
+        "react",
+        &[("previousManifest", &json!(entries).to_string())],
+    );
+    assert_eq!(delta["shellChanged"], true);
+    assert!(names(&delta["changed"]).is_empty());
+}
+
+#[test]
+fn the_whole_earlier_result_is_accepted_as_the_previous_manifest() {
+    let first = export(&page("Hi", &ROOTS, 200), "react", &[]);
+    let delta = export(
+        &page("Hi", &ROOTS, 200),
+        "react",
+        &[("previousManifest", &first.to_string())],
+    );
+    assert_eq!(names(&delta["unchanged"]), ROOTS);
+}
+
+#[test]
+fn an_empty_previous_manifest_makes_every_section_new() {
+    let delta = export(
+        &page("Hi", &ROOTS, 200),
+        "react",
+        &[("previousManifest", "[]")],
+    );
+    assert_eq!(names(&delta["changed"]), ROOTS);
+    assert_eq!(delta["sections"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn a_malformed_previous_manifest_is_an_invalid_argument() {
+    let state = state_of(&page("Hi", &ROOTS, 200));
+    let bad = [
+        ("not json", "must be a JSON array"),
+        ("{\"x\":1}", "must be a JSON array"),
+        ("42", "must be a JSON array"),
+        ("[1]", "entry 0 needs string fields"),
+        (r#"[{"anchor":"a"}]"#, "entry 0 needs string fields"),
+        (
+            r#"[{"anchor":"a","contentHash":3}]"#,
+            "entry 0 needs string fields",
+        ),
+        (
+            r#"[{"anchor":"a","contentHash":"1"},{"anchor":"a","contentHash":"2"}]"#,
+            "more than once",
+        ),
+    ];
+    for (raw, expected) in bad {
+        match call(
+            &state,
+            &[
+                ("framework", "html"),
+                ("anchors", "true"),
+                ("previousManifest", raw),
+            ],
+        ) {
+            ToolOutcome::Err(ToolErrorCode::InvalidArgument, message) => {
+                assert!(message.contains(expected), "{raw}: {message}")
+            }
+            other => panic!("{raw}: expected InvalidArgument, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_previous_manifest_over_the_size_cap_is_refused() {
+    let entry = r#"{"anchor":"a","contentHash":"1"}"#;
+    let many = format!("[{}]", vec![entry; 10_001].join(","));
+    assert!(parse_previous(&many).is_err_and(|e| e.contains("entries")));
+    let huge = format!("[\"{}\"]", "x".repeat(1 << 20));
+    assert!(parse_previous(&huge).is_err_and(|e| e.contains("bytes")));
+}
+
+#[test]
+fn a_previous_manifest_without_anchors_is_an_invalid_argument() {
+    let state = state_of(&page("Hi", &ROOTS, 200));
+    for flags in [&[][..], &[("anchors", "false")][..]] {
+        let mut pairs = vec![("framework", "html"), ("previousManifest", "[]")];
+        pairs.extend_from_slice(flags);
+        match call(&state, &pairs) {
+            ToolOutcome::Err(ToolErrorCode::InvalidArgument, message) => {
+                assert!(message.contains("needs anchors"), "{message}")
+            }
+            other => panic!("expected InvalidArgument, got {other:?}"),
+        }
     }
 }
 

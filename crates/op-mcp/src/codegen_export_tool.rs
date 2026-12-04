@@ -11,7 +11,9 @@
 //! `data-op="<nodeId>"` attribute on each element they emit for a node, and
 //! the result carries `anchors`: the resolved bounds of those nodes (see
 //! `codegen_export_anchors`) and `manifest`: a content hash per section (see
-//! `codegen_export_manifest`). Without `anchors` the output is unchanged.
+//! `codegen_export_manifest`). With `previousManifest` as well the result is a
+//! delta: only the sections that changed since that manifest. Without
+//! `anchors` the output is unchanged.
 //!
 //! Target nodes, first match wins: `nodeIds` (anywhere in the document),
 //! `pageId` (that page's roots), the live selection, the active page.
@@ -99,6 +101,10 @@ impl McpTool for CodegenExport {
                 format!("anchors is supported for the html and react targets only, not {target:?}"),
             );
         }
+        let previous = match previous_manifest(args, anchors) {
+            Ok(previous) => previous,
+            Err(message) => return ToolOutcome::Err(ToolErrorCode::InvalidArgument, message),
+        };
         let roots = match self.target_nodes(args) {
             Ok(roots) => roots,
             Err(message) => return ToolOutcome::Err(ToolErrorCode::ToolFailed, message),
@@ -168,6 +174,9 @@ impl McpTool for CodegenExport {
             let (manifest, duplicates) = codegen_export_manifest::build(export);
             out["manifest"] = manifest.to_json();
             warnings.extend(duplicates);
+            if let Some(previous) = &previous {
+                manifest.diff(previous).write(&mut out, export);
+            }
         }
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);
@@ -234,6 +243,25 @@ fn anchors_requested(args: &BTreeMap<String, String>) -> Result<bool, String> {
         Some("true" | "1") => Ok(true),
         Some(other) => Err(format!("anchors must be true or false, got {other:?}")),
     }
+}
+
+/// The `previousManifest` argument, parsed. It is a delta against an earlier
+/// anchored export, so it needs `anchors`. Absent or blank means no delta.
+fn previous_manifest(
+    args: &BTreeMap<String, String>,
+    anchors: bool,
+) -> Result<Option<codegen_export_manifest::Previous>, String> {
+    let Some(raw) = args
+        .get("previousManifest")
+        .map(|raw| raw.trim())
+        .filter(|raw| !raw.is_empty())
+    else {
+        return Ok(None);
+    };
+    if !anchors {
+        return Err("previousManifest needs anchors: true".into());
+    }
+    codegen_export_manifest::parse_previous(raw).map(Some)
 }
 
 fn non_empty(nodes: Vec<&PenNode>) -> Result<Vec<&PenNode>, String> {
