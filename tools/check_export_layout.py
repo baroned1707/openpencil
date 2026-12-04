@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the layout of the HTML export against the layout engine, in a browser.
+"""Check the layout of the HTML and React exports against the layout engine, in a browser.
 
 A small design with auto-layout (vertical and horizontal containers, gap,
 padding in 1, 2 and 4-value forms, space_between, space_around, nested
@@ -11,6 +11,14 @@ every node, the browser's `getBoundingClientRect()` is compared with the
 engine's bounds. All positions are taken relative to the root node, so the
 page margin of the browser does not count.
 
+The React export (`React`, inline styles) is checked the same way. It is a
+module that needs React to run, so the tool installs `react` and `react-dom`
+into the scratch folder with Bun (`bun add --prefer-offline`), renders each
+page with `react-dom/server` (`renderToStaticMarkup`: React's own conversion of
+the style objects to CSS) and measures that markup in the browser. If Bun or
+the packages are not available the React rows are reported UNAVAILABLE and the
+tool exits with status 2 after the HTML rows: no React parity is claimed then.
+
 The emitter has no id attribute on its elements, so an element is matched to
 its node by order: the elements of the page in document order are the nodes of
 the design in depth-first order, hidden nodes skipped. The fixture has no
@@ -21,7 +29,7 @@ left, top, width and height of every node, or the tool exits with status 1.
 Cases marked `known` are measured and printed but do not fail the run: they
 record a documented difference between the engine and CSS.
 
-Run from the repository root:
+Run from the repository root (needs `bun` on the PATH for the React rows):
 
     OP_CHROMIUM=<path to a Chromium executable> python3 tools/check_export_layout.py
 
@@ -170,6 +178,33 @@ def export_case_files(cases_file, directory):
         raise SystemExit(f"FAIL: the export failed\n{result.stdout}\n{result.stderr}")
 
 
+RENDER_REACT_JS = """import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { writeFileSync } from 'node:fs';
+
+for (const name of process.argv.slice(2)) {
+  const { default: Page } = await import(`./${name}.jsx`);
+  const markup = renderToStaticMarkup(React.createElement(Page));
+  writeFileSync(`${name}.react.html`, `<!DOCTYPE html><html><body>${markup}</body></html>`);
+}
+"""
+
+
+def render_react_pages(names, directory):
+    """Render each `<name>.jsx` to `<name>.react.html`; None when it worked, else the reason."""
+    bun = shutil.which("bun")
+    if not bun:
+        return "`bun` is not on the PATH"
+    (directory / "package.json").write_text('{"name": "react-export-check", "private": true}')
+    (directory / "render.mjs").write_text(RENDER_REACT_JS)
+    for command in ([bun, "add", "--prefer-offline", "react@19", "react-dom@19"],
+                    [bun, "render.mjs", *names]):
+        result = subprocess.run(command, cwd=directory, capture_output=True, text=True)
+        if result.returncode != 0:
+            return f"`{' '.join(command[1:3])}` failed: {result.stderr.strip()[-300:]}"
+    return None
+
+
 def serve(directory):
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -242,6 +277,7 @@ def main():
         cases_file = scratch / "cases.json"
         cases_file.write_text(json.dumps({"cases": CASES}))
         export_case_files(cases_file, scratch)
+        react_problem = render_react_pages([c["name"] for c in CASES], scratch)
         server = serve(scratch)
         launch = {}
         if os.environ.get("OP_CHROMIUM"):
@@ -256,29 +292,38 @@ def main():
                     raise SystemExit(2)
                 print(f"Chromium {browser.version}, tolerance {args.tolerance:g} px")
                 page = browser.new_page(viewport={"width": 1000, "height": 1000})
+                targets = [("html", "{name}.html")]
+                if react_problem is None:
+                    targets.append(("react", "{name}.react.html"))
                 for case in CASES:
                     name = case["name"]
-                    url = f"http://127.0.0.1:{server.server_address[1]}/{name}.html"
                     layout_json = (scratch / f"{name}.layout.json").read_text()
-                    rows = measure(page, url, case["document"], layout_json)
-                    worst = max(rows, key=lambda row: row[3])
-                    label = "parity" if case["parity"] else "known difference"
-                    print(f"{name} [{label}]: {len(rows)} nodes, max deviation "
-                          f"{worst[3]:g} px at {worst[0]}")
-                    if case["note"] and worst[3] > args.tolerance:
-                        print(f"  note: {case['note']}")
-                    for node_id, expected, actual, deviation in rows:
-                        if args.verbose or deviation > args.tolerance:
-                            print(f"  {node_id:12} engine {fmt(expected)}  browser {fmt(actual)}"
-                                  f"  diff {deviation:g}")
-                    if case["parity"] and worst[3] > args.tolerance:
-                        failed = True
+                    for target, page_name in targets:
+                        url = (f"http://127.0.0.1:{server.server_address[1]}/"
+                               f"{page_name.format(name=name)}")
+                        rows = measure(page, url, case["document"], layout_json)
+                        worst = max(rows, key=lambda row: row[3])
+                        label = "parity" if case["parity"] else "known difference"
+                        print(f"{name} {target} [{label}]: {len(rows)} nodes, max deviation "
+                              f"{worst[3]:g} px at {worst[0]}")
+                        if case["note"] and worst[3] > args.tolerance:
+                            print(f"  note: {case['note']}")
+                        for node_id, expected, actual, deviation in rows:
+                            if args.verbose or deviation > args.tolerance:
+                                print(f"  {node_id:12} engine {fmt(expected)}  "
+                                      f"browser {fmt(actual)}  diff {deviation:g}")
+                        if case["parity"] and worst[3] > args.tolerance:
+                            failed = True
                 browser.close()
         finally:
             server.shutdown()
     if failed:
-        raise SystemExit("FAIL: the HTML layout differs from the layout engine")
-    print("export layout check passed")
+        raise SystemExit("FAIL: an export's layout differs from the layout engine")
+    if react_problem is not None:
+        print(f"UNAVAILABLE: the React export was not rendered ({react_problem}); "
+              "no React parity is claimed")
+        raise SystemExit(2)
+    print("export layout check passed (html and react)")
 
 
 if __name__ == "__main__":

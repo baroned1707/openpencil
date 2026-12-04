@@ -25,8 +25,12 @@ mod codegen_html_flow;
 mod codegen_motion_css;
 #[path = "codegen_motion_script.rs"]
 mod codegen_motion_script;
+#[path = "codegen_react_style.rs"]
+mod codegen_react_style;
 use codegen_html::emit_node_html;
 pub use codegen_html::Html;
+use codegen_html_flow::{child_placement, geometry_declarations, Placement};
+use codegen_react_style::style_entries;
 
 // --- First-class widget element mapping ----------------------------
 //
@@ -271,9 +275,10 @@ impl Codegen for Svelte {
 }
 
 /// React + inline-style JSX generator. Emits one functional
-/// component named `Page` returning a fragment of absolute-
-/// positioned `<div>`s + text spans. Same per-node mapping as the
-/// HTML target; the wrapper is JSX. Mirrors TS
+/// component named `Page` returning a fragment of `<div>`s + text
+/// spans. Same per-node mapping as the HTML target (absolute
+/// positioning, with explicit vertical / horizontal containers written
+/// as flex); the wrapper is JSX. Mirrors TS
 /// `pen-codegen::react-generator` minus Tailwind class generation.
 pub struct React;
 
@@ -288,29 +293,24 @@ impl Codegen for React {
         out.push_str("export default function Page() {\n");
         out.push_str("  return (\n    <>\n");
         for n in root_nodes(doc) {
-            emit_node_jsx(&mut out, n, 3);
+            emit_node_jsx(&mut out, n, 3, Placement::Absolute);
         }
         out.push_str("    </>\n  );\n}\n");
         out
     }
 }
 
-fn emit_node_jsx(out: &mut String, node: &PenNode, depth: usize) {
+fn emit_node_jsx(out: &mut String, node: &PenNode, depth: usize, placement: Placement) {
     if node_hidden(node) {
         return;
     }
     let indent = "  ".repeat(depth);
     let tag = if node_is_text(node) { "span" } else { "div" };
-    let (x, y) = node_origin(node);
-    let (w, h) = node_size(node);
     let radius = emitted_corner_radius(node);
     // JSX style is an object literal — semicolons → commas, camelCase keys.
     let mut style = format!(
-        "position: 'absolute', left: {}, top: {}, width: {}, height: {}{}{}{}{}",
-        fmt_num(x),
-        fmt_num(y),
-        fmt_num(w),
-        fmt_num(h),
+        "{}{}{}{}{}",
+        style_entries(&geometry_declarations(node, Some(placement))),
         node_fill_css(node)
             .map(|c| format!(", background: '{}'", color_to_css(&c)))
             .unwrap_or_default(),
@@ -358,7 +358,7 @@ fn emit_node_jsx(out: &mut String, node: &PenNode, depth: usize) {
         } else {
             out.push('\n');
             for c in children {
-                emit_node_jsx(out, c, depth + 1);
+                emit_node_jsx(out, c, depth + 1, child_placement(node, c));
             }
             out.push_str(&format!("{indent}</div>\n"));
         }
@@ -376,7 +376,7 @@ fn emit_node_jsx(out: &mut String, node: &PenNode, depth: usize) {
         if !children.is_empty() {
             out.push('\n');
             for c in children {
-                emit_node_jsx(out, c, depth + 1);
+                emit_node_jsx(out, c, depth + 1, child_placement(node, c));
             }
             out.push_str(&indent);
         }

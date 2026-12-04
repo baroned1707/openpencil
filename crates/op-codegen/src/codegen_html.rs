@@ -1,15 +1,13 @@
 //! HTML target with inline layout and motion declarations.
 
-use super::codegen_html_flow::{container_declarations, size_declarations, Placement};
+use super::codegen_html_flow::{child_placement, geometry_declarations, Placement};
 use super::{
     codegen_motion_css, codegen_motion_script, emitted_corner_radius, image_object_fit,
     tabs_nav_markup, widget_markup,
 };
-use crate::layout_flow::{explicit_flex_direction, has_explicit_position, Parent};
 use crate::{
     color_to_css, fmt_num, html_escape, node_children, node_fill_css, node_hidden, node_is_ellipse,
-    node_is_text, node_origin, node_rotation_deg, node_size, node_stroke_css, node_text,
-    root_nodes, Codegen,
+    node_is_text, node_rotation_deg, node_stroke_css, node_text, root_nodes, Codegen,
 };
 use jian_ops_schema::node::{NumberOrExpression, PenNode};
 use jian_ops_schema::PenDocument;
@@ -51,63 +49,6 @@ pub(super) fn emit_node_html(out: &mut String, node: &PenNode, depth: usize) {
     emit_node(out, node, depth, None);
 }
 
-/// The placement a child gets inside `parent`: it flows only when the
-/// parent is an explicit flex container and the child authored no x / y.
-fn child_placement(parent: &PenNode, child: &PenNode) -> Placement {
-    match explicit_flex_direction(parent) {
-        Some(horizontal) if !has_explicit_position(child) => Placement::Flow { horizontal },
-        _ => Placement::Absolute,
-    }
-}
-
-/// Position, size and flex declarations of one element. `placement` is
-/// `None` for the original all-absolute output.
-fn geometry_style(node: &PenNode, placement: Option<Placement>) -> String {
-    let flow_parent = match placement {
-        Some(Placement::Flow { horizontal }) => Some(Parent::Flex { horizontal }),
-        _ => None,
-    };
-    let flex_container = placement.is_some() && explicit_flex_direction(node).is_some();
-    if flow_parent.is_none() && !flex_container {
-        let (x, y) = node_origin(node);
-        let (w, h) = node_size(node);
-        return format!(
-            "position:absolute;left:{}px;top:{}px;width:{}px;height:{}px",
-            fmt_num(x),
-            fmt_num(y),
-            fmt_num(w),
-            fmt_num(h),
-        );
-    }
-    let mut declarations = Vec::new();
-    if flow_parent.is_none() {
-        let (x, y) = node_origin(node);
-        declarations.push("position:absolute".to_string());
-        declarations.push(format!("left:{}px", fmt_num(x)));
-        declarations.push(format!("top:{}px", fmt_num(y)));
-    } else if !node_children(node).is_empty() {
-        // A flowing element is static, so its positioned children need it
-        // as their containing block.
-        declarations.push("position:relative".to_string());
-    }
-    let mut sizes = size_declarations(node, flow_parent.unwrap_or(Parent::Stack));
-    if sizes.is_empty() && matches!(node, PenNode::Line(_) | PenNode::Ref(_)) {
-        // Lines and unresolved refs carry no width / height sizing.
-        let (w, h) = node_size(node);
-        sizes = vec![
-            format!("width:{}px", fmt_num(w)),
-            format!("height:{}px", fmt_num(h)),
-        ];
-    }
-    declarations.extend(sizes);
-    // Layout sizes include padding and border, as in the layout engine.
-    declarations.push("box-sizing:border-box".to_string());
-    if flex_container {
-        declarations.extend(container_declarations(node));
-    }
-    declarations.join(";")
-}
-
 fn emit_node(out: &mut String, node: &PenNode, depth: usize, placement: Option<Placement>) {
     if node_hidden(node) {
         return;
@@ -118,7 +59,7 @@ fn emit_node(out: &mut String, node: &PenNode, depth: usize, placement: Option<P
         let placement = placement.map(|_| child_placement(node, child));
         emit_node(out, child, depth + 1, placement);
     };
-    let mut style = geometry_style(node, placement);
+    let mut style = geometry_declarations(node, placement).join(";");
     if let Some(fill) = node_fill_css(node) {
         style.push_str(&format!(";background:{}", color_to_css(&fill)));
     }

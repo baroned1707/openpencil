@@ -4,10 +4,11 @@
 //! it as CSS declarations. Design-token lengths (`$space-md`) are dropped:
 //! the plain HTML target defines no CSS custom properties to point at.
 
-use crate::fmt_num;
 use crate::layout_flow::{
-    self, Align, AxisSize, ContainerDisplay, Justify, Length, LimitKind, PaddingSpec, Parent,
+    self, explicit_flex_direction, has_explicit_position, Align, AxisSize, ContainerDisplay,
+    Justify, Length, LimitKind, PaddingSpec, Parent,
 };
+use crate::{fmt_num, node_children, node_origin, node_size};
 use jian_ops_schema::node::PenNode;
 
 /// How an HTML element takes part in its parent's layout.
@@ -21,8 +22,67 @@ pub(super) enum Placement {
     Flow { horizontal: bool },
 }
 
+/// The placement a child gets inside `parent`: it flows only when the
+/// parent is an explicit flex container and the child authored no x / y.
+pub(super) fn child_placement(parent: &PenNode, child: &PenNode) -> Placement {
+    match explicit_flex_direction(parent) {
+        Some(horizontal) if !has_explicit_position(child) => Placement::Flow { horizontal },
+        _ => Placement::Absolute,
+    }
+}
+
+/// Position, size and flex declarations (`name:value`) of one element.
+/// `placement` is `None` for the original all-absolute output. The HTML
+/// target joins them with `;`; the React target spells the same
+/// declarations as a style object.
+pub(super) fn geometry_declarations(node: &PenNode, placement: Option<Placement>) -> Vec<String> {
+    let flow_parent = match placement {
+        Some(Placement::Flow { horizontal }) => Some(Parent::Flex { horizontal }),
+        _ => None,
+    };
+    let flex_container = placement.is_some() && explicit_flex_direction(node).is_some();
+    if flow_parent.is_none() && !flex_container {
+        let (x, y) = node_origin(node);
+        let (w, h) = node_size(node);
+        return vec![
+            "position:absolute".to_string(),
+            format!("left:{}px", fmt_num(x)),
+            format!("top:{}px", fmt_num(y)),
+            format!("width:{}px", fmt_num(w)),
+            format!("height:{}px", fmt_num(h)),
+        ];
+    }
+    let mut declarations = Vec::new();
+    if flow_parent.is_none() {
+        let (x, y) = node_origin(node);
+        declarations.push("position:absolute".to_string());
+        declarations.push(format!("left:{}px", fmt_num(x)));
+        declarations.push(format!("top:{}px", fmt_num(y)));
+    } else if !node_children(node).is_empty() {
+        // A flowing element is static, so its positioned children need it
+        // as their containing block.
+        declarations.push("position:relative".to_string());
+    }
+    let mut sizes = size_declarations(node, flow_parent.unwrap_or(Parent::Stack));
+    if sizes.is_empty() && matches!(node, PenNode::Line(_) | PenNode::Ref(_)) {
+        // Lines and unresolved refs carry no width / height sizing.
+        let (w, h) = node_size(node);
+        sizes = vec![
+            format!("width:{}px", fmt_num(w)),
+            format!("height:{}px", fmt_num(h)),
+        ];
+    }
+    declarations.extend(sizes);
+    // Layout sizes include padding and border, as in the layout engine.
+    declarations.push("box-sizing:border-box".to_string());
+    if flex_container {
+        declarations.extend(container_declarations(node));
+    }
+    declarations
+}
+
 /// Width, height, `flex-shrink` and min / max declarations of a node.
-pub(super) fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
+fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
     let size = layout_flow::box_size(node, parent);
     let mut out = Vec::new();
     for (horizontal, axis) in [(true, &size.width), (false, &size.height)] {
@@ -65,7 +125,7 @@ pub(super) fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
 
 /// `display:flex` and spacing declarations of an auto-layout container,
 /// plus `overflow:hidden` for `clipContent`.
-pub(super) fn container_declarations(node: &PenNode) -> Vec<String> {
+fn container_declarations(node: &PenNode) -> Vec<String> {
     let Some(flow) = layout_flow::container_flow(node) else {
         return Vec::new();
     };

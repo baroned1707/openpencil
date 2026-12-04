@@ -26,6 +26,8 @@ mod layout_flow;
 #[cfg(test)]
 mod motion_css_tests;
 #[cfg(test)]
+mod react_flow_tests;
+#[cfg(test)]
 mod tailwind_tests;
 #[cfg(test)]
 mod tests;
