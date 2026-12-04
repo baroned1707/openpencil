@@ -59,7 +59,8 @@ fn the_first_line_is_the_art_gate() {
     for required in [
         "logos, brand marks and illustrations",
         "only when the brief asks for them",
-        "simple labelled placeholder shape",
+        "placeholder frame with a text label",
+        "never a rectangle",
     ] {
         assert!(first.contains(required), "art gate lacks {required:?}");
     }

@@ -9,7 +9,7 @@ budget: 650
 category: domain
 ---
 
-ART GATE: draw logos, brand marks and illustrations only when the brief asks for them; otherwise use a simple labelled placeholder shape. Never trace or copy a brand's mark.
+ART GATE: draw logos, brand marks and illustrations only when the brief asks for them; otherwise use a placeholder frame with a text label (never a rectangle; it does not render children). Never trace or copy a brand's mark.
 
 1. LIBRARY FIRST. If Lucide or Feather has the glyph, use icon_font with the real name (iconIssues lists near misses). Draw only what they lack.
 2. PLAN IN WORDS before any node: size, margin, silhouette, one idea. Compute every coordinate from the grid.
