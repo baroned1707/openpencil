@@ -33,7 +33,7 @@ use codegen_anchor::Anchors;
 pub use codegen_anchor::{AnchoredExport, ExportSection};
 use codegen_html::emit_node_html;
 pub use codegen_html::Html;
-use codegen_html_flow::{child_placement, geometry_declarations, Placement};
+use codegen_html_flow::{child_placement, geometry_declarations, stroke_declaration, Placement};
 use codegen_react_style::style_entries;
 
 // --- First-class widget element mapping ----------------------------
@@ -342,7 +342,15 @@ fn emit_node_jsx(
             .map(|c| format!(", background: '{}'", color_to_css(&c)))
             .unwrap_or_default(),
         node_stroke_css(node)
-            .map(|(c, sw)| format!(", border: '{}px solid {}'", sw, color_to_css(&c)))
+            .map(|(c, sw)| format!(
+                ", {}",
+                style_entries(&[stroke_declaration(
+                    node,
+                    Some(placement),
+                    &color_to_css(&c),
+                    sw
+                )])
+            ))
             .unwrap_or_default(),
         if radius > 0.0 {
             format!(", borderRadius: {}", fmt_num(radius))

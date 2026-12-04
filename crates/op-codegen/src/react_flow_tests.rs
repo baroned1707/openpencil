@@ -232,3 +232,17 @@ fn a_flow_child_of_a_padded_stack_is_spelled_like_html() {
          height: 'calc(100% - 32px)', boxSizing: 'border-box'"
     );
 }
+
+#[test]
+fn a_stroke_on_a_flex_container_is_an_inset_shadow_in_the_style_object() {
+    let jsx = React.generate(&doc(r##"{"version":"1.0","children":[
+      {"type":"frame","id":"box","x":0,"y":300,"width":300,"height":200,"layout":"vertical",
+       "stroke":{"thickness":1,"fill":[{"type":"solid","color":"#ff0000"}]},"children":[
+        {"type":"rectangle","id":"fill","width":"fill_container","height":"fill_container"}]}]}"##));
+    let style = jsx_styles(&jsx)[0];
+    assert!(
+        style.ends_with(", boxShadow: 'inset 0 0 0 1px rgb(255,0,0)'"),
+        "{style}"
+    );
+    assert!(!style.contains("border:"), "{style}");
+}

@@ -109,6 +109,39 @@ fn stack_inset(placement: Option<Placement>) -> Inset {
     }
 }
 
+/// True when `geometry_declarations` writes the flow spelling (`box-sizing`
+/// and the rest) instead of the original all-absolute one.
+fn uses_flow_geometry(node: &PenNode, placement: Option<Placement>) -> bool {
+    matches!(placement, Some(Placement::Flow { .. }))
+        || (placement.is_some() && explicit_flex_direction(node).is_some())
+        || fills_stack(node, placement)
+}
+
+/// The declaration that draws a node's stroke.
+///
+/// A CSS border takes layout space: with `box-sizing:border-box` it shrinks
+/// the content box by twice its width and moves every flow child, while the
+/// layout engine gives a stroke no space. On the flow path an element with
+/// children therefore draws its stroke as an inset shadow (same line, same
+/// radius, below the children like a border). Everything else keeps the
+/// border; so does a leaf, whose box does not change and which an inset
+/// shadow could not draw over an image.
+///
+/// A `stroke` motion property animates `border-color`, which an inset shadow
+/// does not follow.
+pub(super) fn stroke_declaration(
+    node: &PenNode,
+    placement: Option<Placement>,
+    color: &str,
+    width: f32,
+) -> String {
+    if uses_flow_geometry(node, placement) && !node_children(node).is_empty() {
+        format!("box-shadow:inset 0 0 0 {width}px {color}")
+    } else {
+        format!("border:{width}px solid {color}")
+    }
+}
+
 /// Position, size and flex declarations (`name:value`) of one element.
 /// `placement` is `None` for the original all-absolute output. The HTML
 /// target joins them with `;`; the React target spells the same

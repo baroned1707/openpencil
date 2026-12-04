@@ -1,7 +1,9 @@
 //! HTML target with inline layout and motion declarations.
 
 use super::codegen_anchor::{AnchoredExport, Anchors};
-use super::codegen_html_flow::{child_placement, geometry_declarations, Placement};
+use super::codegen_html_flow::{
+    child_placement, geometry_declarations, stroke_declaration, Placement,
+};
 use super::{
     codegen_motion_css, codegen_motion_script, emitted_corner_radius, image_object_fit,
     tabs_nav_markup, widget_markup,
@@ -87,10 +89,12 @@ fn emit_node(
         style.push_str(&format!(";background:{}", color_to_css(&fill)));
     }
     if let Some((color, width)) = node_stroke_css(node) {
-        style.push_str(&format!(
-            ";border:{}px solid {}",
+        style.push(';');
+        style.push_str(&stroke_declaration(
+            node,
+            placement,
+            &color_to_css(&color),
             width,
-            color_to_css(&color)
         ));
     }
     let radius = emitted_corner_radius(node);

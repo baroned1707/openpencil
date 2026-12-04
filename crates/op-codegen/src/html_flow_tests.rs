@@ -308,3 +308,47 @@ fn a_stack_without_padding_keeps_its_flow_children_output() {
     let html = Html.generate(&doc(STACK_FILL));
     assert!(!html.contains("calc("), "{html}");
 }
+
+fn stroked_column(layout: &str) -> String {
+    format!(
+        r##"{{"version":"1.0","children":[
+  {{"type":"frame","id":"box","x":0,"y":0,"width":300,"height":200,{layout}"padding":16,
+   "stroke":{{"thickness":1,"fill":[{{"type":"solid","color":"#ff0000"}}]}},"children":[
+    {{"type":"rectangle","id":"fill","width":"fill_container","height":"fill_container"}}]}}]}}"##
+    )
+}
+
+#[test]
+fn a_stroke_on_a_flex_container_does_not_take_layout_space() {
+    let html = Html.generate(&doc(&stroked_column(r#""layout":"vertical","#)));
+    let style = style_of(&html, "<div");
+    // A CSS border would shrink the content box by 2px; an inset shadow draws
+    // the same line inside the box, as the layout engine (no border) sees it.
+    assert!(!style.contains("border:"), "{style}");
+    assert!(
+        style.ends_with(";box-shadow:inset 0 0 0 1px rgb(255,0,0)"),
+        "{style}"
+    );
+}
+
+#[test]
+fn a_stroke_outside_the_flex_path_is_still_a_border() {
+    // A root absolute frame (no explicit flex layout) keeps the legacy output.
+    let html = Html.generate(&doc(&stroked_column("")));
+    assert!(html.contains(";border:1px solid rgb(255,0,0)"), "{html}");
+    assert!(!html.contains("box-shadow"), "{html}");
+}
+
+#[test]
+fn a_stroked_flow_leaf_keeps_its_border() {
+    // A node without children has no content box to shrink and an image would
+    // hide an inset shadow: only containers get the shadow.
+    let html = Html.generate(&doc(
+        r##"{"version":"1.0","children":[
+          {"type":"frame","id":"col","x":0,"y":0,"width":100,"height":100,"layout":"vertical","children":[
+            {"type":"rectangle","id":"leaf","width":20,"height":20,
+             "stroke":{"thickness":2,"fill":[{"type":"solid","color":"#00ff00"}]}}]}]}"##,
+    ));
+    assert!(html.contains("border:2px solid rgb(0,255,0)"), "{html}");
+    assert!(!html.contains("box-shadow"), "{html}");
+}

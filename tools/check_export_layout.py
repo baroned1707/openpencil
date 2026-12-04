@@ -28,8 +28,9 @@ tool exits with status 2 after the HTML rows: no React parity is claimed then.
 
 Hidden nodes are neither emitted nor anchored. Anchors do not exist for the
 other targets (`react-tailwind`, vue, svelte, ...): they are not measured. The
-fixture has no widgets (they nest extra elements), no strokes and no rotation
-(the browser rect of a rotated element is its axis-aligned box).
+fixture has no widgets (they nest extra elements) and no rotation (the browser
+rect of a rotated element is its axis-aligned box). Strokes appear on a flex
+container only; a stroke on an absolute frame is a CSS border and is not measured.
 
 What is and is not mirrored from the engine: explicit `layout: vertical |
 horizontal` frames flow as CSS flex, and a `layout: none` frame is a stack whose
@@ -167,6 +168,12 @@ CASES = [
             rect("sfp-bg", FILL, FILL), rect("sfp-fixed", 40, 20),
             rect("sfp-pin", 20, 20, x=5, y=5)]),
          note="a stack child without x / y starts inside the frame's padding"),
+    # A stroke takes no layout space in the engine; the export draws it as an inset shadow.
+    case("flex-stroke", frame(
+        "fs", 300, 200, x=40, y=30, layout="vertical", padding=16, gap=8,
+        stroke={"thickness": 1, "fill": [{"type": "solid", "color": "#ff0000"}]}, children=[
+            rect("fs-fill", FILL, FILL), rect("fs-fixed", 80, 20)]),
+         note="a stroke on a flex container must not shrink its content box"),
     case("text-box", frame(
         "tb", 400, 100, x=40, y=30, layout="vertical", alignItems="center", children=[
             {"type": "text", "id": "tb-text", "content": "Label", "textGrowth": "fixed-width-height",
