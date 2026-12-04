@@ -326,7 +326,8 @@ mod tests {
         for topic in guideline_topics_for(PromptSurface::InApp) {
             let text = guide_content(&get_guidelines_in_app_snapshot(), topic);
             assert!(!text.contains("finalize_design"), "in-app {topic:?}");
-            // Same body as MCP up to the appended sentence.
+            // The MCP text starts with the in-app body; it then appends the
+            // design-craft rules (four topics) and the finalize sentence.
             let mcp = guide_content(&get_guidelines_snapshot(), topic);
             assert!(mcp.starts_with(&text), "{topic:?} bodies diverged");
         }

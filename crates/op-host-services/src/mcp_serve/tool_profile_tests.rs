@@ -142,10 +142,26 @@ fn the_online_profile_still_serves_the_in_memory_catalog() {
 fn tool_search_catalog_uses_the_same_online_surface_filter() {
     let local = tool_search_schemas(McpAccessProfile::UNRESTRICTED);
     // The full catalog, except that `get_guidelines` lists the MCP topic set
-    // (see `guideline_topics`): every other entry is byte-identical.
+    // (see `guideline_topics`): that entry is the original with only its
+    // `topic` enum swapped, every other entry is byte-identical.
+    let enum_of = |surface| {
+        let names: Vec<String> = op_ai_skills::guideline_topics_for(surface)
+            .iter()
+            .map(|topic| format!("\"{topic}\""))
+            .collect();
+        format!(r#""enum":[{}]"#, names.join(","))
+    };
     assert_eq!(local.len(), TOOL_SCHEMAS.len());
     for (listed, original) in local.iter().zip(TOOL_SCHEMAS) {
-        if schema_name(original).as_deref() != Some("get_guidelines") {
+        if schema_name(original).as_deref() == Some("get_guidelines") {
+            let expected = original.replacen(
+                &enum_of(op_ai_skills::PromptSurface::InApp),
+                &enum_of(op_ai_skills::PromptSurface::Mcp),
+                1,
+            );
+            assert_ne!(&expected, original, "the topic enum was swapped");
+            assert_eq!(listed, &expected.as_str(), "only the topic enum may differ");
+        } else {
             assert_eq!(listed, original, "local discovery keeps the full catalog");
         }
     }

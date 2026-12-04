@@ -87,3 +87,22 @@ fn mcp_topics_carry_the_craft_rules_but_the_in_app_composition_is_unchanged() {
     let form = guideline_for_surface("form", PromptSurface::Mcp).expect("form");
     assert!(!form.contains(&craft));
 }
+
+#[test]
+fn the_research_skill_names_its_page_tools_and_stays_inside_its_budget() {
+    let text = get_skill_by_name("design-research")
+        .expect("design-research")
+        .content
+        .clone();
+    for needle in [
+        "`add_page`",
+        "`set_active_page`",
+        "ToolSearch",
+        "default empty frame",
+    ] {
+        assert!(text.contains(needle), "skill text lacks {needle}");
+    }
+    let tokens = crate::budget::estimate_tokens(&text);
+    println!("design-research tokens: {tokens}");
+    assert!(tokens <= 2_500, "design-research is {tokens} tokens");
+}
