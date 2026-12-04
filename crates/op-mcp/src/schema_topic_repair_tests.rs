@@ -239,13 +239,13 @@ fn cases() -> Vec<Case> {
             vec!["type:\"video\"", "`poster`", "`video.src`"],
         ),
         case(
-            "text bounds on insert",
+            "text bounds on insert and replace",
             json!({"type":"text","id":"a","content":"hello"}),
             vec![
                 ("/width", json!("fit_content")),
                 ("/height", json!("fit_content")),
             ],
-            vec!["(insert only)", "`fit_content` for both"],
+            vec!["the `replace_node` tool leaves it", "`fit_content` for both"],
         ),
     ]
 }
@@ -346,11 +346,23 @@ fn every_repair_the_page_lists_is_done_by_the_normalizer() {
 }
 
 #[test]
-fn replacing_a_node_does_not_add_text_bounds() {
+fn replacing_a_node_in_a_batch_adds_text_bounds_like_insert() {
+    // `R` in batch_design goes through `parse_node_body`, the same path as `I`;
+    // only the separate `replace_node` tool skips the text bounds.
+    let raw = r#"{"type":"text","id":"a","content":"hello"}"#;
+    let parsed = crate::batch_program_node_parse::parse_node_body(
+        raw,
+        crate::batch_program_node_parse::NodeParseOptions::default(),
+    )
+    .expect("a text node parses");
+    let value = serde_json::to_value(&parsed.node).expect("serializable");
+    assert_eq!(value["width"], json!("fit_content"));
+    assert_eq!(value["height"], json!("fit_content"));
     let mut node = json!({"type":"text","id":"a","content":"hello"});
     normalize_replacement_node_shape(&mut node);
     assert!(node.get("width").is_none() && node.get("height").is_none());
-    assert!(served_text().contains("(insert only)"));
+    let page = served_text();
+    assert!(page.contains("(`I` and `R`; the `replace_node` tool leaves it)"));
 }
 
 #[test]
@@ -366,6 +378,7 @@ fn what_the_page_says_is_not_repaired_is_left_alone() {
     normalize_node_shape(&mut node);
     assert_eq!(node["effects"][0]["type"], json!("sparkle"));
     let page = served_text();
-    assert!(page.contains("Quoted numbers, `\"100%\"` and `\"158px\"` are not converted"));
-    assert!(page.contains("outside the lists above is not repaired"));
+    assert!(page
+        .contains("`width`/`height` strings such as `\"100%\"` and `\"158px\"` are not converted"));
+    assert!(page.contains("write the values listed above"));
 }
