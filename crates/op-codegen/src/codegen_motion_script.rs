@@ -94,8 +94,8 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           // resumes on re-entry; a finished one stays finished.
           element.classList.remove('op-in-view');
           // A repeat node gives up its focus reveal (and with it the dropped
-          // delay) so the next entry replays as authored; a once node is never
-          // observed again after its entry, so it keeps the class.
+          // delay) so the next entry replays as authored; a once node keeps
+          // the class, or it would freeze mid-animation.
           if (element.getAttribute('data-op-in-view') === 'repeat') element.classList.remove('op-in-view-focus');
           if (typeof element.getAnimations === 'function') {
             var names = (element.getAttribute('data-op-in-view-repeat') || '').split(' ');
@@ -171,6 +171,10 @@ mod tests {
         assert!(
             guard < hide,
             "the focus check must come before any state change"
+        );
+        assert!(
+            branch.contains("contains(document.activeElement)) return;"),
+            "the focus check must end the leave branch early, not guard an empty block"
         );
         assert!(branch.contains("remove('op-in-view-focus')"));
         assert_eq!(
