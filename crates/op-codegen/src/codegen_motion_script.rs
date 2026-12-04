@@ -21,6 +21,8 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
   document.documentElement.classList.add('op-in-view-js');
   function start() {
     var elements = document.querySelectorAll('[data-op-in-view]');
+    // Without IntersectionObserver every node is shown at once, so the focus
+    // listener below is attached only when the observer exists.
     if (!('IntersectionObserver' in window)) {
       for (var i = 0; i < elements.length; i++) elements[i].classList.add('op-in-view');
       return;
@@ -78,6 +80,12 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           element.classList.add('op-in-view');
           if (element.getAttribute('data-op-in-view') === 'once') observer.unobserve(probe);
         } else if (element.classList.contains('op-in-view')) {
+          // A node that holds keyboard focus stays revealed: it is neither
+          // hidden nor reset, so a focused control never fades out or flickers
+          // when it scrolls away or is only partly visible. Known limitation:
+          // if focus leaves it while it is off-screen, the next re-entry does
+          // not replay; it replays from the following leave on.
+          if (element.contains(document.activeElement)) return;
           // Back to the first keyframe for the repeat animations only, so a
           // mount animation or a once animation is not replayed. Removing the
           // class pauses the inView rule again, which holds the first
@@ -85,6 +93,10 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
           // animation still running when the node leaves stays paused and
           // resumes on re-entry; a finished one stays finished.
           element.classList.remove('op-in-view');
+          // A repeat node gives up its focus reveal (and with it the dropped
+          // delay) so the next entry replays as authored; a once node keeps
+          // the class, or it would freeze mid-animation.
+          if (element.getAttribute('data-op-in-view') === 'repeat') element.classList.remove('op-in-view-focus');
           if (typeof element.getAnimations === 'function') {
             var names = (element.getAttribute('data-op-in-view-repeat') || '').split(' ');
             element.getAnimations().forEach(function (animation) {
@@ -112,7 +124,62 @@ const IN_VIEW_SCRIPT: &str = r#"(function () {
     }
     window.addEventListener('resize', sync);
     for (var q = 0; q < pairs.length; q++) observer.observe(pairs[q].probe);
+    // A focused control must be visible at once: reveal it and every animated
+    // ancestor (an invisible container would still hide it), ignoring delays.
+    document.addEventListener('focusin', function (event) {
+      for (var node = event.target; node && node.nodeType === 1; node = node.parentNode) {
+        if (node.hasAttribute('data-op-in-view')) {
+          node.classList.add('op-in-view');
+          node.classList.add('op-in-view-focus');
+        }
+      }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_script_uses_the_focus_class_the_stylesheet_declares() {
+        // Quoted, so a renamed class cannot hide inside a longer one such as
+        // `op-in-view-focus-x`; the script writes the class as a string literal.
+        let quoted = format!("'{}'", codegen_motion_css::IN_VIEW_FOCUS_CLASS);
+        assert!(IN_VIEW_SCRIPT.contains(&quoted));
+    }
+
+    #[test]
+    fn a_focused_node_stays_revealed_and_a_repeat_node_drops_the_focus_class_on_leaving() {
+        // Token-level, not an exact line, so harmless reformatting keeps passing.
+        let branch_start = IN_VIEW_SCRIPT
+            .find("else if (element.classList.contains('op-in-view'))")
+            .expect("leave branch");
+        let branch_end = IN_VIEW_SCRIPT[branch_start..]
+            .find("{ threshold: thresholds }")
+            .expect("end of the observer callback")
+            + branch_start;
+        let branch = &IN_VIEW_SCRIPT[branch_start..branch_end];
+        let guard = branch
+            .find("contains(document.activeElement)")
+            .expect("a node holding focus is checked in the leave branch");
+        let hide = branch
+            .find("remove('op-in-view')")
+            .expect("leave branch hides the node");
+        assert!(
+            guard < hide,
+            "the focus check must come before any state change"
+        );
+        assert!(
+            branch.contains("contains(document.activeElement)) return;"),
+            "the focus check must end the leave branch early, not guard an empty block"
+        );
+        assert!(branch.contains("remove('op-in-view-focus')"));
+        assert_eq!(
+            IN_VIEW_SCRIPT.matches("remove('op-in-view-focus')").count(),
+            1
+        );
+    }
+}

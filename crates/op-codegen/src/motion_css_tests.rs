@@ -526,3 +526,49 @@ fn script_puts_the_in_view_class_on_the_element_and_unobserves_the_probe() {
     assert!(!html.contains("probe.classList"));
     assert!(html.contains("observer.unobserve(probe)"));
 }
+
+/// Shows a keyboard-focused `inView` node at once. Its specificity (0,2,0)
+/// beats the per-node rules (0,1,0), so the delay inside their `animation`
+/// shorthand is overridden.
+const FOCUS_RULE: &str = ":where(.op-in-view-js) [data-op-in-view].op-in-view-focus {\n  animation-delay: 0s;\n  animation-play-state: running;\n}\n";
+
+#[test]
+fn in_view_documents_carry_one_focus_reveal_rule_before_the_reduced_block() {
+    let html = export(IN_VIEW);
+    let css = style_block(&html);
+    assert_eq!(css.matches(FOCUS_RULE).count(), 1, "css:\n{css}");
+    let rule_at = css.find(FOCUS_RULE).unwrap();
+    let reduced_at = css
+        .find("@media (prefers-reduced-motion: reduce)")
+        .expect("reduced block");
+    assert!(
+        rule_at < reduced_at,
+        "the focus rule precedes the reduced-motion block; that block still disables \
+         the animation because the focus rule never sets `animation-name`"
+    );
+}
+
+#[test]
+fn documents_without_in_view_animations_have_no_focus_rule() {
+    let html = export(HERO); // mount animation only
+    assert!(!style_block(&html).contains("op-in-view-focus"));
+}
+
+/// Text inside the exported `<script>` element.
+fn script_block(html: &str) -> &str {
+    let start = html.find("<script>\n").expect("script block") + "<script>\n".len();
+    let end = html[start..].find("</script>").expect("script close") + start;
+    &html[start..end]
+}
+
+#[test]
+fn the_script_reveals_the_focused_node_and_its_animated_ancestors() {
+    let html = export(IN_VIEW);
+    let script = script_block(&html);
+    assert!(
+        script.contains("addEventListener('focusin'"),
+        "listener missing"
+    );
+    assert!(script.contains("op-in-view-focus"));
+    assert!(script.contains("node.parentNode"), "ancestor walk missing");
+}

@@ -31,6 +31,9 @@ pub(super) fn render(doc: &PenDocument) -> String {
         }
     }
     render_node_rules(&mut out, &animated);
+    if animated.iter().any(|node| has_in_view_animation(node)) {
+        render_focus_rule(&mut out);
+    }
     if doc.motion == Some(jian_ops_schema::motion::MotionPreference::Reduced) {
         out.push_str("/* Authored motion preference: reduced */\n");
         render_reduced_block(&mut out, &animated, false);
@@ -44,6 +47,9 @@ pub(super) fn render(doc: &PenDocument) -> String {
 pub(super) const IN_VIEW_SCRIPT_CLASS: &str = "op-in-view-js";
 /// Class the script adds to a node once it is visible.
 pub(super) const IN_VIEW_CLASS: &str = "op-in-view";
+/// Class the script adds, on keyboard focus, to an `inView` node and its
+/// animated ancestors: the node shows at once, without its delay.
+pub(super) const IN_VIEW_FOCUS_CLASS: &str = "op-in-view-focus";
 
 /// Whether any visible animated node has an `inView` animation, i.e. whether
 /// the export needs its IntersectionObserver script.
@@ -164,6 +170,18 @@ fn has_in_view_animation(node: &PenNode) -> bool {
     animations_of(node)
         .iter()
         .any(|animation| animation.trigger == MotionTrigger::InView)
+}
+
+/// The rule behind `op-in-view-focus`. Its specificity (0,2,0) beats the
+/// per-node rules (0,1,0), so the delay inside their `animation` shorthand is
+/// overridden. It never touches `animation-name`, so the reduced-motion
+/// blocks that follow still disable the animation with `animation: none`.
+/// `animation-delay: 0s` applies to every animation of the node, so on a
+/// mixed node it also drops the delay of a mount animation.
+fn render_focus_rule(out: &mut String) {
+    out.push_str(&format!(
+        ":where(.{IN_VIEW_SCRIPT_CLASS}) [data-op-in-view].{IN_VIEW_FOCUS_CLASS} {{\n  animation-delay: 0s;\n  animation-play-state: running;\n}}\n"
+    ));
 }
 
 /// One `animation` list entry. `index` is the position among ALL the node's
