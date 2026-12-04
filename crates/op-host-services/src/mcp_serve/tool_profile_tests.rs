@@ -141,10 +141,14 @@ fn the_online_profile_still_serves_the_in_memory_catalog() {
 #[test]
 fn tool_search_catalog_uses_the_same_online_surface_filter() {
     let local = tool_search_schemas(McpAccessProfile::UNRESTRICTED);
-    assert_eq!(
-        local, TOOL_SCHEMAS,
-        "local discovery keeps the full catalog"
-    );
+    // The full catalog, except that `get_guidelines` lists the MCP topic set
+    // (see `guideline_topics`): every other entry is byte-identical.
+    assert_eq!(local.len(), TOOL_SCHEMAS.len());
+    for (listed, original) in local.iter().zip(TOOL_SCHEMAS) {
+        if schema_name(original).as_deref() != Some("get_guidelines") {
+            assert_eq!(listed, original, "local discovery keeps the full catalog");
+        }
+    }
 
     let online = tool_search_schemas(McpAccessProfile::online(McpScopes::FULL));
     let names: Vec<String> = online

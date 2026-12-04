@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use op_ai_skills::resolve_style::{
     resolve_style, Fonts, ResolveOutcome, Shadow, StyleGuide, StyleParams, TokenMap,
 };
-use op_ai_skills::{guideline_for_surface, guideline_topics, PromptSurface};
+use op_ai_skills::{guideline_for_surface, guideline_topics_for, PromptSurface};
 
 use super::{McpTool, ToolErrorCode, ToolOutcome};
 
@@ -18,8 +18,8 @@ use super::{McpTool, ToolErrorCode, ToolOutcome};
 /// `category=data` looks a product type up in the embedded design-data table
 /// (see `guidelines_data`).
 ///
-/// Supported topics are exactly `op_ai_skills::guideline_topics()` — the
-/// missing-argument and unknown-topic error hints below are generated from
+/// Supported topics are exactly `op_ai_skills::guideline_topics_for(surface)`
+/// (the in-app surface leaves out MCP-only topics) — the missing-argument and unknown-topic error hints below are generated from
 /// that list so they can never drift stale as topics are added (see
 /// `guideline_topics_hint`). Unknown topics return the same error envelope
 /// shape as `get_style_guide` on a bad argument — `ToolOutcome::Ok` with an
@@ -59,13 +59,14 @@ impl McpTool for GetGuidelines {
     }
 }
 
-/// Comma-joined `guideline_topics()`, e.g. `"web-app, mobile, code-to-design,
-/// landing-page, dashboard, slides, form, design-system, interactivity"` —
-/// built fresh from the canonical table each call so a topic added there
-/// (like `interactivity` was) automatically reaches both error hints below,
-/// with no second hardcoded list to fall out of sync.
-fn guideline_topics_hint() -> String {
-    guideline_topics().join(", ")
+/// Comma-joined topics the surface can read, e.g. `"web-app, mobile,
+/// code-to-design, landing-page, dashboard, slides, form, design-system,
+/// interactivity"` — built fresh from the canonical table each call so a topic
+/// added there (like `interactivity` was) automatically reaches both error
+/// hints below, with no second hardcoded list to fall out of sync. The in-app
+/// surface never sees an MCP-only topic such as `research`.
+fn guideline_topics_hint(surface: PromptSurface) -> String {
+    guideline_topics_for(surface).join(", ")
 }
 
 fn call_guide(args: &BTreeMap<String, String>, surface: PromptSurface) -> ToolOutcome {
@@ -76,7 +77,7 @@ fn call_guide(args: &BTreeMap<String, String>, surface: PromptSurface) -> ToolOu
                 ToolErrorCode::MissingArgument,
                 format!(
                     "topic is required. Supported topics: {}.",
-                    guideline_topics_hint()
+                    guideline_topics_hint(surface)
                 ),
             )
         }
@@ -97,7 +98,7 @@ fn call_guide(args: &BTreeMap<String, String>, surface: PromptSurface) -> ToolOu
                 "error".into(),
                 format!(
                     "Unknown topic: \"{topic}\". Supported topics: {}.",
-                    guideline_topics_hint()
+                    guideline_topics_hint(surface)
                 ),
             );
             ToolOutcome::Ok(out)
@@ -311,7 +312,7 @@ mod tests {
 
     #[test]
     fn mcp_guidelines_still_tell_agents_to_call_finalize_design() {
-        for topic in guideline_topics() {
+        for topic in op_ai_skills::guideline_topics() {
             let text = guide_content(&get_guidelines_snapshot(), topic);
             assert!(
                 text.ends_with("call `finalize_design` once — it runs the same repair passes the built-in pipeline applies."),
@@ -322,7 +323,7 @@ mod tests {
 
     #[test]
     fn in_app_guidelines_do_not_mention_finalize_design() {
-        for topic in guideline_topics() {
+        for topic in guideline_topics_for(PromptSurface::InApp) {
             let text = guide_content(&get_guidelines_in_app_snapshot(), topic);
             assert!(!text.contains("finalize_design"), "in-app {topic:?}");
             // Same body as MCP up to the appended sentence.
@@ -535,15 +536,54 @@ mod tests {
     fn guideline_topics_hint_matches_the_canonical_topic_list_exactly() {
         // Locks the hint string generator itself to `guideline_topics()` so
         // the two can never diverge, independent of how `call_guide` uses it.
-        let hint = guideline_topics_hint();
+        let hint = guideline_topics_hint(PromptSurface::Mcp);
         assert_eq!(hint, op_ai_skills::guideline_topics().join(", "));
-        // Every listed name must itself resolve — the table backing both
-        // functions can't list a topic `guideline_for` doesn't actually serve.
-        for topic in op_ai_skills::guideline_topics() {
-            assert!(
-                op_ai_skills::guideline_for(topic).is_some(),
-                "listed topic {topic:?} must resolve via guideline_for"
-            );
+        // Every listed name must itself resolve on the surface that lists it —
+        // the table backing both functions can't list a topic the surface
+        // doesn't actually serve.
+        for surface in [PromptSurface::Mcp, PromptSurface::InApp] {
+            for topic in guideline_topics_for(surface) {
+                assert!(
+                    guideline_for_surface(topic, surface).is_some(),
+                    "listed topic {topic:?} must resolve on {surface:?}"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn the_in_app_hints_never_name_a_topic_that_is_mcp_only() {
+        let in_app = get_guidelines_in_app_snapshot();
+        let unknown = BTreeMap::from([("topic".to_string(), "nope".to_string())]);
+        let ToolOutcome::Ok(out) = in_app.call(&unknown) else {
+            panic!("unknown topic answers Ok with an error key");
+        };
+        let unknown_hint = out.get("error").expect("error key");
+        let ToolOutcome::Err(ToolErrorCode::MissingArgument, missing_hint) =
+            in_app.call(&BTreeMap::new())
+        else {
+            panic!("missing topic is MissingArgument");
+        };
+        for hint in [unknown_hint, &missing_hint] {
+            assert!(
+                !hint.contains("research"),
+                "in-app hint names research: {hint}"
+            );
+            assert!(hint.contains("craft"), "in-app hint lists craft: {hint}");
+        }
+        // The MCP hint does list it.
+        let ToolOutcome::Err(_, mcp_hint) = get_guidelines_snapshot().call(&BTreeMap::new()) else {
+            panic!("missing topic is an error");
+        };
+        assert!(mcp_hint.contains("research"), "{mcp_hint}");
+        // And the in-app tool refuses to serve it.
+        let research = BTreeMap::from([("topic".to_string(), "research".to_string())]);
+        let ToolOutcome::Ok(out) = in_app.call(&research) else {
+            panic!("research in-app answers Ok with an error key");
+        };
+        assert!(
+            out.contains_key("error") && !out.contains_key("content"),
+            "{out:?}"
+        );
     }
 }

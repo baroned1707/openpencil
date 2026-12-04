@@ -52,7 +52,7 @@ fn loop_text_never_tells_the_model_to_call_finalize_design() {
             "loop system prompt ({label}) must say who finalizes"
         );
     }
-    for topic in op_ai_skills::guideline_topics() {
+    for topic in op_ai_skills::guideline_topics_for(PromptSurface::InApp) {
         let text = op_ai_skills::guideline_for(topic).expect("listed topic resolves");
         assert!(
             !text.contains("finalize_design"),

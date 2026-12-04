@@ -20,6 +20,7 @@ use op_mcp::{
 use serde_json::{json, Value};
 
 use super::finalize_tool::finalize_design_snapshot;
+use super::guideline_topics::mcp_schema;
 use super::lean_tools::{LeanEditorState, LeanScreenshot};
 use super::schemas::TOOL_SCHEMAS;
 use super::tool_catalog::LEAN_TOOLS;
@@ -120,7 +121,9 @@ fn extra_properties(tool: &str) -> Option<Value> {
 fn lean_schema(tool: &str) -> String {
     let full = TOOL_SCHEMAS
         .iter()
+        .copied()
         .find(|schema| schema_name(schema).as_deref() == Some(tool))
+        .map(mcp_schema)
         .unwrap_or_else(|| panic!("lean tool {tool} has no full-catalog schema"));
     let mut schema: Value =
         serde_json::from_str(full).unwrap_or_else(|e| panic!("{tool} schema JSON: {e}"));

@@ -7,6 +7,7 @@
 
 use op_editor_core::EditorState;
 
+use super::guideline_topics::mcp_schema;
 use super::lean_profile::lean_tool_schemas;
 #[cfg(feature = "mcp-debug-tools")]
 use super::schemas::DEBUG_TOOL_SCHEMAS;
@@ -41,8 +42,9 @@ pub(super) fn tools_list_response(
     }
     let mut entries: Vec<String> = TOOL_SCHEMAS
         .iter()
+        .copied()
         .filter(|schema| listed(schema))
-        .map(|schema| tool_annotations::decorate_entry(schema))
+        .map(|schema| tool_annotations::decorate_entry(mcp_schema(schema)))
         .collect();
     entries.extend(
         op_mcp::element_tools::element_tool_schemas(state)
