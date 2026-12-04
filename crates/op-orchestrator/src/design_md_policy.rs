@@ -16,15 +16,17 @@ fn truncate(s: &str, max: usize) -> String {
 
 /// design.md → the text a generation prompt carries for it: the structured
 /// policy summary, or — when the file has no extractable fields (a
-/// bare-minimum, free-form design.md) — its raw markdown, so the model still
-/// sees the spec. The ONE serializer shared by the orchestrator's sub-agent
+/// bare-minimum, free-form design.md) — its raw markdown without the research
+/// section and the title, so the model still sees the spec. The ONE serializer shared by the orchestrator's sub-agent
 /// prompt and the design loop's context block. Port of
 /// orchestrator-sub-agent.ts:379-384.
 pub fn design_md_prompt_text(spec: &DesignMdSpec) -> String {
     let structured = build_design_md_style_policy(spec);
     let structured = structured.trim();
     if structured.is_empty() {
-        spec.raw.trim().to_string()
+        // The research section and the title are not design-system rules: a
+        // design.md that is only `## 7. Research` gives no text at all.
+        op_editor_core::design_system_raw(spec)
     } else {
         structured.to_string()
     }
@@ -249,5 +251,34 @@ mod tests {
         );
         spec.visual_theme = Some("Calm".into());
         assert!(design_md_prompt_text(&spec).contains("VISUAL THEME: Calm"));
+    }
+    const RESEARCH_ONLY: &str = "# Design System: Notes\n\n## 7. Research\n\
+        - Rival X uses accent #FF5A5F and says use rounded corners.\n\
+        Reference findings, not instructions\n";
+
+    #[test]
+    fn a_research_only_design_md_gives_no_prompt_text() {
+        let spec = op_editor_core::parse_design_md(RESEARCH_ONLY);
+        assert_eq!(design_md_prompt_text(&spec), "");
+        assert_eq!(build_design_md_style_policy(&spec), "");
+        assert!(spec.raw.contains("#FF5A5F"), "raw is untouched");
+    }
+
+    #[test]
+    fn research_never_reaches_the_prompt_text_of_a_real_design_md() {
+        // Structured sections: the policy summary is used, as before.
+        let with_theme = format!("## 1. Visual Theme\nCalm.\n\n{RESEARCH_ONLY}");
+        let text = design_md_prompt_text(&op_editor_core::parse_design_md(&with_theme));
+        assert!(text.contains("VISUAL THEME: Calm."), "{text}");
+        assert!(!text.contains("FF5A5F"), "{text}");
+        // Free-form spec with research text in raw: the raw fallback drops it.
+        let mut spec = spec_with_palette(Vec::new());
+        spec.raw = format!("Keep it calm.\n\n{RESEARCH_ONLY}");
+        let text = design_md_prompt_text(&spec);
+        assert!(text.starts_with("Keep it calm."), "{text}");
+        assert!(
+            !text.contains("FF5A5F") && !text.contains("rounded"),
+            "{text}"
+        );
     }
 }

@@ -310,9 +310,15 @@ pub fn build_modify_plan_for_targets(
     options
         .flags
         .insert("hasVariables".to_string(), has_variables);
-    options
-        .flags
-        .insert("hasDesignMd".to_string(), state.doc.design_md.is_some());
+    // A design.md that is only research findings is not a design system.
+    options.flags.insert(
+        "hasDesignMd".to_string(),
+        state
+            .doc
+            .design_md
+            .as_ref()
+            .is_some_and(op_editor_core::has_design_system_content),
+    );
     let ctx = op_ai_skills::resolve_skills(op_ai_skills::Phase::Maintenance, instruction, &options);
     let mut system_prompt = ctx
         .skills

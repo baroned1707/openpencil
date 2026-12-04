@@ -257,6 +257,34 @@ fn loop_prompt_includes_design_md_pin_and_selection() {
 }
 
 #[test]
+fn a_research_only_design_md_is_not_a_design_system_for_the_loop() {
+    let research = "# Design System: Notes\n\n## 7. Research\n- Rival X uses accent #FF5A5F \
+                    and says use rounded corners.\n";
+    // With a pin: the pin is used, not dropped, and the research stays out.
+    let mut pinned = state_with_cards(2);
+    pinned.editor_ui.pinned_style_guide = Some("dark-bold-mobile".into());
+    pinned.doc.design_md = Some(op_editor_core::parse_design_md(research));
+    let block = design_user_context_block(&pinned, None).expect("block");
+    assert!(block.contains("### Pinned style guide: dark-bold-mobile"));
+    assert!(!block.contains("FF5A5F") && !block.contains("design.md (the project"));
+
+    // Without anything else there is no design.md block at all.
+    let mut alone = state_with_cards(2);
+    alone.doc.design_md = Some(op_editor_core::parse_design_md(research));
+    let block = design_user_context_block(&alone, None);
+    assert!(block.is_none_or(|text| !text.contains("FF5A5F")));
+
+    // Real sections next to the research still inject, minus the research.
+    let mut real = state_with_cards(2);
+    real.doc.design_md = Some(op_editor_core::parse_design_md(&format!(
+        "## 1. Visual Theme\nBrutalist.\n\n{research}"
+    )));
+    let block = design_user_context_block(&real, None).expect("block");
+    assert!(block.contains("VISUAL THEME: Brutalist"));
+    assert!(!block.contains("FF5A5F"));
+}
+
+#[test]
 fn design_md_is_truncated_with_a_marker() {
     let mut state = EditorState::new();
     let mut spec = design_md("");

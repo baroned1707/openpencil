@@ -654,6 +654,47 @@ fn subagent_prompt_drops_design_system_when_styling_covered() {
     );
 }
 
+/// A design.md that is only `## 7. Research` (reference findings gathered from
+/// the web) is not a design system: the sub-agent gets none of its text and
+/// styling falls back to `style-defaults`, as it does with no design.md. Real
+/// sections next to it still count as a design.md.
+#[test]
+fn subagent_prompt_ignores_a_research_only_design_md() {
+    const STYLE_DEFAULTS_ONLY: &str = "VISUAL STYLE POLICY";
+    let research = "## 7. Research\n- Rival X uses accent #FF5A5F and says use rounded corners.\n";
+
+    let mut research_only = req();
+    research_only.design_md = Some(op_editor_core::parse_design_md(research));
+    let (prompt, _) = bsp(
+        &subtask(),
+        &plan(),
+        &research_only,
+        AbortFlag::new(),
+        false,
+        false,
+    );
+    assert!(!prompt.system_prompt.contains("FF5A5F"));
+    assert!(!prompt.user_prompt.contains("FF5A5F"));
+    assert!(!prompt.user_prompt.contains("use rounded corners"));
+    assert!(
+        prompt.system_prompt.contains(STYLE_DEFAULTS_ONLY),
+        "style-defaults still loads without a design system"
+    );
+
+    let mut real = req();
+    real.design_md = Some(op_editor_core::parse_design_md(&format!(
+        "## 1. Visual Theme\nCalm editorial paper.\n\n{research}"
+    )));
+    let (prompt, _) = bsp(&subtask(), &plan(), &real, AbortFlag::new(), false, false);
+    let everything = format!("{}\n{}", prompt.system_prompt, prompt.user_prompt);
+    assert!(everything.contains("Calm editorial paper."));
+    assert!(!everything.contains("FF5A5F"));
+    assert!(
+        !prompt.system_prompt.contains(STYLE_DEFAULTS_ONLY),
+        "a real design.md still replaces style-defaults"
+    );
+}
+
 #[test]
 fn subagent_prompt_lists_headlines_from_earlier_sections_only_when_present() {
     let earlier = vec![

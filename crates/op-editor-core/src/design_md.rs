@@ -120,6 +120,36 @@ fn without_research(markdown: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(kept.join("\n"))
 }
 
+/// The free-form text of a design.md that can act as design-system rules: its
+/// raw markdown without the research section(s), trimmed. Empty when nothing
+/// but `# ` title lines is left, so a document that is only a title and
+/// research gives no text.
+pub fn design_system_raw(spec: &DesignMdSpec) -> String {
+    let scannable = without_research(&spec.raw);
+    let is_title = |line: &str| line.starts_with("# ");
+    if scannable
+        .lines()
+        .all(|line| line.trim().is_empty() || is_title(line))
+    {
+        return String::new();
+    }
+    scannable.trim().to_string()
+}
+
+/// Whether `spec` holds anything that can steer a design: a structured field,
+/// or free-form text outside the research section and the title. A design.md
+/// that is only `## 7. Research` is reference data, not a design system, so
+/// gates that ask "is there a design.md?" should ask this instead.
+pub fn has_design_system_content(spec: &DesignMdSpec) -> bool {
+    spec.visual_theme.is_some()
+        || spec.color_palette.as_ref().is_some_and(|c| !c.is_empty())
+        || spec.typography.is_some()
+        || spec.component_styles.is_some()
+        || spec.layout_principles.is_some()
+        || spec.generation_notes.is_some()
+        || !design_system_raw(spec).is_empty()
+}
+
 /// Index of the first `#RRGGBB` hex token in `line`, plus the hex.
 fn find_hex(line: &str) -> Option<(usize, String)> {
     let bytes = line.as_bytes();

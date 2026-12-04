@@ -72,3 +72,45 @@ fn only_a_heading_that_is_just_research_counts() {
         );
     }
 }
+
+#[test]
+fn a_research_only_design_md_is_not_a_design_system() {
+    let spec = parse_design_md(&format!("# Design System: Notes\n\n{RESEARCH}\n"));
+    assert!(!has_design_system_content(&spec));
+    assert_eq!(design_system_raw(&spec), "");
+    // The text itself is untouched, so get_design_md still returns it.
+    assert!(spec.raw.contains("Rival X uses accent #FF5A5F"));
+}
+
+#[test]
+fn real_sections_alongside_research_still_make_a_design_system() {
+    let spec = parse_design_md(&format!(
+        "# Design System: Aurora\n\n## 1. Visual Theme\nCalm.\n\n{RESEARCH}\n"
+    ));
+    assert!(has_design_system_content(&spec));
+    let raw = design_system_raw(&spec);
+    assert!(raw.contains("Calm."));
+    assert!(!raw.contains("#FF5A5F"), "research is stripped: {raw}");
+    assert!(
+        raw.contains("Design System: Aurora"),
+        "title is kept: {raw}"
+    );
+}
+
+#[test]
+fn free_form_text_and_structured_fields_count_without_a_research_section() {
+    let mut spec = parse_design_md("");
+    assert!(
+        !has_design_system_content(&spec),
+        "an empty document is none"
+    );
+    spec.raw = "  Free-form notes: keep it calm.  ".into();
+    assert!(has_design_system_content(&spec));
+    assert_eq!(design_system_raw(&spec), "Free-form notes: keep it calm.");
+    spec.raw.clear();
+    spec.visual_theme = Some("Calm".into());
+    assert!(
+        has_design_system_content(&spec),
+        "a structured field counts"
+    );
+}

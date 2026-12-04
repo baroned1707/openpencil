@@ -80,9 +80,10 @@ pub fn build_chat_system_prompt(state: &EditorState, user_message: &str) -> Stri
         .is_some_and(|vars| !vars.is_empty());
 
     let mut options = op_ai_skills::ResolveOptions::default();
-    options
-        .flags
-        .insert("hasDesignMd".to_string(), design_md.is_some());
+    options.flags.insert(
+        "hasDesignMd".to_string(),
+        design_md.is_some_and(op_editor_core::has_design_system_content),
+    );
     options
         .flags
         .insert("hasVariables".to_string(), has_variables);
@@ -250,6 +251,30 @@ mod tests {
         // Generation-phase skills resolve for a design message, so the
         // prompt must be longer than the bare core prompt.
         assert!(prompt.len() > CHAT_CORE_PROMPT.len() + 100);
+    }
+
+    #[test]
+    fn a_research_only_design_md_does_not_load_the_design_system_skill() {
+        const DESIGN_MD_SKILL: &str = "DESIGN SYSTEM (design.md";
+        let research = "## 7. Research\n- Rival X uses accent #FF5A5F.\n";
+        let mut state = EditorState::new();
+        state.doc.design_md = Some(op_editor_core::parse_design_md(research));
+        let prompt = build_chat_system_prompt(&state, "design a login form");
+        assert!(
+            !prompt.contains(DESIGN_MD_SKILL),
+            "research is not a design system"
+        );
+        assert!(!prompt.contains("FF5A5F"));
+
+        state.doc.design_md = Some(op_editor_core::parse_design_md(&format!(
+            "## 1. Visual Theme\nCalm.\n\n{research}"
+        )));
+        let prompt = build_chat_system_prompt(&state, "design a login form");
+        assert!(
+            prompt.contains(DESIGN_MD_SKILL),
+            "a real design.md still loads it"
+        );
+        assert!(!prompt.contains("FF5A5F"));
     }
 
     #[test]
