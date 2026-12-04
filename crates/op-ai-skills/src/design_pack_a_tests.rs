@@ -6,7 +6,8 @@
 use crate::budget::estimate_tokens;
 use crate::{
     design_agent_system_prompt, design_agent_system_prompt_for, get_skill_by_name,
-    DesignVerifyProtocol, SCREENSHOT_FINISH_CONDITION, SCREENSHOT_VERIFY_STEP,
+    guideline_for_surface, DesignVerifyProtocol, PromptSurface, SCREENSHOT_FINISH_CONDITION,
+    SCREENSHOT_VERIFY_STEP,
 };
 
 /// The one cadence the three screenshot texts must share, compared with
@@ -172,4 +173,55 @@ fn pack_a_stays_inside_the_skill_budgets() {
     assert!(vector <= 650, "design-vector-drawing {vector}");
     let all_four = craft + brief + wcag + vector;
     assert!(all_four <= 2_400, "{all_four}");
+}
+
+/// An external MCP agent reads the topic once per task and gets the craft
+/// rules appended, so these texts are larger than the in-app ones. Measured
+/// 2026-12-04 (web-app 3,379, landing-page 2,604, mobile 3,340, dashboard
+/// 3,580 tokens) and pinned 5% above so a growing skill is noticed.
+#[test]
+fn the_mcp_topics_that_carry_the_craft_rules_stay_inside_their_size_pins() {
+    for (topic, pin) in [
+        ("web-app", 3_550),
+        ("landing-page", 2_740),
+        ("mobile", 3_510),
+        ("dashboard", 3_760),
+    ] {
+        let text = guideline_for_surface(topic, PromptSurface::Mcp).expect(topic);
+        let tokens = estimate_tokens(&text);
+        assert!(
+            tokens <= pin,
+            "MCP {topic} topic is {tokens} tokens, pin {pin}"
+        );
+    }
+}
+
+#[test]
+fn the_brief_reads_a_research_section_before_the_product_type_lookup() {
+    let brief = skill_text("design-brief");
+    let research = brief
+        .find("## 7. Research")
+        .expect("brief names the research section");
+    let lookup = brief
+        .find("category: \"data\"")
+        .expect("brief names the lookup");
+    assert!(research < lookup, "the research section is read first");
+    // The in-app agent has no web tools: nothing in its prompt may send it to
+    // the MCP-only research topic.
+    for verify in [
+        DesignVerifyProtocol::Screenshot,
+        DesignVerifyProtocol::LayoutSnapshot,
+    ] {
+        for prompt in [
+            "design a mobile app",
+            "build a saas landing page",
+            "admin dashboard",
+        ] {
+            let text = crate::design_agent_system_prompt_with_skills_for(prompt, verify);
+            assert!(
+                !text.contains("topic: \"research\"") && !text.contains("topic research"),
+                "in-app prompt points at the research topic: {prompt}"
+            );
+        }
+    }
 }
