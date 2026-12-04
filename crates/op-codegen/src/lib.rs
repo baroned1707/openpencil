@@ -20,6 +20,8 @@ pub mod ai;
 
 mod codegen_tailwind;
 mod codegen_targets;
+#[cfg(test)]
+mod html_flow_tests;
 mod layout_flow;
 #[cfg(test)]
 mod motion_css_tests;

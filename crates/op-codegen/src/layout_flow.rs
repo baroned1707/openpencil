@@ -176,6 +176,18 @@ pub(crate) fn child_parent_kind(node: &PenNode) -> Parent {
     }
 }
 
+/// `Some(horizontal)` only when the node authored `layout: "vertical"`
+/// or `"horizontal"`; an absent or `none` layout is `None`. Targets that
+/// leave an absent layout to absolute positioning use this to decide
+/// whether a container flows its children.
+pub(crate) fn explicit_flex_direction(node: &PenNode) -> Option<bool> {
+    match container(node)?.layout.as_ref()? {
+        LayoutMode::Vertical => Some(false),
+        LayoutMode::Horizontal => Some(true),
+        LayoutMode::None => None,
+    }
+}
+
 /// Resolve a container's display, spacing and clipping. `None` for nodes
 /// that are not containers.
 pub(crate) fn container_flow(node: &PenNode) -> Option<ContainerFlow> {

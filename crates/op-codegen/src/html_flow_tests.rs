@@ -1,0 +1,178 @@
+//! The HTML target's auto-layout flow: explicit `vertical` / `horizontal`
+//! containers become CSS flex, everything else keeps the absolute output.
+
+use super::*;
+
+fn doc(json: &str) -> PenDocument {
+    jian_ops_schema::load_str(json).expect("document").value
+}
+
+/// The body markup between `<body>` and `</body>`.
+fn body(html: &str) -> &str {
+    let start = html.find("<body>\n").expect("body") + "<body>\n".len();
+    &html[start..html.find("</body>").expect("body end")]
+}
+
+/// The inline style of the element whose `<tag` line starts at `nth`
+/// occurrence of the style prefix; tests locate elements by distinctive text.
+fn style_of<'a>(html: &'a str, marker: &str) -> &'a str {
+    let at = html
+        .find(marker)
+        .unwrap_or_else(|| panic!("no {marker} in {html}"));
+    let rest = &html[at..];
+    let start = rest.find("style=\"").expect("style") + "style=\"".len();
+    &rest[start..start + rest[start..].find('"').expect("style end")]
+}
+
+const COLUMN: &str = r##"{"version":"1.0","children":[
+  {"type":"frame","id":"page","x":10,"y":20,"width":300,"height":200,"layout":"vertical",
+   "gap":8,"padding":[4,12],"justifyContent":"space_between","alignItems":"center",
+   "clipContent":true,
+   "children":[
+     {"type":"rectangle","id":"fixed","width":50,"height":30,"fill":[{"type":"solid","color":"#ff0000"}]},
+     {"type":"rectangle","id":"grow","width":"fill_container","height":"fill_container"},
+     {"type":"rectangle","id":"pin","x":5,"y":6,"width":20,"height":20}
+   ]}
+]}"##;
+
+#[test]
+fn explicit_flex_container_and_flow_children_are_written_as_css_flex() {
+    let html = Html.generate(&doc(COLUMN));
+    assert_eq!(
+        style_of(&html, "<div"),
+        "position:absolute;left:10px;top:20px;width:300px;height:200px;box-sizing:border-box;\
+         display:flex;flex-direction:column;align-items:center;justify-content:space-between;\
+         gap:8px;padding:4px 12px;overflow:hidden"
+    );
+    // A fixed flow child has no position and does not shrink.
+    assert_eq!(
+        style_of(&html, "<div style=\"width:50px"),
+        "width:50px;height:30px;flex-shrink:0;box-sizing:border-box;background:rgb(255,0,0)"
+    );
+    // fill_container: main axis (height in a column) grows, cross axis stretches.
+    assert_eq!(
+        style_of(&html, "<div style=\"align-self"),
+        "align-self:stretch;flex:1 1 0%;min-height:0;box-sizing:border-box"
+    );
+}
+
+#[test]
+fn a_positioned_child_keeps_its_left_top_and_size_inside_a_flex_container() {
+    let html = Html.generate(&doc(COLUMN));
+    assert_eq!(
+        style_of(&html, "<div style=\"position:absolute;left:5px"),
+        "position:absolute;left:5px;top:6px;width:20px;height:20px"
+    );
+}
+
+#[test]
+fn a_flowing_container_with_children_is_the_containing_block_of_its_positioned_children() {
+    let html = Html.generate(&doc(r#"{"version":"1.0","children":[
+          {"type":"frame","id":"row","width":100,"height":50,"layout":"horizontal","children":[
+            {"type":"frame","id":"card","width":40,"height":40,"layout":"none","children":[
+              {"type":"rectangle","id":"badge","x":3,"y":4,"width":5,"height":5}]}]}]}"#));
+    assert_eq!(
+        style_of(&html, "<div style=\"position:relative"),
+        "position:relative;width:40px;height:40px;flex-shrink:0;box-sizing:border-box"
+    );
+    assert!(html.contains("left:3px;top:4px;width:5px;height:5px"));
+}
+
+#[test]
+fn hug_axes_are_left_out_instead_of_written_as_zero_pixels() {
+    let html = Html.generate(&doc(r#"{"version":"1.0","children":[
+          {"type":"frame","id":"hug","x":0,"y":0,"width":"fit_content","height":"fit_content",
+           "layout":"horizontal","padding":6,"children":[
+            {"type":"rectangle","id":"a","width":10,"height":10}]}]}"#));
+    let style = style_of(&html, "<div");
+    assert!(
+        !style.contains("width:0px") && !style.contains("height:0px"),
+        "{style}"
+    );
+    assert!(style.contains("padding:6px"), "{style}");
+}
+
+#[test]
+fn documents_without_an_explicit_flex_layout_keep_the_absolute_output() {
+    // No `layout`, and `layout: none`: byte-identical to what Vue (which
+    // keeps the absolute emission) puts in its template.
+    let json = r#"{"version":"1.0","children":[
+      {"type":"frame","id":"a","x":1,"y":2,"width":100,"height":80,"padding":9,
+       "gap":4,"clipContent":true,"children":[
+        {"type":"rectangle","id":"b","width":10,"height":10},
+        {"type":"frame","id":"c","x":3,"y":4,"width":"fill_container","height":20,"layout":"none","children":[
+          {"type":"text","id":"t","content":"hi","width":5,"height":6}]}]}]}"#;
+    let document = doc(json);
+    let html = Html.generate(&document);
+    let vue = Vue.generate(&document);
+    let template = &vue[vue.find("<template>\n").unwrap() + 11..vue.find("</template>").unwrap()];
+    assert_eq!(body(&html), template);
+    assert!(!html.contains("display:flex") && !html.contains("box-sizing"));
+}
+
+#[test]
+fn vue_and_svelte_keep_the_absolute_emission_for_flex_layouts() {
+    let document = doc(COLUMN);
+    for output in [Vue.generate(&document), Svelte.generate(&document)] {
+        assert!(!output.contains("display:flex"), "{output}");
+        assert!(!output.contains("box-sizing"), "{output}");
+    }
+}
+
+/// Every `left:..px;top:..px` pair written, in document order.
+fn positions(html: &str) -> Vec<&str> {
+    html.split("left:")
+        .skip(1)
+        .map(|rest| {
+            let end = rest
+                .find(";width")
+                .or_else(|| rest.find(';'))
+                .unwrap_or(rest.len());
+            let after_top = rest[..end].len();
+            &rest[..after_top]
+        })
+        .collect()
+}
+
+#[test]
+fn every_positioned_node_keeps_its_left_and_top() {
+    let document = doc(COLUMN);
+    // The flex container and the pinned child keep theirs; the two flow
+    // children had no x / y, so there is nothing to keep (the absolute
+    // output put them both at 0,0).
+    assert_eq!(
+        positions(&Html.generate(&document)),
+        ["10px;top:20px", "5px;top:6px"]
+    );
+    assert_eq!(
+        positions(&Vue.generate(&document)),
+        ["10px;top:20px", "0px;top:0px", "0px;top:0px", "5px;top:6px"]
+    );
+}
+
+#[test]
+fn padding_uses_the_shortest_css_shorthand() {
+    let padded = |padding: &str| {
+        let html = Html.generate(&doc(&format!(
+            r#"{{"version":"1.0","children":[{{"type":"frame","id":"f","x":0,"y":0,"width":9,"height":9,
+               "layout":"horizontal","padding":{padding},"children":[
+               {{"type":"rectangle","id":"a","width":1,"height":1}}]}}]}}"#
+        )));
+        style_of(&html, "<div").to_string()
+    };
+    assert!(padded("7").contains(";padding:7px"));
+    assert!(padded("[1,2]").contains(";padding:1px 2px"));
+    assert!(padded("[1,2,3,4]").contains(";padding:1px 2px 3px 4px"));
+    assert!(!padded("0").contains("padding"));
+    assert!(!padded("\"$space-md\"").contains("padding"));
+}
+
+#[test]
+fn hidden_children_are_not_emitted_inside_a_flex_container() {
+    let html = Html.generate(&doc(r#"{"version":"1.0","children":[
+          {"type":"frame","id":"f","x":0,"y":0,"width":9,"height":9,"layout":"vertical","children":[
+            {"type":"rectangle","id":"a","width":1,"height":1,"visible":false},
+            {"type":"rectangle","id":"b","width":2,"height":2}]}]}"#));
+    assert!(!html.contains("width:1px"), "{html}");
+    assert!(html.contains("width:2px"));
+}

@@ -19,6 +19,8 @@ use jian_ops_schema::PenDocument;
 
 #[path = "codegen_html.rs"]
 mod codegen_html;
+#[path = "codegen_html_flow.rs"]
+mod codegen_html_flow;
 #[path = "codegen_motion_css.rs"]
 mod codegen_motion_css;
 #[path = "codegen_motion_script.rs"]
