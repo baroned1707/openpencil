@@ -89,6 +89,6 @@ Shapes: `fill` `[{type:"solid",color:"#hex"}]`; `stroke` `{thickness, fill:[...]
 | `leadingIcon` as an icon object | its glyph name |
 | no `type`, or `button` `badge` `td` `spacer` `divider` | an inferred type, or `frame` / `rectangle` |
 | `type:"video"` with `src` and `poster` | image node, `src` is the poster, `video.src` the clip |
-| text with no `width`/`height` (insert only) | `fit_content` for both |
+| text with no `width`/`height` (`I` and `R`; the `replace_node` tool leaves it) | `fit_content` for both |
 
-Quoted numbers, `"100%"` and `"158px"` are not converted: write numbers. A fill or effect `type` outside the lists above is not repaired.
+`width`/`height` strings such as `"100%"` and `"158px"` are not converted: write numbers. Other spellings of a fill or effect `type` may be mapped, but write the values listed above.
