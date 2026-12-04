@@ -17,9 +17,12 @@ pub(super) fn map_codegen(positionals: &[String], flags: &Flags) -> Result<Comma
     }
 }
 
-/// `op codegen:export [--framework F] [--nodes ids] [--page P] [--out DIR]`
-/// — the deterministic `codegen_export` tool; `--out` writes every
-/// returned file under DIR instead of printing the JSON result.
+/// `op codegen:export [--framework F] [--nodes ids] [--page P] [--anchors]
+/// [--previous-manifest <json|@file>] [--out DIR]` — the deterministic
+/// `codegen_export` tool; `--out` writes every returned file under DIR instead
+/// of printing the JSON result. `--anchors` (html and react) asks for `data-op`
+/// anchors, their bounds and a section manifest; `--previous-manifest` (the
+/// `manifest` of an earlier anchored run) asks for only the changed sections.
 fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
     let mut arguments = serde_json::Map::new();
     let pairs = [
@@ -31,6 +34,22 @@ fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
         if let Some(value) = flag_value(flags, flag) {
             arguments.insert(key.into(), Value::String(value));
         }
+    }
+    // A bare `--anchors` is on; `--anchors=false` is passed through as written.
+    match flags.get("anchors") {
+        Some(None) => {
+            arguments.insert("anchors".into(), Value::String("true".into()));
+        }
+        Some(Some(value)) => {
+            arguments.insert("anchors".into(), Value::String(value.clone()));
+        }
+        None => {}
+    }
+    if let Some(previous) = flag_value(flags, "previous-manifest") {
+        arguments.insert(
+            "previousManifest".into(),
+            Value::String(resolve_arg(Some(&previous))?),
+        );
     }
     if let Some(file_path) = flag_value(flags, "file") {
         arguments.insert(
@@ -45,17 +64,24 @@ fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
 }
 
 /// Write each `files` entry of a `codegen_export` result under `out_dir`,
-/// returning a JSON summary (`framework`, `files`, and `warnings` when the
-/// server reported any). Entry paths come from the server, so any
+/// returning a JSON summary (`framework`, `files`, and `warnings`, `anchors`,
+/// `manifest` and the delta keys when the server reported any). A delta result
+/// has no `files`: its `sections` are the output. Entry paths come from the server, so any
 /// absolute or parent-escaping path is refused rather than written.
 pub(super) fn write_codegen_export(response: &str, out_dir: &str) -> Result<String, CliError> {
     let value: Value = serde_json::from_str(response).map_err(|error| {
         CliError::Payload(format!("codegen_export returned invalid JSON: {error}"))
     })?;
-    let files = value
-        .get("files")
-        .and_then(Value::as_object)
-        .ok_or_else(|| CliError::Payload("codegen_export response is missing files".into()))?;
+    let no_files = serde_json::Map::new();
+    let files = match value.get("files").and_then(Value::as_object) {
+        Some(files) => files,
+        None if value.get("sections").is_some() => &no_files,
+        None => {
+            return Err(CliError::Payload(
+                "codegen_export response is missing files".into(),
+            ))
+        }
+    };
     let root = std::path::Path::new(out_dir);
     let mut written = Vec::with_capacity(files.len());
     for (relative, content) in files {
@@ -89,6 +115,24 @@ pub(super) fn write_codegen_export(response: &str, out_dir: &str) -> Result<Stri
         .filter(|warnings| warnings.as_array().is_some_and(|list| !list.is_empty()))
     {
         summary["warnings"] = warnings.clone();
+    }
+    // The bounds of an anchored export are the point of asking for anchors.
+    if let Some(anchors) = value.get("anchors") {
+        summary["anchors"] = anchors.clone();
+    }
+    // The manifest is what the next run passes back as --previous-manifest;
+    // the delta keys say what changed since the last one.
+    for key in [
+        "manifest",
+        "changed",
+        "unchanged",
+        "removed",
+        "shellChanged",
+        "sections",
+    ] {
+        if let Some(entry) = value.get(key) {
+            summary[key] = entry.clone();
+        }
     }
     Ok(summary.to_string())
 }

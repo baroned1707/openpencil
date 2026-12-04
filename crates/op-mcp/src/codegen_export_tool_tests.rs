@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use op_editor_core::{EditorState, NodeId};
 use serde_json::Value;
 
-use super::codegen_export_tool::{codegen_export_snapshot, codegen_export_targets};
+use super::codegen_export_tool::{
+    codegen_export_snapshot, codegen_export_snapshot_for_call, codegen_export_targets,
+};
 use super::{McpTool, ToolErrorCode, ToolOutcome};
 
 fn state() -> EditorState {
@@ -128,5 +130,57 @@ fn bad_arguments_return_typed_errors() {
             assert!(message.contains("node not found: missing"), "{message}");
         }
         other => panic!("{other:?}"),
+    }
+}
+
+fn args_of(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect()
+}
+
+#[test]
+fn a_snapshot_built_for_a_call_without_anchors_gives_the_same_result() {
+    let state = state();
+    for pairs in [
+        &[("nodeIds", "card")][..],
+        &[("framework", "html"), ("anchors", "false")][..],
+        &[("framework", "react"), ("pageId", "p1")][..],
+    ] {
+        let args = args_of(pairs);
+        let narrow = codegen_export_snapshot_for_call(&state, Some(&args)).call(&args);
+        let full = codegen_export_snapshot(&state).call(&args);
+        assert_eq!(json(narrow), json(full), "{pairs:?}");
+    }
+}
+
+#[test]
+fn a_snapshot_for_a_call_with_anchors_or_no_call_resolves_bounds() {
+    let state = state();
+    let args = args_of(&[
+        ("framework", "html"),
+        ("anchors", "true"),
+        ("nodeIds", "card"),
+    ]);
+    let full = json(codegen_export_snapshot(&state).call(&args));
+    assert!(!full["anchors"].as_array().expect("anchors").is_empty());
+    let for_call = codegen_export_snapshot_for_call(&state, Some(&args)).call(&args);
+    assert_eq!(json(for_call), full);
+    // Discovery builds the registry with no call: the tool keeps the full state.
+    let unknown = codegen_export_snapshot_for_call(&state, None).call(&args);
+    assert_eq!(json(unknown), full);
+}
+
+#[test]
+fn a_snapshot_built_without_layout_refuses_anchors_instead_of_guessing() {
+    let state = state();
+    let plain = args_of(&[("framework", "html")]);
+    let anchored = args_of(&[("framework", "html"), ("anchors", "true")]);
+    match codegen_export_snapshot_for_call(&state, Some(&plain)).call(&anchored) {
+        ToolOutcome::Err(ToolErrorCode::Internal, message) => {
+            assert!(message.contains("anchors"), "{message}")
+        }
+        other => panic!("expected Internal, got {other:?}"),
     }
 }

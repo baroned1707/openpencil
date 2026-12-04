@@ -536,6 +536,8 @@ const STRUCTURED_ARGS: &[(&str, &str)] = &[
     ("design_content", "children"),
     ("get_style_guide", "tags"),
     ("finalize_design", "root_ids"),
+    // The manifest an earlier anchored export returned, passed back as is.
+    ("codegen_export", "previousManifest"),
     ("enrich_images", "root_ids"),
     // Schema-advertised as array / object / oneOf: the tools parse the raw
     // JSON text, so accepting the structured form is all that was missing.
