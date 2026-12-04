@@ -31,3 +31,59 @@ fn design_research_is_registered_but_never_auto_loaded() {
         }
     }
 }
+
+#[test]
+fn craft_and_research_topics_resolve() {
+    use crate::{guideline_for_surface, guideline_topics, PromptSurface};
+    assert!(guideline_topics().contains(&"craft"));
+    assert!(guideline_topics().contains(&"research"));
+    let craft = guideline_for_surface("craft", PromptSurface::Mcp).expect("craft topic");
+    assert!(
+        craft.contains("ACCESSIBILITY QUICK CHECK"),
+        "craft carries the wcag quick check"
+    );
+    assert!(
+        guideline_for_surface("a11y", PromptSurface::Mcp).is_some(),
+        "alias resolves"
+    );
+    assert!(guideline_for_surface("research", PromptSurface::Mcp).is_some());
+}
+
+#[test]
+fn research_is_hidden_from_the_in_app_surface() {
+    use crate::{guideline_for_surface, guideline_topics_for, PromptSurface};
+    assert!(guideline_for_surface("research", PromptSurface::InApp).is_none());
+    assert!(!guideline_topics_for(PromptSurface::InApp).contains(&"research"));
+    assert!(guideline_topics_for(PromptSurface::InApp).contains(&"craft"));
+    assert_eq!(
+        guideline_topics_for(PromptSurface::Mcp),
+        crate::guideline_topics()
+    );
+}
+
+#[test]
+fn mcp_topics_carry_the_craft_rules_but_the_in_app_composition_is_unchanged() {
+    use crate::{guideline_components, guideline_for_surface, PromptSurface};
+    let craft = get_skill_by_name("design-craft")
+        .expect("design-craft")
+        .content
+        .trim()
+        .to_string();
+    for topic in ["web-app", "landing-page", "mobile", "dashboard"] {
+        let mcp = guideline_for_surface(topic, PromptSurface::Mcp).expect(topic);
+        assert!(mcp.contains(&craft), "{topic}: MCP text lacks design-craft");
+        let in_app = guideline_for_surface(topic, PromptSurface::InApp).expect(topic);
+        assert!(
+            !in_app.contains(&craft),
+            "{topic}: in-app text must not change"
+        );
+        assert!(
+            guideline_components(topic).iter().all(|c| c != &craft),
+            "{topic}: in-app components must not include design-craft \
+             (covered_guideline_topic is all-or-nothing)"
+        );
+    }
+    // Topics outside the four stay untouched.
+    let form = guideline_for_surface("form", PromptSurface::Mcp).expect("form");
+    assert!(!form.contains(&craft));
+}
