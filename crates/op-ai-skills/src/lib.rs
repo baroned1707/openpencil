@@ -149,6 +149,9 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
         &["a11y"],
         &["design-craft", "design-wcag-quickcheck"],
     ),
+    // Debugging a layout that breaks at some width: a topic read on request,
+    // never part of the design loop prompt.
+    ("responsive", &[], &["make-responsive"]),
     // Research-board workflow; MCP surface only (see `MCP_ONLY_TOPICS`).
     ("research", &[], &["design-research"]),
 ];
@@ -207,6 +210,8 @@ fn compose_skills(names: &[&str]) -> Option<String> {
 /// - `"code"` (`codegen`, `tailwind`, `react-tailwind`) — React + Tailwind +
 ///   shadcn/ui export conventions
 /// - `"craft"` (`a11y`) — the design-craft quality floor + WCAG quick check
+/// - `"responsive"` — find the first width where a layout breaks, measure the
+///   overflow, fix the constraint before adding a breakpoint
 /// - `"research"` — Research-board workflow for a new product (MCP surface
 ///   only; [`guideline_for_surface`] returns `None` for it in-app)
 ///

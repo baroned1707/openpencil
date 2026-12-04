@@ -84,3 +84,51 @@ fn staggered_reveals_carry_numeric_defaults_with_a_total_cap() {
     // The mount fade-up keeps its own, shorter range.
     assert!(text.contains("200–500 ms `mount` fade-up"));
 }
+
+#[test]
+fn make_responsive_is_a_topic_only_planning_skill_with_the_measuring_steps() {
+    use crate::{resolve_skills, Phase, ResolveOptions, SkillCategory};
+    let skill = get_skill_by_name("make-responsive").expect("make-responsive registered");
+    assert_eq!(skill.meta.category, SkillCategory::Knowledge);
+    assert_eq!(skill.meta.phase, vec![Phase::Planning]);
+    for required in [
+        "first width where it breaks",
+        "scrollWidth",
+        "clientWidth",
+        "Find the rule that wins",
+        "Fix the constraint before adding a breakpoint",
+        "the widths checked",
+        "`snapshot_layout`",
+    ] {
+        assert!(skill.content.contains(required), "lacks {required:?}");
+    }
+    // In-app text never names a tool the loop lacks.
+    assert!(!skill.content.contains("finalize_design"));
+    // It never reaches the design loop (generation phase), whatever the prompt.
+    let in_loop = |prompt: &str| {
+        resolve_skills(Phase::Generation, prompt, &ResolveOptions::default())
+            .skills
+            .iter()
+            .any(|skill| skill.meta.name == "make-responsive")
+    };
+    assert!(!in_loop("make this responsive"));
+    // In planning only a clear responsive-fix request names it.
+    let in_planning = |prompt: &str| {
+        resolve_skills(Phase::Planning, prompt, &ResolveOptions::default())
+            .skills
+            .iter()
+            .any(|skill| skill.meta.name == "make-responsive")
+    };
+    for prompt in [
+        "make this responsive",
+        "the layout breaks on mobile, fix the responsive bug",
+    ] {
+        assert!(in_planning(prompt), "{prompt:?} should load it");
+    }
+    for prompt in [
+        "design a responsive landing page for a coffee roaster",
+        "build a dashboard that works on mobile and desktop",
+    ] {
+        assert!(!in_planning(prompt), "{prompt:?} must not load it");
+    }
+}
