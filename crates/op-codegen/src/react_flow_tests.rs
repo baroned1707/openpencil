@@ -246,3 +246,34 @@ fn a_stroke_on_a_flex_container_is_an_inset_shadow_in_the_style_object() {
     );
     assert!(!style.contains("border:"), "{style}");
 }
+
+#[test]
+fn a_style_object_never_repeats_a_key() {
+    // fill_container on the main axis writes `min-width:0`; an authored
+    // minWidth writes `min-width:120px` after it. CSS lets the later one win;
+    // a JS object literal with two `minWidth` keys is a TS1117 error.
+    let document = doc(r##"{"version":"1.0","children":[
+      {"type":"frame","id":"row","x":0,"y":0,"width":400,"height":50,"layout":"horizontal","children":[
+        {"type":"rectangle","id":"grow","width":"fill_container","height":20,"minWidth":120}]}]}"##);
+    let html = Html.generate(&document);
+    // HTML keeps both declarations (the browser applies the later one).
+    assert!(
+        html.contains("flex:1 1 0%;min-width:0;height:20px;"),
+        "{html}"
+    );
+    assert!(html.contains(";min-width:120px"), "{html}");
+    let jsx = React.generate(&document);
+    for style in jsx_styles(&jsx) {
+        let mut keys: Vec<&str> = style
+            .split(", ")
+            .map(|entry| entry.split_once(": ").expect("key: value").0)
+            .collect();
+        let total = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), total, "duplicate key in {style}");
+    }
+    let grow = jsx_styles(&jsx)[1];
+    assert!(grow.contains("minWidth: 120"), "{grow}");
+    assert!(!grow.contains("minWidth: 0"), "{grow}");
+}

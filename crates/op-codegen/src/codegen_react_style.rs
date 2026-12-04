@@ -11,18 +11,28 @@
 /// adds `px` to numbers for these properties); every other value stays a
 /// string, so `flex:1 1 0%` and `padding:4px 12px` read the same in the
 /// browser.
+///
+/// A CSS declaration list may name a property twice (the later one wins, as
+/// `min-width:0` from a filling axis and an authored `min-width:120px`), but
+/// an object literal with a repeated key is a TypeScript error: only the last
+/// declaration of each property is kept.
 pub(super) fn style_entries(declarations: &[String]) -> String {
-    declarations
-        .iter()
-        .map(|declaration| entry(declaration))
+    let mut entries: Vec<(&str, String)> = Vec::new();
+    for declaration in declarations {
+        let (name, value) = declaration
+            .split_once(':')
+            .expect("a declaration is name:value");
+        entries.retain(|(earlier, _)| *earlier != name);
+        entries.push((name, entry(name, value)));
+    }
+    entries
+        .into_iter()
+        .map(|(_, entry)| entry)
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-fn entry(declaration: &str) -> String {
-    let (name, value) = declaration
-        .split_once(':')
-        .expect("a declaration is name:value");
+fn entry(name: &str, value: &str) -> String {
     format!("{}: {}", camel_case(name), value_literal(value))
 }
 
@@ -76,6 +86,19 @@ mod tests {
             "left: 12, top: -5, width: 0, minWidth: 0, flexShrink: 0"
         );
         assert_eq!(entries(&["left:1.5px"]), "left: 1.5");
+    }
+
+    #[test]
+    fn a_repeated_property_keeps_only_its_last_declaration() {
+        assert_eq!(
+            entries(&[
+                "flex:1 1 0%",
+                "min-width:0",
+                "height:20px",
+                "min-width:120px"
+            ]),
+            "flex: '1 1 0%', height: 20, minWidth: 120"
+        );
     }
 
     #[test]
