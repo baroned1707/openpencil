@@ -133,7 +133,10 @@ fn the_avoid_list_names_neon_cyan_glow_and_beige_grounds_with_a_yield_clause() {
         "the slide tier's paper ground (#F2EEE2)",
         "the user's brief",
     ] {
-        assert!(avoid.contains(exception), "yield clause lacks {exception:?}");
+        assert!(
+            avoid.contains(exception),
+            "yield clause lacks {exception:?}"
+        );
     }
     // One list, one yield: the clause is not a second AVOID paragraph.
     assert_eq!(craft.matches("AVOID by default").count(), 1);
