@@ -8,7 +8,13 @@
 use super::*;
 use std::path::PathBuf;
 
-const FIXTURES: &[&str] = &["card_variables", "flex_row", "shadcn_refs", "dark_theme"];
+const FIXTURES: &[&str] = &[
+    "card_variables",
+    "flex_row",
+    "shadcn_refs",
+    "dark_theme",
+    "auto_layout",
+];
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/tailwind")

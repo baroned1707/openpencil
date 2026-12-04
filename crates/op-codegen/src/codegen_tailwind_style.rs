@@ -4,27 +4,20 @@
 //! kind; the emission context only records which design tokens were
 //! referenced so the theme files bind exactly those.
 
-use jian_ops_schema::node::container::{AlignItems, ContainerProps, JustifyContent, LayoutMode};
-use jian_ops_schema::node::text::{FontStyleKind, FontWeight, TextAlign, TextGrowth, TextNode};
-use jian_ops_schema::node::{CornerRadius, NumberOrExpression, Padding, PenNode};
-use jian_ops_schema::sizing::{SizeLimits, SizingBehavior, SizingKeyword};
+use jian_ops_schema::node::text::{FontStyleKind, FontWeight, TextAlign, TextNode};
+use jian_ops_schema::node::{CornerRadius, NumberOrExpression, PenNode};
 use jian_ops_schema::style::{PenEffect, PenFill, PenStroke, StrokeThickness};
 use op_editor_core::pen_node_ext::PenNodeExt;
 
 use super::scale::{self, px, spacing};
 use super::Ctx;
 use crate::fmt_num;
+use crate::layout_flow::{
+    self, Align, AxisSize, ContainerDisplay, Justify, Length, LimitKind, PaddingSpec,
+};
+use crate::layout_flow::{has_explicit_position, is_class_ident, token_name};
 
-/// How the parent lays this node out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Parent {
-    /// A top-level node: canvas coordinates are not page layout.
-    Root,
-    /// A flex container (`horizontal == false` → column).
-    Flex { horizontal: bool },
-    /// A `layout: "none"` stack (single-cell grid).
-    Stack,
-}
+pub(super) use crate::layout_flow::Parent;
 
 /// Ordered, de-duplicated class list.
 #[derive(Debug, Default, Clone)]
@@ -65,51 +58,6 @@ impl Classes {
 }
 
 // --- Accessors -------------------------------------------------------
-
-pub(super) fn container(node: &PenNode) -> Option<&ContainerProps> {
-    match node {
-        PenNode::Frame(n) => Some(&n.container),
-        PenNode::Group(n) => Some(&n.container),
-        PenNode::Rectangle(n) => Some(&n.container),
-        _ => None,
-    }
-}
-
-type Sizing<'a> = (
-    Option<&'a SizingBehavior>,
-    Option<&'a SizingBehavior>,
-    Option<&'a SizeLimits>,
-);
-
-fn sizing(node: &PenNode) -> Sizing<'_> {
-    macro_rules! leaf {
-        ($n:expr) => {
-            ($n.width.as_ref(), $n.height.as_ref(), Some(&$n.limits))
-        };
-    }
-    match node {
-        PenNode::Frame(n) => leaf!(n.container),
-        PenNode::Group(n) => leaf!(n.container),
-        PenNode::Rectangle(n) => leaf!(n.container),
-        PenNode::Ellipse(n) => leaf!(n),
-        PenNode::Polygon(n) => leaf!(n),
-        PenNode::Path(n) => leaf!(n),
-        PenNode::Text(n) => leaf!(n),
-        PenNode::TextInput(n) => leaf!(n),
-        PenNode::Image(n) => leaf!(n),
-        PenNode::IconFont(n) => leaf!(n),
-        PenNode::TextArea(n) => leaf!(n),
-        PenNode::Select(n) => leaf!(n),
-        PenNode::Switch(n) => leaf!(n),
-        PenNode::Checkbox(n) => leaf!(n),
-        PenNode::Slider(n) => leaf!(n),
-        PenNode::RadioGroup(n) => leaf!(n),
-        PenNode::NumberInput(n) => leaf!(n),
-        PenNode::Progress(n) => leaf!(n),
-        PenNode::Tabs(n) => leaf!(n),
-        PenNode::Line(_) | PenNode::Ref(_) => (None, None, None),
-    }
-}
 
 pub(super) fn fills(node: &PenNode) -> Option<&[PenFill]> {
     let fills = match node {
@@ -208,34 +156,10 @@ fn corner_radius(node: &PenNode) -> Option<CornerRadius> {
     }
 }
 
-/// True when the node carries an authored `x`/`y` — the layout engine
-/// positions such nodes absolutely inside any parent.
-pub(super) fn has_explicit_position(node: &PenNode) -> bool {
-    let base = node.base();
-    base.x.is_some() || base.y.is_some()
-}
-
-/// A `$token` / `$--token` reference → the bare token name (`primary`).
-pub(super) fn token_name(value: &str) -> Option<&str> {
-    let name = value.trim().strip_prefix('$')?.trim_start_matches('-');
-    (!name.is_empty()).then_some(name)
-}
-
-fn is_class_ident(name: &str) -> bool {
-    name.chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
 /// `var(--token)` for arbitrary values; records the token as used.
 fn var_ref(ctx: &mut Ctx, name: &str) -> String {
     ctx.tokens.insert(name.to_string());
     format!("var(--{name})")
-}
-
-/// Arbitrary-value body for an expression-valued length.
-fn expression_length(ctx: &mut Ctx, value: &str) -> Option<String> {
-    let name = token_name(value)?;
-    is_class_ident(name).then(|| var_ref(ctx, name))
 }
 
 // --- Colour ---------------------------------------------------------
@@ -379,166 +303,122 @@ pub(super) fn placement(node: &PenNode, parent: Parent, classes: &mut Classes) {
     }
 }
 
-fn axis_size(
-    ctx: &mut Ctx,
-    axis: &str,
-    value: Option<&SizingBehavior>,
-    parent: Parent,
-    classes: &mut Classes,
-) {
+/// Width / height classes for one axis.
+fn axis_classes(ctx: &mut Ctx, axis: &str, size: &AxisSize, classes: &mut Classes) {
     let horizontal_axis = axis == "w";
-    match value {
-        Some(SizingBehavior::Number(n)) => classes.push(spacing(axis, *n)),
-        Some(SizingBehavior::Keyword(SizingKeyword::FillContainer)) => match parent {
-            Parent::Flex { horizontal } if horizontal == horizontal_axis => {
-                classes.push("flex-1");
-                classes.push(if horizontal_axis {
-                    "min-w-0"
-                } else {
-                    "min-h-0"
-                });
-            }
-            Parent::Flex { .. } => classes.push("self-stretch"),
-            Parent::Root | Parent::Stack => classes.push(format!("{axis}-full")),
-        },
-        Some(SizingBehavior::Keyword(SizingKeyword::FitContent)) => {}
-        Some(SizingBehavior::Expression(expr)) => {
-            if let Some(value) = expression_length(ctx, expr) {
-                classes.push(format!("{axis}-[{value}]"));
-            }
+    match size {
+        AxisSize::Px(n) => classes.push(spacing(axis, *n)),
+        AxisSize::FillMain => {
+            classes.push("flex-1");
+            classes.push(if horizontal_axis {
+                "min-w-0"
+            } else {
+                "min-h-0"
+            });
         }
-        None => {}
+        AxisSize::FillCross => classes.push("self-stretch"),
+        AxisSize::FillFull => classes.push(format!("{axis}-full")),
+        AxisSize::Token(name) => {
+            let value = var_ref(ctx, name);
+            classes.push(format!("{axis}-[{value}]"));
+        }
+        AxisSize::Hug => {}
     }
 }
 
 /// Width / height / limits, honouring text growth modes.
 pub(super) fn size(ctx: &mut Ctx, node: &PenNode, parent: Parent, classes: &mut Classes) {
-    let (width, height, limits) = sizing(node);
-    let (width, height) = match node {
-        PenNode::Text(text) => text_box(text, width, height),
-        _ => (width, height),
-    };
-    axis_size(ctx, "w", width, parent, classes);
-    axis_size(ctx, "h", height, parent, classes);
-    let fixed = matches!(width, Some(SizingBehavior::Number(_)))
-        && matches!(height, Some(SizingBehavior::Number(_)));
-    if fixed && matches!(parent, Parent::Flex { .. }) && !has_explicit_position(node) {
+    let size = layout_flow::box_size(node, parent);
+    axis_classes(ctx, "w", &size.width, classes);
+    axis_classes(ctx, "h", &size.height, classes);
+    if size.shrink_fixed {
         classes.push("shrink-0");
     }
-    if let Some(limits) = limits {
-        for (prefix, value) in [
-            ("min-w", limits.min_width),
-            ("max-w", limits.max_width),
-            ("min-h", limits.min_height),
-            ("max-h", limits.max_height),
-        ] {
-            if let Some(value) = value.filter(|v| v.is_finite() && *v >= 0.0) {
-                classes.push(format!("{prefix}-[{}]", px(value)));
-            }
-        }
-    }
-}
-
-/// Text boxes: auto growth hugs its content, fixed-width wraps at the
-/// authored width, fixed-width-height also pins the height.
-fn text_box<'a>(
-    text: &TextNode,
-    width: Option<&'a SizingBehavior>,
-    height: Option<&'a SizingBehavior>,
-) -> (Option<&'a SizingBehavior>, Option<&'a SizingBehavior>) {
-    let keyword =
-        |v: Option<&'a SizingBehavior>| v.filter(|v| !matches!(v, SizingBehavior::Number(_)));
-    match text.text_growth {
-        Some(TextGrowth::Auto) => (keyword(width), keyword(height)),
-        Some(TextGrowth::FixedWidthHeight) => (width, height),
-        Some(TextGrowth::FixedWidth) | None => (width, keyword(height)),
+    for limit in &size.limits {
+        let prefix = match limit.kind {
+            LimitKind::MinWidth => "min-w",
+            LimitKind::MaxWidth => "max-w",
+            LimitKind::MinHeight => "min-h",
+            LimitKind::MaxHeight => "max-h",
+        };
+        classes.push(format!("{prefix}-[{}]", px(limit.value)));
     }
 }
 
 /// The layout kind this container imposes on its children.
 pub(super) fn child_parent_kind(node: &PenNode) -> Parent {
-    match container(node).and_then(|c| c.layout.as_ref()) {
-        Some(LayoutMode::None) => Parent::Stack,
-        Some(LayoutMode::Vertical) => Parent::Flex { horizontal: false },
-        Some(LayoutMode::Horizontal) | None => Parent::Flex { horizontal: true },
-    }
+    layout_flow::child_parent_kind(node)
 }
 
 /// Flex / grid / padding / overflow classes for a container.
 pub(super) fn layout(ctx: &mut Ctx, node: &PenNode, classes: &mut Classes) {
-    let Some(c) = container(node) else {
+    let Some(flow) = layout_flow::container_flow(node) else {
         return;
     };
-    let children = node.children().map(Vec::as_slice).unwrap_or_default();
-    let any_absolute = children.iter().any(has_explicit_position);
-    let any_flow = children.iter().any(|child| !has_explicit_position(child));
-    if any_absolute || matches!(c.layout, Some(LayoutMode::None)) && !children.is_empty() {
+    if flow.relative {
         classes.push("relative");
     }
-    match c.layout {
-        Some(LayoutMode::None) => {
-            if any_flow {
-                classes.push("grid");
-            }
-        }
-        Some(LayoutMode::Vertical) | Some(LayoutMode::Horizontal) | None if any_flow => {
+    match &flow.display {
+        ContainerDisplay::Block => {}
+        ContainerDisplay::Grid => classes.push("grid"),
+        ContainerDisplay::Flex {
+            horizontal,
+            align,
+            justify,
+            gap,
+        } => {
             classes.push("flex");
-            if matches!(c.layout, Some(LayoutMode::Vertical)) {
+            if !horizontal {
                 classes.push("flex-col");
             }
-            classes.push(align(c.align_items.as_ref()));
-            classes.push_opt(justify(c.justify_content.as_ref()));
-            match &c.gap {
-                Some(NumberOrExpression::Number(g)) if *g != 0.0 => {
-                    classes.push(spacing("gap", *g))
+            classes.push(align_class(*align));
+            classes.push_opt(justify.map(justify_class));
+            match gap {
+                Some(Length::Px(g)) => classes.push(spacing("gap", *g)),
+                Some(Length::Token(name)) => {
+                    let value = var_ref(ctx, name);
+                    classes.push(format!("gap-[{value}]"));
                 }
-                Some(NumberOrExpression::Expression(e)) => {
-                    if let Some(value) = expression_length(ctx, e) {
-                        classes.push(format!("gap-[{value}]"));
-                    }
-                }
-                _ => {}
+                None => {}
             }
         }
-        _ => {}
     }
-    padding(ctx, c.padding.as_ref(), classes);
-    if c.clip_content == Some(true) {
+    padding(ctx, &flow.padding, classes);
+    if flow.clip {
         classes.push("overflow-hidden");
     }
 }
 
-fn justify(value: Option<&JustifyContent>) -> Option<&'static str> {
-    Some(match value? {
-        JustifyContent::Start => return None,
-        JustifyContent::Center => "justify-center",
-        JustifyContent::End => "justify-end",
-        JustifyContent::SpaceBetween => "justify-between",
-        JustifyContent::SpaceAround => "justify-around",
-    })
-}
-
-/// The layout engine aligns unset cross axes to the start (CSS would
-/// stretch), so the default is spelled out.
-fn align(value: Option<&AlignItems>) -> &'static str {
+fn justify_class(value: Justify) -> &'static str {
     match value {
-        Some(AlignItems::Center) => "items-center",
-        Some(AlignItems::End) => "items-end",
-        Some(AlignItems::Stretch) => "items-stretch",
-        Some(AlignItems::Start) | None => "items-start",
+        Justify::Center => "justify-center",
+        Justify::End => "justify-end",
+        Justify::SpaceBetween => "justify-between",
+        Justify::SpaceAround => "justify-around",
     }
 }
 
-fn padding(ctx: &mut Ctx, value: Option<&Padding>, classes: &mut Classes) {
+fn align_class(value: Align) -> &'static str {
+    match value {
+        Align::Center => "items-center",
+        Align::End => "items-end",
+        Align::Stretch => "items-stretch",
+        Align::Start => "items-start",
+    }
+}
+
+fn padding(ctx: &mut Ctx, value: &PaddingSpec, classes: &mut Classes) {
     let (t, r, b, l) = match value {
-        None => return,
-        Some(Padding::Uniform(p)) => (*p, *p, *p, *p),
-        Some(Padding::XY([v, h])) => (*v, *h, *v, *h),
-        Some(Padding::LtrB([t, r, b, l])) => (*t, *r, *b, *l),
-        Some(Padding::Expression(e)) => {
-            if let Some(value) = expression_length(ctx, e) {
-                classes.push(format!("p-[{value}]"));
-            }
+        PaddingSpec::None => return,
+        PaddingSpec::Sides {
+            top,
+            right,
+            bottom,
+            left,
+        } => (*top, *right, *bottom, *left),
+        PaddingSpec::Token(name) => {
+            let value = var_ref(ctx, name);
+            classes.push(format!("p-[{value}]"));
             return;
         }
     };
