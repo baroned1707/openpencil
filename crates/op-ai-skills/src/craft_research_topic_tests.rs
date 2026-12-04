@@ -99,10 +99,16 @@ fn the_research_skill_names_its_page_tools_and_stays_inside_its_budget() {
         "`set_active_page`",
         "ToolSearch",
         "default empty frame",
+        "Describe, do not reproduce",
+        "never write image data yourself",
     ] {
         assert!(text.contains(needle), "skill text lacks {needle}");
     }
+    // No tool can capture a third-party page and a model cannot emit an image
+    // as a tool argument: the skill must not ask for either.
+    for stale in ["data URL", "300 KB", "a screenshot"] {
+        assert!(!text.contains(stale), "skill text still says {stale:?}");
+    }
     let tokens = crate::budget::estimate_tokens(&text);
-    println!("design-research tokens: {tokens}");
     assert!(tokens <= 2_500, "design-research is {tokens} tokens");
 }

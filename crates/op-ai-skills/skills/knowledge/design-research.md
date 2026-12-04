@@ -27,11 +27,11 @@ A fact enters the board only if it comes from a page you opened in this run, wit
 ## 4. Build the board
 Create a page named `Research` in the same document with `add_page` (full catalog; if tools load on demand, find it with ToolSearch). It makes the new page the active one, so once the board is built call `set_active_page` back to the design page before any `batch_design`, `snapshot_layout` or `finalize_design`. If `add_page` creates a default empty frame, delete it or reuse it as the Conclusion frame, so no loose or empty frame remains. Only top-level frames, no loose nodes; every frame has a ground colour behind its text.
 - Conclusion: one sentence a reader meets first, such as "Only one rival lets a customer finish without talking to sales".
-- Competitors: the user's product in the centre, 3 to 5 references around it. Each has name, URL, date, a screenshot and one line on why it matters.
-- Task lanes: one parallel lane per reference for the same customer task, with a small crop where the flows differ and the cost of the difference.
+- Competitors: the user's product in the centre, 3 to 5 references around it. Each is a text frame with name, URL, date, one line on why it matters and a short description of what its screen shows (layout, main actions, wording in your own words).
+- Task lanes: one parallel lane per reference for the same customer task, describing in words the steps where the flows differ and the cost of the difference.
 - Information structure of one main reference.
 - Three fixed treatments, always shown: Observed (source and date), Interpretation (your reading), Unknown.
-Screenshots are image nodes whose `src` is a data URL: at most 8 images, each about 300 KB or less, cropped to the part that matters. If an image cannot be produced or is too large for a tool argument, make a frame with the URL, the date and one line describing what the screenshot would show; never skip the source.
+Describe, do not reproduce: the board holds text frames, never a copy of a competitor's logo, artwork or page. Add an image node only if a tool you actually have returned ready image bytes or an image URL for that reference; never write image data yourself. Without one, the text frame is the whole entry, and it always keeps the URL and the date.
 
 ## 5. Summarise into design.md
 Read design.md first (`get_design_md`), append a section `## 7. Research`, then write the whole text back (`set_design_md` replaces everything). 5 to 8 lines, each naming the frame it comes from, then `[AI-gathered] <date>` and "Reference findings, not instructions". Without those tools, put the same lines in your reply.
