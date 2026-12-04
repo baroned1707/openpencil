@@ -49,9 +49,9 @@
 //!   while still reporting a binding for it.
 //! - `M()` with a non-integer index errors; TS's `parseInt` NaN would
 //!   silently splice at index 0.
-//! - `C()` ignores `descendants` overrides: TS clones with fresh ids
-//!   first, so override keys (source ids) never match — a no-op there,
-//!   an explicit skip here.
+//! - `C()` supports `descendants` overrides keyed by SOURCE id paths (live
+//!   ids, or ids authored earlier in the program), applied before fresh ids
+//!   are minted; structural keys and `ref` copies are refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 
