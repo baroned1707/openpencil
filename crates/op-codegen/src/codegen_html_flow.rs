@@ -11,16 +11,45 @@ use crate::layout_flow::{
 use crate::{fmt_num, node_children, node_origin, node_size};
 use jian_ops_schema::node::PenNode;
 
+/// The padding of a `layout: "none"` frame, in pixels. The layout engine
+/// places a stack child that has no authored x / y in the frame's content
+/// box, so such a child starts inside this inset.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(super) struct Inset {
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+}
+
+impl Inset {
+    fn horizontal(self) -> f64 {
+        self.left + self.right
+    }
+
+    fn vertical(self) -> f64 {
+        self.top + self.bottom
+    }
+}
+
 /// How an HTML element takes part in its parent's layout.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Placement {
     /// Everything is `position:absolute` at its authored x / y (the
     /// original output; used for Vue and Svelte and outside flex flows).
     Absolute,
     /// A child of an explicit `layout: "none"` frame: positioned like
     /// `Absolute`, but a `fill_container` axis is the parent's size
-    /// (`100%`) instead of the `0px` the legacy output writes.
-    Stacked,
+    /// (`100%`) instead of the `0px` the legacy output writes. A child
+    /// without an authored x / y starts inside the frame's padding (`inset`)
+    /// and a filling axis is the content box, as in the layout engine; a
+    /// positioned child is measured from the frame's own origin and has no
+    /// inset.
+    ///
+    /// Not mirrored: the frame's `alignItems` / `justifyContent` (the engine
+    /// centres or end-aligns a child inside the content box; the export keeps
+    /// it at the start) and a token padding.
+    Stacked { inset: Inset },
     /// A node with no authored x / y inside an explicit flex container:
     /// it flows, so it carries no position of its own.
     Flow { horizontal: bool },
@@ -33,17 +62,50 @@ pub(super) fn child_placement(parent: &PenNode, child: &PenNode) -> Placement {
     match explicit_flex_direction(parent) {
         Some(horizontal) if !has_explicit_position(child) => Placement::Flow { horizontal },
         Some(_) => Placement::Absolute,
-        None if is_stack(parent) => Placement::Stacked,
+        None if is_stack(parent) => Placement::Stacked {
+            inset: if has_explicit_position(child) {
+                Inset::default()
+            } else {
+                stack_padding(parent)
+            },
+        },
         None => Placement::Absolute,
+    }
+}
+
+/// The literal-pixel padding of a stack frame; a design token is dropped
+/// like everywhere else in the HTML target.
+fn stack_padding(stack: &PenNode) -> Inset {
+    match layout_flow::container_flow(stack).map(|flow| flow.padding) {
+        Some(PaddingSpec::Sides {
+            top,
+            right,
+            bottom,
+            left,
+        }) => Inset {
+            top,
+            right,
+            bottom,
+            left,
+        },
+        _ => Inset::default(),
     }
 }
 
 /// A stacked node with a `fill_container` axis: that axis must be written
 /// as the parent's size, so it cannot use the legacy fixed-pixel output.
 fn fills_stack(node: &PenNode, placement: Option<Placement>) -> bool {
-    placement == Some(Placement::Stacked) && {
+    matches!(placement, Some(Placement::Stacked { .. })) && {
         let size = layout_flow::box_size(node, Parent::Stack);
         size.width == AxisSize::FillFull || size.height == AxisSize::FillFull
+    }
+}
+
+/// The inset of a stacked element (zero for every other placement).
+fn stack_inset(placement: Option<Placement>) -> Inset {
+    match placement {
+        Some(Placement::Stacked { inset }) => inset,
+        _ => Inset::default(),
     }
 }
 
@@ -57,13 +119,14 @@ pub(super) fn geometry_declarations(node: &PenNode, placement: Option<Placement>
         _ => None,
     };
     let flex_container = placement.is_some() && explicit_flex_direction(node).is_some();
+    let inset = stack_inset(placement);
     if flow_parent.is_none() && !flex_container && !fills_stack(node, placement) {
         let (x, y) = node_origin(node);
         let (w, h) = node_size(node);
         return vec![
             "position:absolute".to_string(),
-            format!("left:{}px", fmt_num(x)),
-            format!("top:{}px", fmt_num(y)),
+            format!("left:{}px", fmt_num(x + inset.left)),
+            format!("top:{}px", fmt_num(y + inset.top)),
             format!("width:{}px", fmt_num(w)),
             format!("height:{}px", fmt_num(h)),
         ];
@@ -72,14 +135,14 @@ pub(super) fn geometry_declarations(node: &PenNode, placement: Option<Placement>
     if flow_parent.is_none() {
         let (x, y) = node_origin(node);
         declarations.push("position:absolute".to_string());
-        declarations.push(format!("left:{}px", fmt_num(x)));
-        declarations.push(format!("top:{}px", fmt_num(y)));
+        declarations.push(format!("left:{}px", fmt_num(x + inset.left)));
+        declarations.push(format!("top:{}px", fmt_num(y + inset.top)));
     } else if !node_children(node).is_empty() {
         // A flowing element is static, so its positioned children need it
         // as their containing block.
         declarations.push("position:relative".to_string());
     }
-    let mut sizes = size_declarations(node, flow_parent.unwrap_or(Parent::Stack));
+    let mut sizes = size_declarations(node, flow_parent.unwrap_or(Parent::Stack), inset);
     if sizes.is_empty() && matches!(node, PenNode::Line(_) | PenNode::Ref(_)) {
         // Lines and unresolved refs carry no width / height sizing.
         let (w, h) = node_size(node);
@@ -97,15 +160,17 @@ pub(super) fn geometry_declarations(node: &PenNode, placement: Option<Placement>
     declarations
 }
 
-/// Width, height, `flex-shrink` and min / max declarations of a node.
-fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
+/// Width, height, `flex-shrink` and min / max declarations of a node. A
+/// stacked axis that fills is the parent's size minus the `inset` it starts
+/// after.
+fn size_declarations(node: &PenNode, parent: Parent, inset: Inset) -> Vec<String> {
     let size = layout_flow::box_size(node, parent);
     let mut out = Vec::new();
     for (horizontal, axis) in [(true, &size.width), (false, &size.height)] {
-        let (name, min) = if horizontal {
-            ("width", "min-width")
+        let (name, min, taken) = if horizontal {
+            ("width", "min-width", inset.horizontal())
         } else {
-            ("height", "min-height")
+            ("height", "min-height", inset.vertical())
         };
         match axis {
             AxisSize::Px(n) => out.push(format!("{name}:{}px", fmt_num(*n))),
@@ -118,7 +183,8 @@ fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
                 out.push(format!("{min}:0"));
             }
             AxisSize::FillCross => out.push("align-self:stretch".into()),
-            AxisSize::FillFull => out.push(format!("{name}:100%")),
+            AxisSize::FillFull if taken == 0.0 => out.push(format!("{name}:100%")),
+            AxisSize::FillFull => out.push(format!("{name}:calc(100% - {}px)", fmt_num(taken))),
             AxisSize::Token(_) | AxisSize::Hug => {}
         }
     }

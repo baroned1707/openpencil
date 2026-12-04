@@ -244,3 +244,67 @@ fn fill_container_outside_a_layout_none_frame_keeps_the_legacy_output() {
     let vue = Vue.generate(&doc(STACK_FILL));
     assert!(!vue.contains("100%"), "{vue}");
 }
+
+const PADDED_STACK: &str = r##"{"version":"1.0","children":[
+  {"type":"frame","id":"stack","x":40,"y":30,"width":300,"height":200,"layout":"none","padding":16,"children":[
+    {"type":"rectangle","id":"bg","width":"fill_container","height":"fill_container"},
+    {"type":"rectangle","id":"flow","width":20,"height":10},
+    {"type":"rectangle","id":"bar","x":5,"y":6,"width":"fill_container","height":20},
+    {"type":"rectangle","id":"pin","x":5,"y":5,"width":20,"height":20}]}]}"##;
+
+#[test]
+fn a_flow_child_of_a_padded_stack_starts_inside_the_padding() {
+    let html = Html.generate(&doc(PADDED_STACK));
+    // The layout engine puts a child without x / y in the content box:
+    // 300 x 200 with padding 16 -> (16, 16, 268, 168).
+    assert_eq!(
+        style_of(
+            &html,
+            "<div style=\"position:absolute;left:16px;top:16px;width:calc"
+        ),
+        "position:absolute;left:16px;top:16px;width:calc(100% - 32px);\
+         height:calc(100% - 32px);box-sizing:border-box"
+    );
+    // A fixed-size flow child is offset by the padding too.
+    assert_eq!(
+        style_of(
+            &html,
+            "<div style=\"position:absolute;left:16px;top:16px;width:20px"
+        ),
+        "position:absolute;left:16px;top:16px;width:20px;height:10px"
+    );
+    // A positioned child is measured from the frame's padding box: it keeps
+    // its x / y and a filling axis is the whole frame, as before.
+    assert_eq!(
+        style_of(
+            &html,
+            "<div style=\"position:absolute;left:5px;top:6px;width:100%"
+        ),
+        "position:absolute;left:5px;top:6px;width:100%;height:20px;box-sizing:border-box"
+    );
+    assert_eq!(
+        style_of(&html, "<div style=\"position:absolute;left:5px;top:5px"),
+        "position:absolute;left:5px;top:5px;width:20px;height:20px"
+    );
+}
+
+#[test]
+fn asymmetric_stack_padding_offsets_each_side() {
+    let html = Html.generate(&doc(
+        r#"{"version":"1.0","children":[
+          {"type":"frame","id":"stack","width":300,"height":200,"layout":"none","padding":[10,20,30,40],"children":[
+            {"type":"rectangle","id":"bg","width":"fill_container","height":"fill_container"}]}]}"#,
+    ));
+    assert!(
+        html.contains(
+            "left:40px;top:10px;width:calc(100% - 60px);height:calc(100% - 40px);box-sizing:border-box"
+        ),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_stack_without_padding_keeps_its_flow_children_output() {
+    let html = Html.generate(&doc(STACK_FILL));
+    assert!(!html.contains("calc("), "{html}");
+}

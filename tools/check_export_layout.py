@@ -31,6 +31,14 @@ other targets (`react-tailwind`, vue, svelte, ...): they are not measured. The
 fixture has no widgets (they nest extra elements), no strokes and no rotation
 (the browser rect of a rotated element is its axis-aligned box).
 
+What is and is not mirrored from the engine: explicit `layout: vertical |
+horizontal` frames flow as CSS flex, and a `layout: none` frame is a stack whose
+flow children (no x / y) start inside its padding, with `fill_container` as the
+content box. Not mirrored: a stack's `alignItems` / `justifyContent` (the engine
+centres or end-aligns a stack child; the export keeps it at the start), and a
+frame with NO `layout`, which the engine treats as a flex row but the export
+leaves absolute (a known pre-existing difference, not measured here).
+
 Every case marked `parity` must stay within `--tolerance` px (default 1) on
 left, top, width and height of every node, or the tool exits with status 1.
 Cases marked `known` are measured and printed but do not fail the run: they
@@ -153,6 +161,12 @@ CASES = [
         "sf", 300, 200, x=40, y=30, layout="none", children=[
             rect("sf-bg", FILL, FILL), rect("sf-pin", 20, 20, x=5, y=5)]),
          note="fill_container inside a layout:none frame is the size of the frame"),
+    # The engine puts a stack child without x / y in the content box (inside the padding).
+    case("stack-fill-padded", frame(
+        "sfp", 300, 200, x=40, y=30, layout="none", padding=16, children=[
+            rect("sfp-bg", FILL, FILL), rect("sfp-fixed", 40, 20),
+            rect("sfp-pin", 20, 20, x=5, y=5)]),
+         note="a stack child without x / y starts inside the frame's padding"),
     case("text-box", frame(
         "tb", 400, 100, x=40, y=30, layout="vertical", alignItems="center", children=[
             {"type": "text", "id": "tb-text", "content": "Label", "textGrowth": "fixed-width-height",

@@ -220,3 +220,15 @@ fn fill_container_inside_a_layout_none_frame_is_the_size_of_the_frame() {
         ]
     );
 }
+
+#[test]
+fn a_flow_child_of_a_padded_stack_is_spelled_like_html() {
+    let jsx = React.generate(&doc(r##"{"version":"1.0","children":[
+      {"type":"frame","id":"stack","width":300,"height":200,"layout":"none","padding":16,"children":[
+        {"type":"rectangle","id":"bg","width":"fill_container","height":"fill_container"}]}]}"##));
+    assert_eq!(
+        jsx_styles(&jsx)[1],
+        "position: 'absolute', left: 16, top: 16, width: 'calc(100% - 32px)', \
+         height: 'calc(100% - 32px)', boxSizing: 'border-box'"
+    );
+}
