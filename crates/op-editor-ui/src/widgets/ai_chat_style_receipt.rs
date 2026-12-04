@@ -62,7 +62,12 @@ impl StyleReceipt {
     /// that disagreed with the pipeline would be worse than none: design.md
     /// outranks a pin there, so it outranks it here.
     pub(crate) fn for_state(state: &EditorState) -> Option<Self> {
-        if state.doc.design_md.is_some() {
+        let has_design_system = state
+            .doc
+            .design_md
+            .as_ref()
+            .is_some_and(op_editor_core::has_design_system_content);
+        if has_design_system {
             // Named rather than hidden. A user who pinned a style and sees
             // "design.md" here learns why their pin is not showing up, which
             // is the one question silence cannot answer.

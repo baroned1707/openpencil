@@ -130,6 +130,34 @@ fn design_md_is_reported_instead_of_the_pin_and_carries_no_clear() {
     assert!(clear_rect(&receipt, Rect::xywh(0.0, 0.0, 120.0, 22.0)).is_none());
 }
 
+/// A design.md holding only research is not a design system, so the pipeline
+/// follows the pin and the receipt must name the pin, not "design.md".
+#[test]
+fn a_research_only_design_md_does_not_displace_the_pin() {
+    let _guard = exclusive_registry_for_tests();
+    let imported = op_ai_skills::style_guide::import_design_md(IMPORTED, "d.md").expect("imports");
+    let research = "# Design System: Notes\n\n## 7. Research\n- Rival X uses accent #FF5A5F.\n";
+
+    let mut pinned = state_with_pin(Some(&imported.id));
+    pinned.doc.design_md = Some(op_editor_core::parse_design_md(research));
+    let receipt = StyleReceipt::for_state(&pinned).expect("the pin");
+    assert_eq!(receipt.name, "Dimension");
+    assert!(receipt.clearable);
+
+    let mut alone = state_with_pin(None);
+    alone.doc.design_md = Some(op_editor_core::parse_design_md(research));
+    assert!(StyleReceipt::for_state(&alone).is_none());
+
+    let mut real = state_with_pin(Some(&imported.id));
+    real.doc.design_md = Some(op_editor_core::parse_design_md(&format!(
+        "## 1. Visual Theme\nCalm.\n\n{research}"
+    )));
+    assert_eq!(
+        StyleReceipt::for_state(&real).expect("a row").name,
+        "design.md"
+    );
+}
+
 // ─── Layout + hit-test ─────────────────────────────────────────────────
 
 #[test]

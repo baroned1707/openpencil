@@ -208,6 +208,31 @@ fn document_design_md_outranks_the_pin_and_carries_its_own_values() {
     );
 }
 
+/// A design.md holding only research is not a design system, so the card
+/// describes the pin, and shows nothing when there is no pin.
+#[test]
+fn a_research_only_design_md_does_not_displace_the_pin_card() {
+    let _guard = exclusive_registry_for_tests();
+    let research = "# Design System: Notes\n\n## 7. Research\n- Rival X uses accent #FF5A5F.\n";
+
+    let mut pinned = state_hovering(Some(0));
+    pinned.doc.design_md = Some(op_editor_core::parse_design_md(research));
+    let card = card_at(&pinned, STYLE_CARD_DWELL_MS).expect("the pin's card");
+    assert_ne!(card.source, StyleCardSource::DocumentDesignMd);
+
+    let mut alone = state_hovering(Some(0));
+    alone.editor_ui.pinned_style_guide = None;
+    alone.doc.design_md = Some(op_editor_core::parse_design_md(research));
+    assert!(card_at(&alone, STYLE_CARD_DWELL_MS).is_none());
+
+    let mut real = state_hovering(Some(0));
+    real.doc.design_md = Some(op_editor_core::parse_design_md(&format!(
+        "## 1. Visual Theme\nCalm.\n\n{research}"
+    )));
+    let card = card_at(&real, STYLE_CARD_DWELL_MS).expect("a card");
+    assert_eq!(card.source, StyleCardSource::DocumentDesignMd);
+}
+
 // ─── Placement ─────────────────────────────────────────────────────────
 
 /// Above the chip, always: the ✕ is the only control on that row, and a card
