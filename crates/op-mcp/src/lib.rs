@@ -204,6 +204,8 @@ mod mcp_read_tests;
 #[cfg(test)]
 mod snapshot_layout_flag_tests;
 #[cfg(test)]
+mod layout_html_parity_export;
+#[cfg(test)]
 mod mcp_tests;
 #[cfg(test)]
 mod snapshot_layout_characterization_tests;
