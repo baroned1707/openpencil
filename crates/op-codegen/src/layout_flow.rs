@@ -306,6 +306,9 @@ pub(crate) struct BoxSize {
     pub height: AxisSize,
     /// Fixed on both axes inside a flex flow: must not be shrunk.
     pub shrink_fixed: bool,
+    /// Fixed along the parent's main axis (the other axis may be anything):
+    /// the layout engine never shrinks such an item below its size.
+    pub main_axis_fixed: bool,
     pub limits: Vec<Limit>,
 }
 
@@ -345,6 +348,13 @@ fn text_box<'a>(
 /// growth modes.
 pub(crate) fn box_size(node: &PenNode, parent: Parent) -> BoxSize {
     let (width, height, limits) = sizing(node);
+    let main_axis_fixed = match parent {
+        Parent::Flex { horizontal } => matches!(
+            if horizontal { width } else { height },
+            Some(SizingBehavior::Number(_))
+        ),
+        Parent::Root | Parent::Stack => false,
+    };
     let (width, height) = match node {
         PenNode::Text(text) => text_box(text, width, height),
         _ => (width, height),
@@ -357,6 +367,7 @@ pub(crate) fn box_size(node: &PenNode, parent: Parent) -> BoxSize {
         shrink_fixed: fixed
             && matches!(parent, Parent::Flex { .. })
             && !has_explicit_position(node),
+        main_axis_fixed,
         limits: Vec::new(),
     };
     if let Some(limits) = limits {

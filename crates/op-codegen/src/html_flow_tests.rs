@@ -52,7 +52,25 @@ fn explicit_flex_container_and_flow_children_are_written_as_css_flex() {
     // fill_container: main axis (height in a column) grows, cross axis stretches.
     assert_eq!(
         style_of(&html, "<div style=\"align-self"),
-        "align-self:stretch;flex:1 1 0%;min-height:0;box-sizing:border-box"
+        "align-self:stretch;flex:1 1 auto;min-height:0;box-sizing:border-box"
+    );
+}
+
+#[test]
+fn fill_container_width_shares_the_free_width_and_a_fixed_main_axis_never_shrinks() {
+    let html = Html.generate(&doc(
+        r#"{"version":"1.0","children":[
+          {"type":"frame","id":"row","x":0,"y":0,"width":200,"height":50,"layout":"horizontal","children":[
+            {"type":"rectangle","id":"fill","width":"fill_container","height":20},
+            {"type":"rectangle","id":"main-fixed","width":30,"height":"fill_container"}]}]}"#,
+    ));
+    assert_eq!(
+        style_of(&html, "<div style=\"flex:1"),
+        "flex:1 1 0%;min-width:0;height:20px;box-sizing:border-box"
+    );
+    assert_eq!(
+        style_of(&html, "<div style=\"width:30px"),
+        "width:30px;align-self:stretch;flex-shrink:0;box-sizing:border-box"
     );
 }
 

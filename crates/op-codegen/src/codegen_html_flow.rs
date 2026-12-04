@@ -34,7 +34,11 @@ pub(super) fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
         match axis {
             AxisSize::Px(n) => out.push(format!("{name}:{}px", fmt_num(*n))),
             AxisSize::FillMain => {
-                out.push("flex:1 1 0%".into());
+                // The layout engine grows a fill_container HEIGHT from its
+                // content height (flex-grow with an auto basis), while a
+                // fill_container WIDTH shares the free width equally.
+                let basis = if horizontal { "0%" } else { "auto" };
+                out.push(format!("flex:1 1 {basis}"));
                 out.push(format!("{min}:0"));
             }
             AxisSize::FillCross => out.push("align-self:stretch".into()),
@@ -42,7 +46,9 @@ pub(super) fn size_declarations(node: &PenNode, parent: Parent) -> Vec<String> {
             AxisSize::Token(_) | AxisSize::Hug => {}
         }
     }
-    if size.shrink_fixed {
+    // The layout engine never shrinks an item whose main-axis size is a
+    // number, even when the other axis is not fixed.
+    if size.shrink_fixed || size.main_axis_fixed {
         out.push("flex-shrink:0".into());
     }
     for limit in &size.limits {

@@ -135,6 +135,16 @@ fn fixed_flow_items_do_not_shrink_and_positioned_ones_do_not_flow() {
 }
 
 #[test]
+fn a_fixed_main_axis_is_reported_apart_from_the_both_axes_rule() {
+    let item = node(r#"{"type":"rectangle","id":"r","width":"fill_container","height":70}"#);
+    let in_column = box_size(&item, Parent::Flex { horizontal: false });
+    assert!(in_column.main_axis_fixed && !in_column.shrink_fixed);
+    let in_row = box_size(&item, Parent::Flex { horizontal: true });
+    assert!(!in_row.main_axis_fixed);
+    assert!(!box_size(&item, Parent::Stack).main_axis_fixed);
+}
+
+#[test]
 fn limits_keep_only_finite_non_negative_bounds() {
     let node = node(
         r#"{"type":"rectangle","id":"r","width":10,"height":20,"minWidth":5,"maxHeight":-3,"maxWidth":40}"#,

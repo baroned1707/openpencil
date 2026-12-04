@@ -128,14 +128,12 @@ CASES = [
     case("fill-column", frame(
         "column", 120, 200, x=10, y=10, layout="vertical", children=[
             frame("fc-content", FILL, FILL, layout="vertical", children=[rect("fc-rect", 100, 60)]),
-            rect("fc-empty", FILL, FILL)]), parity=False,
-         note="the engine grows fill_container heights from their content height; the export "
-              "splits the free height equally"),
+            rect("fc-empty", FILL, FILL)]),
+         note="fill_container heights grow from their content height, as in the engine"),
     case("overflow-fixed-main", frame(
         "of", 200, 100, x=40, y=30, layout="vertical", children=[
-            rect("of-a", FILL, 70), rect("of-b", FILL, 70)]), parity=False,
-         note="content taller than the container: the engine never shrinks a fixed main-axis "
-              "size, the export does unless both axes are fixed"),
+            rect("of-a", FILL, 70), rect("of-b", FILL, 70)]),
+         note="content taller than the container: a fixed main-axis size is never shrunk"),
     case("stack-fill", frame(
         "sf", 300, 200, x=40, y=30, layout="none", children=[
             rect("sf-bg", FILL, FILL), rect("sf-pin", 20, 20, x=5, y=5)]), parity=False,
