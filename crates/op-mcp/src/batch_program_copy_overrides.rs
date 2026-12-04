@@ -2,10 +2,12 @@
 //! the copied root ("title", "row/label"). Applied to the serialized clone
 //! BEFORE fresh ids are minted, so nothing depends on the new ids.
 //!
-//! Matching follows the sibling DSL resolvers (`find_node_by_path`, and
-//! `K()`'s `apply_overrides`): the first segment is searched at ANY depth
-//! under the copied root, every later segment must be a DIRECT child of the
-//! previous match, and each segment goes through `lookup_id` (alias wins).
+//! Matching follows `find_node_by_path` (the resolver behind `R()` / `U()`
+//! paths): the first segment is searched at ANY depth under the copied
+//! root, every later segment must be a DIRECT child of the previous match,
+//! and each segment goes through `lookup_id` (alias wins). Unlike `K()`
+//! (flat ids, root may be a key, unmatched keys ignored), the copied root
+//! cannot be a key and an unmatched key is an error.
 
 use std::collections::BTreeMap;
 
@@ -77,7 +79,7 @@ pub(crate) fn apply_descendant_overrides(
 /// `Value` twin of `find_node_by_path`, returned as child indices from
 /// `root` so the match can be re-walked mutably.
 fn locate(root: &Value, path: &str, alias: &BTreeMap<String, String>) -> Option<Vec<usize>> {
-    let mut segments = path.split('/').filter(|segment| !segment.is_empty());
+    let mut segments = path.split('/');
     let first = lookup_id(segments.next()?, alias);
     let mut indices = find_deep(root, &first)?;
     let mut current = follow(root, &indices);
@@ -220,12 +222,38 @@ mod tests {
 
     #[test]
     fn later_segments_must_be_direct_children() {
-        let mut value = card();
-        let overrides = json!({"c1/t2":{"content":"x"}});
+        let fixture = || {
+            json!({"id":"c1","type":"frame","children":[
+                {"id":"row","type":"frame","children":[
+                    {"id":"inner","type":"frame","children":[
+                        {"id":"t3","type":"text","content":"Deep"}
+                    ]}
+                ]}
+            ]})
+        };
         let alias = BTreeMap::new();
-        assert!(apply_descendant_overrides(&mut value, &overrides, &alias).is_err());
-        let skipping = json!({"t1/t2":{"content":"x"}});
+        let mut value = fixture();
+        let skipping = json!({"row/t3":{"content":"x"}});
         assert!(apply_descendant_overrides(&mut value, &skipping, &alias).is_err());
+        assert_eq!(value, fixture(), "a miss changes nothing");
+        let direct = json!({"row/inner/t3":{"content":"Profond"}});
+        apply_descendant_overrides(&mut value, &direct, &alias).unwrap();
+        let deep = &value["children"][0]["children"][0]["children"][0];
+        assert_eq!(deep["content"], "Profond");
+        let single = json!({"t3":{"content":"Encore"}});
+        apply_descendant_overrides(&mut value, &single, &alias).unwrap();
+        let deep = &value["children"][0]["children"][0]["children"][0];
+        assert_eq!(deep["content"], "Encore");
+    }
+
+    #[test]
+    fn empty_path_segments_are_errors() {
+        for key in ["", "/t1", "row//t2", "row/"] {
+            let mut value = card();
+            let overrides = json!({ key: {"content":"x"} });
+            let result = apply_descendant_overrides(&mut value, &overrides, &BTreeMap::new());
+            assert!(result.is_err(), "{key:?} must not match");
+        }
     }
 
     #[test]
