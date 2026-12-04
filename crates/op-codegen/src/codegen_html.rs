@@ -27,10 +27,7 @@ impl Html {
     pub fn generate_anchored(&self, doc: &PenDocument) -> AnchoredExport {
         let mut anchors = Anchors::on();
         let code = render(doc, &mut anchors);
-        AnchoredExport {
-            code,
-            anchors: anchors.into_ids(),
-        }
+        anchors.finish(code)
     }
 }
 
@@ -55,7 +52,9 @@ fn render(doc: &PenDocument, anchors: &mut Anchors) -> String {
     out.push_str(&codegen_motion_script::render(doc));
     out.push_str("</head>\n<body>\n");
     for node in root_nodes(doc) {
+        let start = out.len();
         emit_node(&mut out, node, 1, Some(Placement::Absolute), anchors);
+        anchors.section(node, &out, start);
     }
     out.push_str("</body></html>\n");
     out

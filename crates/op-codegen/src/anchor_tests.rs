@@ -174,3 +174,77 @@ fn nodes_nested_in_tabs_get_anchors_too() {
         assert_eq!(output.anchors, ["tabs", "panel"]);
     }
 }
+
+/// Three visible roots and a hidden one between them; one root has motion.
+const ROOTS: &str = r##"{"version":"1.0","children":[
+  {"type":"frame","id":"hero","x":0,"y":0,"width":300,"height":100,"children":[
+    {"type":"text","id":"title","content":"Hello","x":4,"y":4}]},
+  {"type":"frame","id":"ghost","visible":false,"x":0,"y":0,"width":9,"height":9},
+  {"type":"rectangle","id":"card","x":0,"y":120,"width":80,"height":40},
+  {"type":"rectangle","id":"foot","x":0,"y":200,"width":80,"height":10,
+   "animations":[{"trigger":"mount","keyframes":[
+     {"offset":0,"values":{"opacity":0}},{"offset":1,"values":{"opacity":1}}],
+     "durationMs":200,"easing":"standard"}]}
+]}"##;
+
+#[test]
+fn each_visible_root_is_a_section_and_the_rest_is_the_shell() {
+    let document = doc(ROOTS);
+    for output in [
+        Html.generate_anchored(&document),
+        React.generate_anchored(&document),
+    ] {
+        let ids: Vec<&str> = output.sections.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["hero", "card", "foot"],
+            "the hidden root has no section"
+        );
+        let joined: String = output.sections.iter().map(|s| s.code.as_str()).collect();
+        // The fragments are contiguous in the code and the shell is the remainder.
+        assert!(output.code.contains(&joined), "{}", output.code);
+        assert_eq!(output.code.replacen(&joined, "", 1), output.shell);
+        assert!(output.sections[0].code.contains(r#" data-op="title""#));
+        assert!(!output.sections[0].code.contains(r#"data-op="card""#));
+    }
+}
+
+#[test]
+fn a_fragment_does_not_depend_on_where_its_root_sits_among_the_siblings() {
+    let forward = doc(ROOTS);
+    let mut reversed = forward.clone();
+    reversed.children.reverse();
+    let by_id = |export: &AnchoredExport, id: &str| {
+        export
+            .sections
+            .iter()
+            .find(|section| section.id == id)
+            .map(|section| section.code.clone())
+            .expect("section")
+    };
+    let pairs = [
+        (
+            Html.generate_anchored(&forward),
+            Html.generate_anchored(&reversed),
+        ),
+        (
+            React.generate_anchored(&forward),
+            React.generate_anchored(&reversed),
+        ),
+    ];
+    for (a, b) in pairs {
+        for id in ["hero", "card", "foot"] {
+            assert_eq!(by_id(&a, id), by_id(&b, id), "{id}");
+        }
+    }
+}
+
+#[test]
+fn a_document_with_only_hidden_roots_has_no_section_and_the_shell_is_the_code() {
+    let document = doc(
+        r##"{"version":"1.0","children":[{"type":"frame","id":"g","visible":false,"width":4,"height":4}]}"##,
+    );
+    let output = Html.generate_anchored(&document);
+    assert!(output.sections.is_empty());
+    assert_eq!(output.shell, output.code);
+}

@@ -29,8 +29,8 @@ mod codegen_motion_css;
 mod codegen_motion_script;
 #[path = "codegen_react_style.rs"]
 mod codegen_react_style;
-pub use codegen_anchor::AnchoredExport;
 use codegen_anchor::Anchors;
+pub use codegen_anchor::{AnchoredExport, ExportSection};
 use codegen_html::emit_node_html;
 pub use codegen_html::Html;
 use codegen_html_flow::{child_placement, geometry_declarations, Placement};
@@ -292,10 +292,7 @@ impl React {
     pub fn generate_anchored(&self, doc: &PenDocument) -> AnchoredExport {
         let mut anchors = Anchors::on();
         let code = render_react(doc, &mut anchors);
-        AnchoredExport {
-            code,
-            anchors: anchors.into_ids(),
-        }
+        anchors.finish(code)
     }
 }
 
@@ -315,7 +312,9 @@ fn render_react(doc: &PenDocument, anchors: &mut Anchors) -> String {
     out.push_str("export default function Page() {\n");
     out.push_str("  return (\n    <>\n");
     for n in root_nodes(doc) {
+        let start = out.len();
         emit_node_jsx(&mut out, n, 3, Placement::Absolute, anchors);
+        anchors.section(n, &out, start);
     }
     out.push_str("    </>\n  );\n}\n");
     out

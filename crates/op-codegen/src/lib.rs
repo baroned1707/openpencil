@@ -36,7 +36,7 @@ mod tests;
 
 pub use crate::codegen_tailwind::{referenced_components, ReactTailwind, TailwindFiles};
 pub use crate::codegen_targets::{
-    AnchoredExport, Compose, Flutter, Html, React, ReactNative, Svelte, SwiftUi, Vue,
+    AnchoredExport, Compose, ExportSection, Flutter, Html, React, ReactNative, Svelte, SwiftUi, Vue,
 };
 
 use jian_ops_schema::node::PenNode;

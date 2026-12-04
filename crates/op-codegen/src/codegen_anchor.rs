@@ -19,6 +19,22 @@ pub struct AnchoredExport {
     /// Ids of the anchored nodes, in the order the elements were written
     /// (parents before their children).
     pub anchors: Vec<String>,
+    /// The markup of each exported root, in order. A hidden root writes
+    /// nothing and has no section.
+    pub sections: Vec<ExportSection>,
+    /// `code` with every section removed: what the file holds besides the
+    /// roots (the HTML head with its motion rules, the React wrapper).
+    pub shell: String,
+}
+
+/// The code written for one exported root, exactly as it appears in `code`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportSection {
+    /// Id of the root node.
+    pub id: String,
+    /// The root's element and everything inside it. It does not depend on the
+    /// other roots: every root is written at the same depth and placement.
+    pub code: String,
 }
 
 /// Collects the anchors an emitter writes. A disabled sink writes nothing,
@@ -26,6 +42,8 @@ pub struct AnchoredExport {
 pub(super) struct Anchors {
     enabled: bool,
     ids: Vec<String>,
+    /// Id and byte range in the output of each root that wrote something.
+    sections: Vec<(String, std::ops::Range<usize>)>,
 }
 
 impl Anchors {
@@ -33,6 +51,7 @@ impl Anchors {
         Self {
             enabled: false,
             ids: Vec::new(),
+            sections: Vec::new(),
         }
     }
 
@@ -40,6 +59,7 @@ impl Anchors {
         Self {
             enabled: true,
             ids: Vec::new(),
+            sections: Vec::new(),
         }
     }
 
@@ -55,7 +75,34 @@ impl Anchors {
         format!(" data-op=\"{}\"", html_escape(id))
     }
 
-    pub(super) fn into_ids(self) -> Vec<String> {
-        self.ids
+    /// Record that `root` wrote `out[start..]`. A root that wrote nothing
+    /// (a hidden one) has no section.
+    pub(super) fn section(&mut self, root: &PenNode, out: &str, start: usize) {
+        if self.enabled && out.len() > start {
+            self.sections
+                .push((root.id_str().to_string(), start..out.len()));
+        }
+    }
+
+    /// The finished export: `code` with the ids and sections recorded so far.
+    pub(super) fn finish(self, code: String) -> AnchoredExport {
+        let mut shell = String::with_capacity(code.len());
+        let mut sections = Vec::with_capacity(self.sections.len());
+        let mut rest = 0;
+        for (id, range) in self.sections {
+            shell.push_str(&code[rest..range.start]);
+            rest = range.end;
+            sections.push(ExportSection {
+                id,
+                code: code[range].to_string(),
+            });
+        }
+        shell.push_str(&code[rest..]);
+        AnchoredExport {
+            code,
+            anchors: self.ids,
+            sections,
+            shell,
+        }
     }
 }
