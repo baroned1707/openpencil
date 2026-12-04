@@ -130,3 +130,23 @@ fn without_a_snapshot_nothing_is_reported() {
     let out = post_write_diagnostics(&after, PostWriteExtras::default(), None);
     assert!(out.is_empty(), "{out:?}");
 }
+
+/// Invariant: when the byte budget is tight, the naming lines shrink to one
+/// before the hint that explains every other key is dropped.
+#[test]
+fn a_tight_budget_trims_unnamed_nodes_before_dropping_the_hint() {
+    let before = state_of(json!([]));
+    let many: Vec<Value> = (0..10).map(|i| frame(&format!("f{i}"), None)).collect();
+    let after = state_of(Value::Array(many));
+    let full = feedback(&before, &after, Some(&MCP_FEEDBACK_CAPS));
+    let full_bytes = full.to_string().len();
+    let tight = FeedbackCaps {
+        max_total_bytes: full_bytes - 40,
+        ..MCP_FEEDBACK_CAPS
+    };
+    let out = feedback(&before, &after, Some(&tight));
+    let kept = out["unnamedNodes"].as_array().expect("list").len();
+    assert!(kept < 10, "{out}");
+    assert!(out.get("layoutHint").is_some(), "hint dropped first: {out}");
+    assert_eq!(out["diagnosticsTruncated"], json!(true));
+}

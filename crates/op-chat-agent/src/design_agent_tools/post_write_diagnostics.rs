@@ -207,7 +207,7 @@ fn post_write_diagnostics_scans(
     );
     if !unnamed_nodes.is_empty() {
         hints.push(
-            "unnamedNodes: name these nodes so the layer tree reads, e.g. U(id, {\"name\":\"Hero\"}) or name in the node when you insert it."
+            "unnamedNodes: name these nodes so the layer tree reads (a \"name\" field on insert, or U(id, {\"name\":\"Hero\"}) / update_node)."
                 .to_string(),
         );
     }
@@ -401,6 +401,15 @@ fn fit_total_bytes(map: &mut Map<String, Value>, max_bytes: usize) -> bool {
     let mut dropped = false;
     while size(map) > max_bytes {
         dropped = true;
+        // Naming nags are the least urgent line: shrink them to one before the
+        // hints that explain every other key are dropped.
+        let trimmed = map
+            .get_mut("unnamedNodes")
+            .and_then(Value::as_array_mut)
+            .is_some_and(|items| items.len() > 1 && items.pop().is_some());
+        if trimmed {
+            continue;
+        }
         let hint_key = ["layoutHint", "contrastHint", "shellsRemaining"]
             .into_iter()
             .find(|key| map.contains_key(*key));

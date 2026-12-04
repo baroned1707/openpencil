@@ -68,3 +68,60 @@ fn an_unnamed_node_from_an_earlier_write_is_not_reported_again() {
     );
     assert!(second.get("unnamedNodes").is_none(), "{second}");
 }
+
+fn call_of(tool: &str) -> op_mcp::ToolCall {
+    op_mcp::parse_tool_call(
+        &json!({
+            "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+            "params": { "name": tool, "arguments": {} },
+        })
+        .to_string(),
+    )
+    .expect("call")
+}
+
+/// A page with more nodes than the small-writer limit.
+fn large_page() -> EditorState {
+    let mut state = EditorState::new();
+    let rows = super::SMALL_WRITER_NODE_LIMIT + 5;
+    write(
+        &mut state,
+        &format!(
+            "const root=I(\"document\",{{type:\"frame\",name:\"Big\",width:400,height:400}});\nfor (let i=0;i<{rows};i++) I(root,{{type:\"rectangle\",name:\"r\"+i,width:4,height:4}});"
+        ),
+    );
+    state
+}
+
+/// Invariant: the name snapshot (O(nodes)) is taken only when the write's
+/// diagnostics will run. `update_node` on a large page skips them, so it must
+/// not pay for the snapshot either; whole-tree writers and small pages do.
+#[test]
+fn the_name_snapshot_is_not_taken_when_diagnostics_are_skipped() {
+    let large = large_page();
+    let small = EditorState::new();
+    let taken = std::cell::Cell::new(0);
+    let capture = |state: &EditorState, page: usize| {
+        taken.set(taken.get() + 1);
+        super::NodeNameSnapshot::capture(state, page)
+    };
+
+    let skipped =
+        super::names_before_write_for_tests(Some(&call_of("update_node")), &large, &capture);
+    assert!(skipped.is_none());
+    assert_eq!(taken.get(), 0, "snapshot taken for a skipped write");
+
+    let not_a_feedback_call = super::names_before_write_for_tests(None, &small, &capture);
+    assert!(not_a_feedback_call.is_none());
+    assert_eq!(taken.get(), 0);
+
+    assert!(
+        super::names_before_write_for_tests(Some(&call_of("update_node")), &small, &capture)
+            .is_some()
+    );
+    assert!(
+        super::names_before_write_for_tests(Some(&call_of("batch_design")), &large, &capture)
+            .is_some()
+    );
+    assert_eq!(taken.get(), 2);
+}

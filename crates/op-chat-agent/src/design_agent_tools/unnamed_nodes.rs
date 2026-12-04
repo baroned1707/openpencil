@@ -8,10 +8,13 @@
 //!
 //! What counts as unnamed, read from how names are stored and shown:
 //! - `name` is absent or only whitespace. There is no generated default name
-//!   in the write path, and the layer panel falls back to the bare kind label,
-//!   so an absent name is the only "default" there is.
-//! - a text node with non-blank content is exempt: its content is its own
-//!   label in the layer tree and on the canvas.
+//!   in the write path, and the layer panel falls back to the bare kind label
+//!   for every node, text included (`name ?? "Text"`), so an absent name is
+//!   the only "default" there is.
+//! - a text node with non-blank content is exempt. That is a product
+//!   decision, not something the layer panel does: the panel would still show
+//!   "Text", but the content is on the canvas and naming every label would
+//!   bury the real structure in noise.
 //! - a node is reported only when this write introduced it (its id was not on
 //!   the page before) or changed its name; an old unnamed node is never
 //!   re-reported behind an unrelated write.
