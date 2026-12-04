@@ -26,8 +26,8 @@ AVOID by default: a card around every element; three identical cards under a cen
 BEFORE YOU FINISH, build the wrapper frame first, then the sections, and check each section with snapshot_layout. Take one full get_screenshot after the first complete build (when screenshots exist), fix what it shows with targeted edits, and take at most one more. Read fontIssues for fonts: it must be empty, and the family must match the brief.
 1. Squint test: primary element, secondary element and groups are identifiable in that order.
 2. At most 3 type sizes per section; gaps are multiples of the base unit.
-3. Every text and background pair meets the contrast floors.
-4. Content is real and varied; empty, loading and error states exist.
+3. Every text and background pair meets the contrast floors; no state is colour-only.
+4. Content is real and varied; empty, loading and error states exist where data appears.
 5. No clipped or collapsed nodes; interactive targets are at least 24x24 px (44 on touch screens).
-6. Nothing from the AVOID list survived by default; if the prompt names accessibility, also apply the quick check.
+6. Nothing from the AVOID list survived by default; if the prompt names accessibility, also apply the accessibility quick check.
 Fix what fails and move on; do not re-audit passed sections. If one issue survives two fixes, stop patching: re-plan that part.

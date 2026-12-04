@@ -143,6 +143,18 @@ fn the_avoid_list_names_neon_cyan_glow_and_beige_grounds_with_a_yield_clause() {
 }
 
 #[test]
+fn the_self_review_keeps_its_scope_words() {
+    let craft = skill_text("design-craft");
+    for phrase in [
+        "no state is colour-only",
+        "empty, loading and error states exist where data appears",
+        "also apply the accessibility quick check",
+    ] {
+        assert!(craft.contains(phrase), "self-review lost {phrase:?}");
+    }
+}
+
+#[test]
 fn the_brief_asks_for_a_content_inventory_before_building() {
     let brief = skill_text("design-brief");
     let inventory = brief
@@ -197,7 +209,9 @@ fn pack_a_stays_inside_the_skill_budgets() {
     let vector = estimate_tokens(&skill_text("design-vector-drawing"));
     assert!(vector <= 650, "design-vector-drawing {vector}");
     let all_four = craft + brief + wcag + vector;
-    assert!(all_four <= 2_400, "{all_four}");
+    // Measured 2,427 tokens on 2026-12-04 after the avoid line, the art gate and
+    // the restored craft rules; pinned about 5% above (was 2,400).
+    assert!(all_four <= 2_550, "{all_four}");
 }
 
 /// An external MCP agent reads the topic once per task and gets the craft

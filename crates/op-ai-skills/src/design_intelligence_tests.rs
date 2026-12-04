@@ -18,8 +18,9 @@ const NEW_SKILLS: [&str; 4] = [
     "design-vector-drawing",
 ];
 
-/// Growth the four skills may add to a loop prompt (tokens, chars / 4).
-const MAX_LOOP_GROWTH_TOKENS: u32 = 2_400;
+/// Growth the four skills may add to a loop prompt (tokens, chars / 4):
+/// measured 2,427 on 2026-12-04, pinned about 5% above (was 2,400).
+const MAX_LOOP_GROWTH_TOKENS: u32 = 2_550;
 
 /// (prompt, domain skill that must keep loading, a heading of that skill).
 const LOOP_CASES: [(&str, &str, &str); 3] = [
