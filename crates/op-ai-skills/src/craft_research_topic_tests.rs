@@ -95,18 +95,41 @@ fn the_research_skill_names_its_page_tools_and_stays_inside_its_budget() {
         .content
         .clone();
     for needle in [
-        "`add_page`",
-        "`set_active_page`",
-        "ToolSearch",
-        "default empty frame",
+        // The page workflow, tool by tool.
+        "`list_pages`",
+        "`add_page` with `name` `Research` and no `children`",
+        "`set_active_page` with `index` N",
+        "`batch_design` using `pageId=<Research page id>`",
+        "`snapshot_layout` and `pageId`",
+        "`get_screenshot` has no `pageId`",
+        "default empty 1200x800 `Frame`",
+        // The rerun rule.
+        "never call `add_page` a second time",
+        // Honest about export.
+        "Nothing excludes the Research page from export",
+        "make that your last step",
+        // design.md round trip.
+        "`stored` is `false`",
+        "never add a second",
+        // The lean catalog cannot do any of it.
+        "The lean catalog has only",
+        "do NOT build a Research frame on the design page",
         "Describe, do not reproduce",
-        "never write image data yourself",
+        "image node with an empty `src`",
     ] {
         assert!(text.contains(needle), "skill text lacks {needle}");
     }
     // No tool can capture a third-party page and a model cannot emit an image
-    // as a tool argument: the skill must not ask for either.
-    for stale in ["data URL", "300 KB", "a screenshot"] {
+    // as a tool argument: the board is text frames only and the skill must
+    // not ask for a screenshot, an image or image data.
+    for stale in [
+        "data URL",
+        "300 KB",
+        "a screenshot",
+        "ToolSearch",
+        "never write image data yourself",
+        "Add an image node only if",
+    ] {
         assert!(!text.contains(stale), "skill text still says {stale:?}");
     }
     let tokens = crate::budget::estimate_tokens(&text);
