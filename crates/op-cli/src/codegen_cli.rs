@@ -45,7 +45,8 @@ fn map_codegen_export(flags: &Flags) -> Result<Command, CliError> {
 }
 
 /// Write each `files` entry of a `codegen_export` result under `out_dir`,
-/// returning a JSON summary. Entry paths come from the server, so any
+/// returning a JSON summary (`framework`, `files`, and `warnings` when the
+/// server reported any). Entry paths come from the server, so any
 /// absolute or parent-escaping path is refused rather than written.
 pub(super) fn write_codegen_export(response: &str, out_dir: &str) -> Result<String, CliError> {
     let value: Value = serde_json::from_str(response).map_err(|error| {
@@ -77,11 +78,19 @@ pub(super) fn write_codegen_export(response: &str, out_dir: &str) -> Result<Stri
             .map_err(|error| CliError::Io(format!("cannot write {}: {error}", target.display())))?;
         written.push(Value::String(target.display().to_string()));
     }
-    Ok(serde_json::json!({
+    let mut summary = serde_json::json!({
         "framework": value.get("framework").cloned().unwrap_or(Value::Null),
         "files": written,
-    })
-    .to_string())
+    });
+    // What the export dropped (node bindings) must reach the person running
+    // the CLI too; the key stays absent when the server reported nothing.
+    if let Some(warnings) = value
+        .get("warnings")
+        .filter(|warnings| warnings.as_array().is_some_and(|list| !list.is_empty()))
+    {
+        summary["warnings"] = warnings.clone();
+    }
+    Ok(summary.to_string())
 }
 
 fn map_codegen_plan(positionals: &[String], flags: &Flags) -> Result<Command, CliError> {

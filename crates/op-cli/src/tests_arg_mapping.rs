@@ -363,6 +363,40 @@ fn codegen_export_writes_every_file_and_refuses_escaping_paths() {
 }
 
 #[test]
+fn codegen_export_summary_carries_the_server_warnings_only_when_present() {
+    let dir = std::env::temp_dir().join(format!("op-codegen-warn-{}", std::process::id()));
+    let warned = r#"{"framework":"react","files":{"component.tsx":"x"},"warnings":["node hero 'Hero': bindings (opacity) were dropped; bindings are not exported yet"]}"#;
+    let summary: serde_json::Value = serde_json::from_str(
+        &super::codegen_cli::write_codegen_export(warned, dir.to_str().unwrap()).expect("write"),
+    )
+    .expect("summary json");
+    assert_eq!(
+        summary["warnings"],
+        serde_json::json!([
+            "node hero 'Hero': bindings (opacity) were dropped; bindings are not exported yet"
+        ])
+    );
+
+    for clean in [
+        r#"{"framework":"react","files":{"component.tsx":"x"}}"#,
+        r#"{"framework":"react","files":{"component.tsx":"x"},"warnings":[]}"#,
+    ] {
+        let summary: serde_json::Value = serde_json::from_str(
+            &super::codegen_cli::write_codegen_export(clean, dir.to_str().unwrap()).expect("write"),
+        )
+        .expect("summary json");
+        let keys: Vec<&str> = summary
+            .as_object()
+            .expect("object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["framework", "files"], "{clean}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn parse_args_maps_ts_insert_json_alias_to_rust_tool() {
     let args = vec![
         "insert".to_string(),

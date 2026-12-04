@@ -10,7 +10,8 @@ use jian_ops_schema::events::Bindings;
 use jian_ops_schema::node::PenNode;
 use op_editor_core::pen_node_ext::PenNodeExt;
 
-/// Most node lines in one result; the rest are counted in a final line.
+/// Most node lines in one result; the rest are counted in a final line, so
+/// the `warnings` array holds at most `MAX_WARNED_NODES + 1` entries.
 const MAX_WARNED_NODES: usize = 20;
 
 /// One line per node in `roots` (and below, in document order) that carries a

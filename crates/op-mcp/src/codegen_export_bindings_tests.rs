@@ -118,3 +118,37 @@ fn the_warning_list_is_capped_with_a_count_line() {
         json!("and 3 more nodes with bindings; bindings are not exported yet")
     );
 }
+
+fn master_with_bindings() -> EditorState {
+    state_of(json!([
+        { "id": "p1", "name": "Page", "children": [
+            { "type": "ref", "id": "use", "ref": "btn" }
+        ]},
+        { "id": "p2", "name": "Components", "children": [
+            { "type": "frame", "id": "btn", "name": "Button", "reusable": true,
+              "bindings": { "opacity": "$scroll.progress" } }
+        ]}
+    ]))
+}
+
+/// Invariant: the variable table has no node code, so it never warns, even
+/// for a node that carries bindings.
+#[test]
+fn css_variables_never_warns() {
+    let out = export(
+        &state_of(scrolling_hero()),
+        &[("framework", "css-variables"), ("pageId", "p1")],
+    );
+    assert!(out.get("warnings").is_none(), "{out}");
+}
+
+/// Invariant: only react-tailwind exports the masters an instance points at,
+/// so another framework does not warn about a master it never emits.
+#[test]
+fn a_framework_that_skips_masters_does_not_warn_about_them() {
+    let out = export(
+        &master_with_bindings(),
+        &[("framework", "react"), ("nodeIds", "use")],
+    );
+    assert!(out.get("warnings").is_none(), "{out}");
+}
