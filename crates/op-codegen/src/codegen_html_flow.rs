@@ -5,8 +5,8 @@
 //! the plain HTML target defines no CSS custom properties to point at.
 
 use crate::layout_flow::{
-    self, explicit_flex_direction, has_explicit_position, Align, AxisSize, ContainerDisplay,
-    Justify, Length, LimitKind, PaddingSpec, Parent,
+    self, explicit_flex_direction, has_explicit_position, is_stack, Align, AxisSize,
+    ContainerDisplay, Justify, Length, LimitKind, PaddingSpec, Parent,
 };
 use crate::{fmt_num, node_children, node_origin, node_size};
 use jian_ops_schema::node::PenNode;
@@ -17,17 +17,33 @@ pub(super) enum Placement {
     /// Everything is `position:absolute` at its authored x / y (the
     /// original output; used for Vue and Svelte and outside flex flows).
     Absolute,
+    /// A child of an explicit `layout: "none"` frame: positioned like
+    /// `Absolute`, but a `fill_container` axis is the parent's size
+    /// (`100%`) instead of the `0px` the legacy output writes.
+    Stacked,
     /// A node with no authored x / y inside an explicit flex container:
     /// it flows, so it carries no position of its own.
     Flow { horizontal: bool },
 }
 
 /// The placement a child gets inside `parent`: it flows only when the
-/// parent is an explicit flex container and the child authored no x / y.
+/// parent is an explicit flex container and the child authored no x / y;
+/// a child of a `layout: "none"` frame is stacked.
 pub(super) fn child_placement(parent: &PenNode, child: &PenNode) -> Placement {
     match explicit_flex_direction(parent) {
         Some(horizontal) if !has_explicit_position(child) => Placement::Flow { horizontal },
-        _ => Placement::Absolute,
+        Some(_) => Placement::Absolute,
+        None if is_stack(parent) => Placement::Stacked,
+        None => Placement::Absolute,
+    }
+}
+
+/// A stacked node with a `fill_container` axis: that axis must be written
+/// as the parent's size, so it cannot use the legacy fixed-pixel output.
+fn fills_stack(node: &PenNode, placement: Option<Placement>) -> bool {
+    placement == Some(Placement::Stacked) && {
+        let size = layout_flow::box_size(node, Parent::Stack);
+        size.width == AxisSize::FillFull || size.height == AxisSize::FillFull
     }
 }
 
@@ -41,7 +57,7 @@ pub(super) fn geometry_declarations(node: &PenNode, placement: Option<Placement>
         _ => None,
     };
     let flex_container = placement.is_some() && explicit_flex_direction(node).is_some();
-    if flow_parent.is_none() && !flex_container {
+    if flow_parent.is_none() && !flex_container && !fills_stack(node, placement) {
         let (x, y) = node_origin(node);
         let (w, h) = node_size(node);
         return vec![

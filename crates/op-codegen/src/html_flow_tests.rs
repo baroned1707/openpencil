@@ -194,3 +194,53 @@ fn hidden_children_are_not_emitted_inside_a_flex_container() {
     assert!(!html.contains("width:1px"), "{html}");
     assert!(html.contains("width:2px"));
 }
+
+const STACK_FILL: &str = r##"{"version":"1.0","children":[
+  {"type":"frame","id":"stack","x":40,"y":30,"width":300,"height":200,"layout":"none","children":[
+    {"type":"rectangle","id":"bg","width":"fill_container","height":"fill_container"},
+    {"type":"rectangle","id":"bar","x":5,"y":6,"width":"fill_container","height":20},
+    {"type":"rectangle","id":"pin","x":5,"y":5,"width":20,"height":20}]}]}"##;
+
+#[test]
+fn fill_container_inside_a_layout_none_frame_is_the_size_of_the_frame() {
+    let html = Html.generate(&doc(STACK_FILL));
+    // Not `0px`: the layout engine resolves the axis to the whole frame.
+    assert_eq!(
+        style_of(
+            &html,
+            "<div style=\"position:absolute;left:0px;top:0px;width:100%"
+        ),
+        "position:absolute;left:0px;top:0px;width:100%;height:100%;box-sizing:border-box"
+    );
+    // Only the filling axis changes; a positioned child keeps its x / y.
+    assert_eq!(
+        style_of(
+            &html,
+            "<div style=\"position:absolute;left:5px;top:6px;width:100%"
+        ),
+        "position:absolute;left:5px;top:6px;width:100%;height:20px;box-sizing:border-box"
+    );
+    // A fixed-size layer of the same frame keeps the legacy declarations.
+    assert_eq!(
+        style_of(&html, "<div style=\"position:absolute;left:5px;top:5px"),
+        "position:absolute;left:5px;top:5px;width:20px;height:20px"
+    );
+    // The frame itself is the containing block of its percentages.
+    assert!(html.contains("position:absolute;left:40px;top:30px;width:300px;height:200px"));
+}
+
+#[test]
+fn fill_container_outside_a_layout_none_frame_keeps_the_legacy_output() {
+    // An absent `layout` and a root are not stacks: still written as 0px,
+    // and Vue / Svelte keep the legacy output everywhere.
+    let json = r#"{"version":"1.0","children":[
+      {"type":"rectangle","id":"root-fill","x":0,"y":0,"width":"fill_container","height":10},
+      {"type":"frame","id":"plain","x":1,"y":2,"width":50,"height":50,"children":[
+        {"type":"rectangle","id":"inner","width":"fill_container","height":"fill_container"}]}]}"#;
+    let html = Html.generate(&doc(json));
+    assert!(!html.contains("100%"), "{html}");
+    assert_eq!(html.matches("width:0px;height:10px").count(), 1);
+    assert!(html.contains("left:0px;top:0px;width:0px;height:0px"));
+    let vue = Vue.generate(&doc(STACK_FILL));
+    assert!(!vue.contains("100%"), "{vue}");
+}

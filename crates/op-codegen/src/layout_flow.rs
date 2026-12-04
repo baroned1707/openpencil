@@ -188,6 +188,15 @@ pub(crate) fn explicit_flex_direction(node: &PenNode) -> Option<bool> {
     }
 }
 
+/// True only when the node authored `layout: "none"` (a stack whose
+/// children share one cell); an absent layout is not a stack.
+pub(crate) fn is_stack(node: &PenNode) -> bool {
+    matches!(
+        container(node).and_then(|c| c.layout.as_ref()),
+        Some(LayoutMode::None)
+    )
+}
+
 /// Resolve a container's display, spacing and clipping. `None` for nodes
 /// that are not containers.
 pub(crate) fn container_flow(node: &PenNode) -> Option<ContainerFlow> {

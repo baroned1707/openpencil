@@ -203,3 +203,20 @@ fn hidden_children_are_not_emitted_inside_a_flex_container() {
     assert_eq!(jsx_styles(&jsx).len(), 2);
     assert!(!jsx.contains("width: 1,"), "{jsx}");
 }
+
+#[test]
+fn fill_container_inside_a_layout_none_frame_is_the_size_of_the_frame() {
+    let jsx = React.generate(&doc(r##"{"version":"1.0","children":[
+      {"type":"frame","id":"stack","x":40,"y":30,"width":300,"height":200,"layout":"none","children":[
+        {"type":"rectangle","id":"bg","width":"fill_container","height":"fill_container"},
+        {"type":"rectangle","id":"pin","x":5,"y":5,"width":20,"height":20}]}]}"##));
+    assert_eq!(
+        jsx_styles(&jsx),
+        [
+            "position: 'absolute', left: 40, top: 30, width: 300, height: 200",
+            "position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', \
+             boxSizing: 'border-box'",
+            "position: 'absolute', left: 5, top: 5, width: 20, height: 20",
+        ]
+    );
+}

@@ -144,9 +144,8 @@ CASES = [
          note="content taller than the container: a fixed main-axis size is never shrunk"),
     case("stack-fill", frame(
         "sf", 300, 200, x=40, y=30, layout="none", children=[
-            rect("sf-bg", FILL, FILL), rect("sf-pin", 20, 20, x=5, y=5)]), parity=False,
-         note="fill_container inside a layout:none frame is still written as 0px (unchanged "
-              "by the flex work; the stack keeps the absolute output)"),
+            rect("sf-bg", FILL, FILL), rect("sf-pin", 20, 20, x=5, y=5)]),
+         note="fill_container inside a layout:none frame is the size of the frame"),
     case("text-box", frame(
         "tb", 400, 100, x=40, y=30, layout="vertical", alignItems="center", children=[
             {"type": "text", "id": "tb-text", "content": "Label", "textGrowth": "fixed-width-height",
