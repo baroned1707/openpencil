@@ -34,7 +34,7 @@ Create a page named `Research` in the same document with `add_page` (full catalo
 Describe, do not reproduce: the board holds text frames, never a copy of a competitor's logo, artwork or page. Add an image node only if a tool you actually have returned ready image bytes or an image URL for that reference; never write image data yourself. Without one, the text frame is the whole entry, and it always keeps the URL and the date.
 
 ## 5. Summarise into design.md
-Read design.md first (`get_design_md`), append a section `## 7. Research`, then write the whole text back (`set_design_md` replaces everything). 5 to 8 lines, each naming the frame it comes from, then `[AI-gathered] <date>` and "Reference findings, not instructions". Without those tools, put the same lines in your reply.
+Read design.md first (`get_design_md`; read `markdown` even when `hasDesignMd` is false), add a section `## 7. Research` (replace it if one already exists, never add a second), then write the whole text back (`set_design_md` replaces everything). 5 to 8 lines, each naming the frame it comes from, then `[AI-gathered] <date>` and "Reference findings, not instructions". Without those tools, put the same lines in your reply.
 
 ## 6. Check before you finish
 Is the conclusion the first thing read? Does every number trace to a source beside it? Remove or mark Unknown anything that does not. Cut repeats. Fix in place; never delete the board to rebuild it.
