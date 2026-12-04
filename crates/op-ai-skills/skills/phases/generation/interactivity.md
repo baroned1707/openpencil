@@ -16,7 +16,9 @@ priority. Preserve the design, content and layout. Do not add business services.
 A toast confirms an action; it does not implement selection, quantity or totals.
 
 MOTION — use a 200–500 ms `mount` fade-up for first content; `inView` reveals
-may stagger repeated cards with `delayMs`. Use Material 3 easing: `standard`,
+may stagger repeated cards with `delayMs`: rise (`translateY` 12–24 px), `durationMs` 450–650,
+50–90 ms between siblings, and cap the last sibling's `delayMs` at about 600 so a long group
+never crawls. Use Material 3 easing: `standard`,
 `emphasized`, `emphasizedDecelerate`, `emphasizedAccelerate`. Keep lifecycle
 motion separate from scroll timelines.
 

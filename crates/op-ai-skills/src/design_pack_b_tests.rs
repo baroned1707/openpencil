@@ -69,3 +69,18 @@ fn deck_words_load_the_slide_guidance_and_a_sales_pitch_does_not() {
     // pitch tool is not a deck.
     assert!(!loads("design a landing page for a sales pitch tool"));
 }
+
+#[test]
+fn staggered_reveals_carry_numeric_defaults_with_a_total_cap() {
+    let text = skill_text("interactivity");
+    for required in [
+        "`translateY` 12–24 px",
+        "`durationMs` 450–650",
+        "50–90 ms between siblings",
+        "last sibling's `delayMs` at about 600",
+    ] {
+        assert!(text.contains(required), "stagger rule lacks {required:?}");
+    }
+    // The mount fade-up keeps its own, shorter range.
+    assert!(text.contains("200–500 ms `mount` fade-up"));
+}
