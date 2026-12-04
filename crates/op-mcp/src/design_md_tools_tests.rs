@@ -27,6 +27,36 @@ fn get_design_md_returns_persisted_spec_and_markdown() {
 }
 
 #[test]
+fn get_design_md_reports_a_research_only_document_as_not_a_design_system() {
+    let research = "## 7. Research\n- Rival X uses accent #FF5A5F. [AI-gathered] 2026-12-04\n";
+    let mut state = op_editor_core::EditorState::new();
+    state.doc.design_md = Some(op_editor_core::parse_design_md(&format!(
+        "# Design System: Notes\n\n{research}"
+    )));
+
+    // The research skill reads the text back to append: it must still arrive.
+    match get_design_md_snapshot(&state).call(&BTreeMap::new()) {
+        ToolOutcome::Ok(out) => {
+            assert_eq!(out.get("hasDesignMd"), Some(&"false".to_string()));
+            assert!(out.get("markdown").is_some_and(|md| md.contains("FF5A5F")));
+            assert!(out.contains_key("spec"));
+        }
+        other => panic!("expected get ok, got {other:?}"),
+    }
+
+    state.doc.design_md = Some(op_editor_core::parse_design_md(&format!(
+        "## 1. Visual Theme\nCalm.\n\n{research}"
+    )));
+    match get_design_md_snapshot(&state).call(&BTreeMap::new()) {
+        ToolOutcome::Ok(out) => {
+            assert_eq!(out.get("hasDesignMd"), Some(&"true".to_string()));
+            assert!(out.get("markdown").is_some_and(|md| md.contains("FF5A5F")));
+        }
+        other => panic!("expected get ok, got {other:?}"),
+    }
+}
+
+#[test]
 fn set_design_md_markdown_emits_set_command() {
     let state = op_editor_core::EditorState::new();
     let mut args = BTreeMap::new();

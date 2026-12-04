@@ -38,9 +38,12 @@ impl McpTool for GetDesignMd {
             out.insert("hasDesignMd".into(), "false".into());
             return ToolOutcome::Ok(out);
         };
+        // A design.md holding only research is returned in full (the research
+        // workflow reads it back to append) but is not a design system.
+        let has_design_system = op_editor_core::has_design_system_content(spec);
         match spec_json(spec) {
             Ok(json) => {
-                out.insert("hasDesignMd".into(), "true".into());
+                out.insert("hasDesignMd".into(), has_design_system.to_string());
                 out.insert("spec".into(), json);
                 out.insert("markdown".into(), generate_design_md(spec));
                 ToolOutcome::Ok(out)
