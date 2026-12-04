@@ -526,3 +526,58 @@ fn parse_args_help_version_and_empty() {
         Command::Version
     ));
 }
+
+#[test]
+fn parse_args_passes_the_previous_manifest_to_codegen_export_inline_or_from_a_file() {
+    let manifest = r#"[{"anchor":"a","nodeId":"a","contentHash":"00"}]"#;
+    let path = std::env::temp_dir().join(format!("op-prev-manifest-{}.json", std::process::id()));
+    std::fs::write(&path, format!("{manifest}\n")).expect("write manifest");
+    let export_args = |value: &str| -> serde_json::Value {
+        let args: Vec<String> = [
+            "codegen:export",
+            "--framework",
+            "html",
+            "--anchors",
+            "--previous-manifest",
+            value,
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let Command::CodegenExport { args_json, .. } = parse_args(&args).expect("export").command
+        else {
+            panic!("expected CodegenExport");
+        };
+        serde_json::from_str(&args_json).expect("args json")
+    };
+    assert_eq!(export_args(manifest)["previousManifest"], manifest);
+    assert_eq!(
+        export_args(&format!("@{}", path.display()))["previousManifest"],
+        manifest
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn codegen_export_summary_carries_the_manifest_and_the_delta_and_needs_no_files_for_one() {
+    let dir = std::env::temp_dir().join(format!("op-codegen-delta-{}", std::process::id()));
+    let full = r#"{"framework":"html","files":{"component.html":"x"},"manifest":[{"anchor":"a","nodeId":"a","contentHash":"01"}]}"#;
+    let summary: serde_json::Value = serde_json::from_str(
+        &super::codegen_cli::write_codegen_export(full, dir.to_str().unwrap()).expect("full"),
+    )
+    .expect("summary json");
+    assert_eq!(summary["manifest"][0]["contentHash"], "01");
+    assert!(summary.get("changed").is_none());
+
+    // A delta has no whole-file `files`: the changed sections are the output.
+    let delta = r#"{"framework":"html","manifest":[],"changed":["a"],"unchanged":[],"removed":["b"],"shellChanged":false,"sections":[{"anchor":"a","nodeId":"a","code":"<div/>"}]}"#;
+    let summary: serde_json::Value = serde_json::from_str(
+        &super::codegen_cli::write_codegen_export(delta, dir.to_str().unwrap()).expect("delta"),
+    )
+    .expect("summary json");
+    assert_eq!(summary["changed"][0], "a");
+    assert_eq!(summary["removed"][0], "b");
+    assert_eq!(summary["sections"][0]["code"], "<div/>");
+    assert_eq!(summary["files"], serde_json::json!([]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
