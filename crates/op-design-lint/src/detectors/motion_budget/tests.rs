@@ -141,16 +141,31 @@ fn stagger_under_the_limit_is_clean() {
 }
 
 #[test]
-fn stagger_at_the_limit_warns_with_parent_count_and_last_delay() {
-    let issues = stagger_issues(stepped(11, 60));
+fn stagger_whose_last_delay_is_exactly_the_limit_is_clean() {
+    // 11 siblings x 60 ms is the cap the interactivity skill recommends.
+    assert!(
+        stagger_issues(stepped(11, 60)).is_empty(),
+        "last start 600 ms"
+    );
+}
+
+#[test]
+fn stagger_just_above_the_limit_warns_with_parent_count_and_last_delay() {
+    let issues = stagger_issues(stepped(12, 55));
     assert_eq!(issues.len(), 1, "{issues:?}");
     let issue = &issues[0];
-    assert_eq!(issue.node_id, "item10");
+    assert_eq!(issue.node_id, "item11");
     assert_eq!(issue.severity, IssueSeverity::Warning);
     assert_eq!(issue.property, FixProperty::None);
+    assert_eq!(issue.current_value, serde_json::json!(605));
     assert!(issue.reason.contains("`root`"), "{}", issue.reason);
-    assert!(issue.reason.contains("11 sibling"), "{}", issue.reason);
-    assert!(issue.reason.contains("600 ms"), "{}", issue.reason);
+    assert!(issue.reason.contains("12 sibling"), "{}", issue.reason);
+    assert!(
+        issue.reason.contains("starts at 605 ms"),
+        "{}",
+        issue.reason
+    );
+    assert!(issue.reason.contains("above 600 ms"), "{}", issue.reason);
     assert!(
         issue.reason.contains("animate only the first"),
         "{}",
@@ -164,6 +179,7 @@ fn stagger_over_the_limit_reports_the_largest_delay() {
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert!(issues[0].reason.contains("12 sibling"));
     assert!(issues[0].reason.contains("starts at 880 ms"));
+    assert_eq!(issues[0].current_value, serde_json::json!(880));
 }
 
 #[test]
@@ -207,4 +223,91 @@ fn nested_groups_are_counted_separately() {
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert!(issues[0].reason.contains("`slow`"));
     assert_eq!(issues[0].node_id, "slow-3");
+}
+
+fn faded_once(id: &str, delay_ms: u64, once: bool) -> serde_json::Value {
+    let mut node = faded(id, delay_ms);
+    node["animations"][0]["once"] = serde_json::json!(once);
+    node
+}
+
+fn faded_siblings(delays: &[u64]) -> Vec<serde_json::Value> {
+    delays
+        .iter()
+        .enumerate()
+        .map(|(index, delay)| faded(&format!("item{index}"), *delay))
+        .collect()
+}
+
+#[test]
+fn two_items_together_then_one_late_item_is_not_a_stagger() {
+    assert!(stagger_issues(faded_siblings(&[0, 0, 900])).is_empty());
+}
+
+#[test]
+fn steady_steps_to_900_ms_warn() {
+    let issues = stagger_issues(faded_siblings(&[0, 300, 600, 900]));
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].node_id, "item3");
+}
+
+#[test]
+fn equal_delays_at_the_start_then_rising_steps_warn() {
+    let issues = stagger_issues(faded_siblings(&[0, 0, 400, 800]));
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].current_value, serde_json::json!(800));
+}
+
+#[test]
+fn descending_delays_are_not_a_stagger() {
+    assert!(stagger_issues(faded_siblings(&[900, 600, 300, 0])).is_empty());
+}
+
+#[test]
+fn a_child_without_animation_between_staggered_siblings_is_skipped() {
+    let children = vec![
+        faded("a", 0),
+        serde_json::json!({"type":"rectangle","id":"plain"}),
+        faded("b", 400),
+        faded("c", 800),
+    ];
+    let issues = stagger_issues(children);
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert!(
+        issues[0].reason.contains("3 sibling"),
+        "{}",
+        issues[0].reason
+    );
+    assert_eq!(issues[0].node_id, "c");
+}
+
+#[test]
+fn a_child_carrying_the_same_preset_twice_counts_once_at_its_latest_start() {
+    let mut late = faded("b", 100);
+    let second = late["animations"][0].clone();
+    let mut second = second;
+    second["delayMs"] = serde_json::json!(700);
+    late["animations"]
+        .as_array_mut()
+        .expect("animations array")
+        .push(second);
+    let issues = stagger_issues(vec![faded("a", 0), late, faded("c", 800), faded("d", 900)]);
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert!(
+        issues[0].reason.contains("4 sibling"),
+        "{}",
+        issues[0].reason
+    );
+    assert_eq!(issues[0].node_id, "d");
+}
+
+#[test]
+fn repeating_and_once_only_animations_do_not_share_a_group() {
+    let children = vec![
+        faded_once("a", 0, true),
+        faded_once("b", 300, false),
+        faded_once("c", 600, true),
+        faded_once("d", 900, false),
+    ];
+    assert!(stagger_issues(children).is_empty());
 }

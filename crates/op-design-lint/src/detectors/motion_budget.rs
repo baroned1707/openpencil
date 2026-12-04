@@ -79,11 +79,11 @@ fn collect(node: &PenNode, nodes: &mut Vec<String>, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    for (last_sibling_id, reason) in stagger::accumulated_stagger(node) {
+    for warning in stagger::accumulated_stagger(node) {
         issues.push(issue(
-            &last_sibling_id,
-            stagger::STAGGER_TOTAL_LIMIT_MS,
-            reason,
+            &warning.last_sibling_id,
+            warning.last_delay_ms,
+            warning.reason,
         ));
     }
     for child in children(node) {
