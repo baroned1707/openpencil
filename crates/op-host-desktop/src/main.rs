@@ -146,6 +146,8 @@ mod update_check;
 mod user_style_store;
 mod user_template_save;
 mod user_template_store;
+mod voiceover_host;
+mod voiceover_preview;
 mod window_resize;
 mod window_state;
 mod workspace_phase;
@@ -170,6 +172,7 @@ type PendingHtmlPaste = (u64, std::sync::mpsc::Receiver<HtmlPasteResult>);
 
 #[derive(Clone, Copy, Debug)]
 enum DesktopEvent {
+    AudioReady,
     McpWake,
     /// A bounded collaboration network worker queued typed input for the
     /// GUI-owned session/editor actor.
@@ -318,6 +321,8 @@ struct DesktopApp {
     /// In-flight `.html` import — same worker/pump lifecycle as the
     /// Figma session above.
     current_html_import: Option<html_import_session::HtmlImportSession>,
+    voiceover_job: Option<voiceover_host::AudioJob>,
+    audio_preview: voiceover_preview::AudioPreviewHost,
     /// In-flight Figma CLIPBOARD paste decode (Cmd+V) — worker sends
     /// the parsed nodes; the redraw path pumps + inserts them.
     pending_figma_paste: Option<(
@@ -395,7 +400,7 @@ struct DesktopApp {
     /// Startup reconnect replay queue (see `agent_connect_store`).
     provider_reconnect_queue: Vec<op_editor_core::AgentProvider>,
     /// Last persisted pencil-cursor style (see `ui_prefs`).
-    last_saved_pencil_cursor: Option<op_editor_core::PencilCursorStyle>,
+    last_saved_ui_prefs: Option<crate::ui_prefs::UiPrefsSnapshot>,
     /// Providers the store remembers as LAST KNOWN GOOD — seeded from
     /// `agents.json` at startup, extended when a probe succeeds, cleared
     /// only when the user explicitly disconnects. Deliberately not a

@@ -1,185 +1,317 @@
-//! Script half of the `inView` HTML export: it starts the animations that
-//! `codegen_motion_css` declares paused when their node scrolls into view.
+//! The script that starts in-view motion in the HTML, Vue and Svelte exports.
+//!
+//! Preview starts an in-view animation when at least 10% of its node's
+//! HEIGHT is inside the visible window (and it overlaps horizontally): once
+//! when the declaration says `once`, otherwise again on every re-entry. CSS scroll timelines scrub with the
+//! scroll position instead, so the export keeps in-view animations paused
+//! on their first keyframe and lets an IntersectionObserver start them.
+//! The observer lives in one function, written so it is valid both as
+//! plain JavaScript and as strict TypeScript, so component targets can call
+//! it from their own lifecycle hooks. For that reason it carries no type
+//! annotations, and it stays free of implicitly-`any` parameters and
+//! evolving arrays, which strict TypeScript rejects.
 
-use super::codegen_motion_css;
+use super::codegen_motion_css::{
+    has_in_view_motion, has_in_view_motion_for_roots, has_manual_motion,
+};
+use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 
-/// The `<script>` element for documents with `inView` animations, or an
-/// empty string when there is none. Without the script the stylesheet leaves
-/// every node at its authored values; reduced motion disables the animations
-/// in CSS and needs no script.
-pub(super) fn render(doc: &PenDocument) -> String {
-    if !codegen_motion_css::has_in_view(doc) {
-        return String::new();
+/// The HTML page's observer `<script>`, or an empty string when nothing
+/// animates in view.
+pub(super) fn render(roots: &[&PenNode], include_hidden: bool) -> String {
+    let mut out = String::new();
+    if has_manual_motion(roots, include_hidden) {
+        out.push_str(MANUAL_MOTION);
     }
-    format!("<script>\n{IN_VIEW_SCRIPT}\n</script>\n")
+    if !has_in_view_motion_for_roots(roots.iter().copied(), include_hidden) {
+        return out;
+    }
+    let observer: String = OBSERVE_IN_VIEW_MOTION
+        .lines()
+        .map(|line| match line {
+            "" => "\n".to_owned(),
+            line => format!("  {line}\n"),
+        })
+        .collect();
+    out.push_str(&format!(
+        "<script>\n(() => {{\n{observer}  observeInViewMotion();\n}})();\n</script>\n"
+    ));
+    out
 }
 
-const IN_VIEW_SCRIPT: &str = r#"(function () {
-  // Marks the document before first paint so the paused rules apply only
-  // when this script runs; without it nodes show their authored values.
-  document.documentElement.classList.add('op-in-view-js');
-  function start() {
-    var elements = document.querySelectorAll('[data-op-in-view]');
-    // Without IntersectionObserver every node is shown at once, so the focus
-    // listener below is attached only when the observer exists.
-    if (!('IntersectionObserver' in window)) {
-      for (var i = 0; i < elements.length; i++) elements[i].classList.add('op-in-view');
-      return;
+/// The HTML page's `<noscript>` rule, or an empty string when nothing
+/// animates in view. An in-view animation is exported paused on its first
+/// keyframe and only the observer script starts it, so without JavaScript a
+/// node that fades or slides in would stay hidden for good. This rule lets
+/// those animations run on load instead (the inline `paused` is not
+/// `!important`, so the stylesheet wins).
+pub(super) fn no_script_fallback(roots: &[&PenNode], include_hidden: bool) -> String {
+    if !has_in_view_motion_for_roots(roots.iter().copied(), include_hidden) {
+        return String::new();
     }
-    // Approximates Preview, which starts an inView animation when at least 10% of
-    // the node's HEIGHT is inside the first screen frame (horizontal overlap
-    // needed) and measures the node's layout box, never its transforms.
-    //
-    // A paused rule holds the first keyframe, so observing the animated element
-    // would measure its TRANSFORMED box: a slide-in whose first keyframe is
-    // off-screen would never be reported and never start. Each element gets an
-    // invisible probe with the same untransformed layout box (offsetLeft,
-    // offsetTop, offsetWidth, offsetHeight are unaffected by transforms) and
-    // the observer watches the probes. The observed area is the browser window.
-    // IntersectionObserver's own ratio is by AREA, so the decision is made here
-    // from the entry's rectangles, by height, and the thresholds are fine steps
-    // so the callback re-evaluates while the page scrolls.
-    //
-    // Deliberate deviation from Preview: a node taller than ten windows can
-    // never show 10% of its height, so it also starts once a tenth of the
-    // WINDOW height is covered by it. The callback only runs when a threshold
-    // is crossed, so the start is late by at most 0.1% of the node's height
-    // (the first step above 0). Beyond about a thousand windows of height that
-    // first step is more than the tenth of a window, so such a node still
-    // never starts.
-    var thresholds = [];
-    for (var fine = 0; fine < 10; fine++) thresholds.push(fine / 1000);
-    for (var step = 1; step <= 100; step++) thresholds.push(step / 100);
-    var elementOf = new Map();
-    var pairs = [];
-    function sync() {
-      var boxes = [];
-      for (var k = 0; k < pairs.length; k++) {
-        var source = pairs[k].element;
-        boxes.push([source.offsetLeft, source.offsetTop, source.offsetWidth, source.offsetHeight]);
-      }
-      for (var m = 0; m < pairs.length; m++) {
-        var style = pairs[m].probe.style;
-        style.left = boxes[m][0] + 'px';
-        style.top = boxes[m][1] + 'px';
-        style.width = boxes[m][2] + 'px';
-        style.height = boxes[m][3] + 'px';
-      }
+    "<noscript><style>\n[data-op-in-view] {\n  animation-play-state: running !important;\n}\n</style></noscript>\n"
+        .to_owned()
+}
+
+/// `<script setup>` statements that start in-view motion once the Vue
+/// component is mounted and stop observing when it unmounts, or an empty
+/// string when nothing animates in view.
+pub(super) fn vue_setup(doc: &PenDocument) -> String {
+    if !has_in_view_motion(doc) {
+        return String::new();
     }
-    function visibleEnough(entry) {
-      return entry.isIntersecting && entry.boundingClientRect.height > 0 &&
-        (entry.intersectionRect.height / entry.boundingClientRect.height >= 0.1 ||
-         entry.intersectionRect.height >= 0.1 * (entry.rootBounds ? entry.rootBounds.height : window.innerHeight));
+    format!(
+        "import {{ onBeforeUnmount, onMounted }} from \"vue\";\n\n\
+         {OBSERVE_IN_VIEW_MOTION}\n\
+         let inViewObserver: IntersectionObserver | undefined;\n\
+         onMounted(() => {{\n  inViewObserver = observeInViewMotion();\n}});\n\
+         onBeforeUnmount(() => inViewObserver?.disconnect());\n"
+    )
+}
+
+/// Instance-script statements that start in-view motion once the Svelte
+/// component is mounted and stop observing when it is destroyed, or an
+/// empty string when nothing animates in view.
+pub(super) fn svelte_setup(doc: &PenDocument) -> String {
+    if !has_in_view_motion(doc) {
+        return String::new();
     }
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        var probe = entry.target;
-        var element = elementOf.get(probe);
-        if (visibleEnough(entry)) {
-          element.classList.add('op-in-view');
-          if (element.getAttribute('data-op-in-view') === 'once') observer.unobserve(probe);
-        } else if (element.classList.contains('op-in-view')) {
+    format!(
+        "import {{ onMount }} from \"svelte\";\n\n\
+         {OBSERVE_IN_VIEW_MOTION}\n\
+         onMount(() => {{\n  const observer = observeInViewMotion();\n  \
+         return () => observer.disconnect();\n}});\n"
+    )
+}
+
+/// Observes every `data-op-in-view` element and plays, or rewinds, the CSS
+/// animations its attribute names. Returns the observer so a component can
+/// disconnect it; its `disconnect` also removes the probes and listeners
+/// this function added.
+///
+/// Three behaviours sit on top of a plain `threshold: 0.1` observer, all from
+/// the exporter's browser checks (`tools/check_export_in_view.py`):
+///
+/// * Preview's rule is by HEIGHT (`jian_core::motion::in_view::
+///   intersects_viewport`), while an IntersectionObserver ratio is by AREA, so
+///   the decision is made from the entry's rectangles. The thresholds are fine
+///   steps so the callback re-evaluates while the page scrolls. Deliberate
+///   deviation from Preview: a node taller than ten windows can never show
+///   10% of its height, so it also starts once a tenth of the WINDOW height is
+///   covered by it (late by at most the first step above 0, 0.1% of the node's
+///   height; beyond about a thousand windows of height that step is already
+///   more than a tenth of a window and such a node still never starts).
+/// * A paused animation holds its first keyframe, so observing the animated
+///   element would measure its TRANSFORMED box: a slide-in that starts
+///   off-screen would never be reported and never start. Each element gets an
+///   invisible probe with the same untransformed layout box (`offsetLeft`,
+///   `offsetTop`, `offsetWidth` and `offsetHeight` ignore transforms) and the
+///   observer watches the probes.
+/// * Keyboard focus reveals an element and its animated ancestors at once,
+///   without the authored delay, and an element that holds focus is neither
+///   paused nor rewound when it leaves the window; the authored delay comes
+///   back when a repeating element is finally rewound.
+const OBSERVE_IN_VIEW_MOTION: &str = r#"function observeInViewMotion() {
+  const started = new WeakMap();
+  const authoredDelay = new WeakMap();
+  const elementOf = new Map();
+  const listeners = new AbortController();
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const element = elementOf.get(entry.target);
+      if (!element) continue;
+      const height = entry.boundingClientRect.height;
+      const windowHeight = entry.rootBounds?.height ?? window.innerHeight;
+      const visible =
+        entry.isIntersecting &&
+        height > 0 &&
+        (entry.intersectionRect.height / height >= 0.1 ||
+          entry.intersectionRect.height >= 0.1 * windowHeight);
+      const done = started.get(element) ?? new Set();
+      started.set(element, done);
+      for (const spec of (element.getAttribute("data-op-in-view") ?? "").split(" ")) {
+        const [name, once] = spec.split(":");
+        const animation = element
+          .getAnimations()
+          .find((item) => item instanceof CSSAnimation && item.animationName === name);
+        if (!animation) continue;
+        if (visible && !done.has(name)) {
+          animation.play();
+          done.add(name);
+        } else if (!visible && once !== "once" && done.has(name)) {
           // A node that holds keyboard focus stays revealed: it is neither
-          // hidden nor reset, so a focused control never fades out or flickers
-          // when it scrolls away or is only partly visible. Known limitation:
-          // if focus leaves it while it is off-screen, the next re-entry does
-          // not replay; it replays from the following leave on.
-          if (element.contains(document.activeElement)) return;
-          // Back to the first keyframe for the repeat animations only, so a
-          // mount animation or a once animation is not replayed. Removing the
-          // class pauses the inView rule again, which holds the first
-          // keyframe until the next entry. Accepted limitation: a once
-          // animation still running when the node leaves stays paused and
-          // resumes on re-entry; a finished one stays finished.
-          element.classList.remove('op-in-view');
-          // A repeat node gives up its focus reveal (and with it the dropped
-          // delay) so the next entry replays as authored; a once node keeps
-          // the class, or it would freeze mid-animation.
-          if (element.getAttribute('data-op-in-view') === 'repeat') element.classList.remove('op-in-view-focus');
-          if (typeof element.getAnimations === 'function') {
-            var names = (element.getAttribute('data-op-in-view-repeat') || '').split(' ');
-            element.getAnimations().forEach(function (animation) {
-              if (names.indexOf(animation.animationName) >= 0) animation.currentTime = 0;
-            });
+          // paused nor rewound, so a focused control never fades out when it
+          // scrolls away. It replays from the next leave once focus is gone.
+          if (element.contains(document.activeElement)) continue;
+          animation.pause();
+          animation.currentTime = 0;
+          done.delete(name);
+          const delay = authoredDelay.get(animation);
+          if (delay !== undefined) {
+            animation.effect?.updateTiming({ delay });
+            authoredDelay.delete(animation);
           }
         }
-      });
-    }, { threshold: thresholds });
-    for (var j = 0; j < elements.length; j++) {
-      var element = elements[j];
-      var probe = document.createElement('span');
-      probe.setAttribute('aria-hidden', 'true');
-      probe.setAttribute('data-op-in-view-probe', '');
-      probe.style.cssText = 'position:absolute;pointer-events:none;visibility:hidden;margin:0;padding:0;border:0';
-      element.parentNode.insertBefore(probe, element);
-      elementOf.set(probe, element);
-      pairs.push({ probe: probe, element: element });
-    }
-    sync();
-    // Keep the probes on the elements' boxes when the layout changes.
-    if (typeof ResizeObserver === 'function') {
-      var resizes = new ResizeObserver(sync);
-      for (var n = 0; n < pairs.length; n++) resizes.observe(pairs[n].element);
-    }
-    window.addEventListener('resize', sync);
-    for (var q = 0; q < pairs.length; q++) observer.observe(pairs[q].probe);
-    // A focused control must be visible at once: reveal it and every animated
-    // ancestor (an invisible container would still hide it), ignoring delays.
-    document.addEventListener('focusin', function (event) {
-      for (var node = event.target; node && node.nodeType === 1; node = node.parentNode) {
-        if (node.hasAttribute('data-op-in-view')) {
-          node.classList.add('op-in-view');
-          node.classList.add('op-in-view-focus');
-        }
       }
-    });
+    }
+  }, { threshold: Array.from({ length: 110 }, (_, step) => (step < 10 ? step / 1000 : (step - 9) / 100)) });
+  // Keep every probe on its element's untransformed box.
+  const sync = () => {
+    const boxes = [];
+    for (const element of elementOf.values()) {
+      boxes.push([element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight]);
+    }
+    let index = 0;
+    for (const probe of elementOf.keys()) {
+      const [left, top, width, height] = boxes[index++];
+      probe.style.left = `${left}px`;
+      probe.style.top = `${top}px`;
+      probe.style.width = `${width}px`;
+      probe.style.height = `${height}px`;
+    }
+  };
+  for (const element of document.querySelectorAll("[data-op-in-view]")) {
+    if (!(element instanceof HTMLElement) || !element.parentNode) continue;
+    const probe = document.createElement("span");
+    probe.setAttribute("aria-hidden", "true");
+    probe.setAttribute("data-op-in-view-probe", "");
+    probe.style.cssText =
+      "position:absolute;pointer-events:none;visibility:hidden;margin:0;padding:0;border:0";
+    element.parentNode.insertBefore(probe, element);
+    elementOf.set(probe, element);
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
-})();"#;
+  sync();
+  const resizes = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : undefined;
+  for (const [probe, element] of elementOf) {
+    resizes?.observe(element);
+    observer.observe(probe);
+  }
+  window.addEventListener("resize", sync, { signal: listeners.signal });
+  // A focused control must be visible at once: start every in-view animation
+  // of it and of its animated ancestors (an invisible container would still
+  // hide it), ignoring their delays.
+  document.addEventListener("focusin", (event) => {
+    let node = event.target instanceof Element ? event.target : null;
+    for (; node; node = node.parentElement) {
+      const specs = node.getAttribute("data-op-in-view");
+      if (specs === null) continue;
+      const done = started.get(node) ?? new Set();
+      started.set(node, done);
+      for (const spec of specs.split(" ")) {
+        const name = spec.split(":")[0];
+        const animation = node
+          .getAnimations()
+          .find((item) => item instanceof CSSAnimation && item.animationName === name);
+        if (!animation || done.has(name)) continue;
+        authoredDelay.set(animation, animation.effect?.getTiming().delay ?? 0);
+        animation.effect?.updateTiming({ delay: 0 });
+        animation.play();
+        done.add(name);
+      }
+    }
+  }, { signal: listeners.signal });
+  const disconnect = observer.disconnect.bind(observer);
+  observer.disconnect = () => {
+    disconnect();
+    resizes?.disconnect();
+    listeners.abort();
+    for (const probe of elementOf.keys()) probe.remove();
+  };
+  return observer;
+}
+"#;
+
+/// The HTML target exposes named clips to its own dispatcher and callers.
+const MANUAL_MOTION: &str = r#"<script>
+(() => {
+  const running = new WeakMap();
+  const selector = "[data-op-manual]";
+  function clipTargets(root) {
+    const targets = [...root.querySelectorAll(selector)];
+    if (root.matches(selector)) targets.unshift(root);
+    return targets;
+  }
+
+  // A mounted screen starts with fresh manual clips, as in Play.
+  window.opResetManualMotion = root => {
+    for (const target of clipTargets(root)) {
+      const state = running.get(target);
+      if (!state) continue;
+      for (const animation of state.animations.values()) animation.cancel();
+      target.style.animation = state.authored;
+      running.delete(target);
+    }
+  };
+
+  // From an event handler, call opPlayMotion(targetElement, clipId, mode).
+  // The target may be a container. Modes: play, restart, reverse or stop.
+  window.opPlayMotion = (root, id, mode = "play") => {
+    if (!root || !["play", "restart", "reverse", "stop"].includes(mode)) return;
+    for (const target of clipTargets(root)) {
+      const specs = JSON.parse(target.getAttribute("data-op-manual"));
+      const spec = specs.find(([clipId]) => clipId === id);
+      if (!spec) continue;
+      const [, name, declaration] = spec;
+      let state = running.get(target);
+      if (!state) {
+        state = {authored: target.style.animation, animations: new Map()};
+        running.set(target, state);
+      }
+      let animation = state.animations.get(name);
+      if (mode === "stop") {
+        animation?.cancel();
+        continue;
+      }
+      if (mode === "play" && animation?.playState === "running") continue;
+      if (!animation) {
+        const previous = target.style.animation;
+        target.style.animation = previous ? previous + ", " + declaration : declaration;
+        animation = target.getAnimations().find(item => item.animationName === name);
+        if (!animation) {
+          target.style.animation = previous;
+          continue;
+        }
+        state.animations.set(name, animation);
+      }
+      animation.cancel();
+      animation.effect.updateTiming({ direction: mode === "reverse" ? "reverse" : "normal" });
+      animation.play();
+    }
+  };
+})();
+</script>
+"#;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_script_uses_the_focus_class_the_stylesheet_declares() {
-        // Quoted, so a renamed class cannot hide inside a longer one such as
-        // `op-in-view-focus-x`; the script writes the class as a string literal.
-        let quoted = format!("'{}'", codegen_motion_css::IN_VIEW_FOCUS_CLASS);
-        assert!(IN_VIEW_SCRIPT.contains(&quoted));
+    fn a_focused_node_is_not_rewound_before_the_hide_branch_changes_state() {
+        let leave = OBSERVE_IN_VIEW_MOTION
+            .find("!visible && once !== \"once\" && done.has(name)")
+            .expect("leave branch");
+        let branch = &OBSERVE_IN_VIEW_MOTION[leave..];
+        let guard = branch
+            .find("element.contains(document.activeElement)) continue;")
+            .expect("focus guard ends the leave branch early");
+        let rewind = branch.find("animation.pause();").expect("rewind");
+        assert!(guard < rewind, "the focus check must precede the rewind");
     }
 
     #[test]
-    fn a_focused_node_stays_revealed_and_a_repeat_node_drops_the_focus_class_on_leaving() {
-        // Token-level, not an exact line, so harmless reformatting keeps passing.
-        let branch_start = IN_VIEW_SCRIPT
-            .find("else if (element.classList.contains('op-in-view'))")
-            .expect("leave branch");
-        let branch_end = IN_VIEW_SCRIPT[branch_start..]
-            .find("{ threshold: thresholds }")
-            .expect("end of the observer callback")
-            + branch_start;
-        let branch = &IN_VIEW_SCRIPT[branch_start..branch_end];
-        let guard = branch
-            .find("contains(document.activeElement)")
-            .expect("a node holding focus is checked in the leave branch");
-        let hide = branch
-            .find("remove('op-in-view')")
-            .expect("leave branch hides the node");
-        assert!(
-            guard < hide,
-            "the focus check must come before any state change"
-        );
-        assert!(
-            branch.contains("contains(document.activeElement)) return;"),
-            "the focus check must end the leave branch early, not guard an empty block"
-        );
-        assert!(branch.contains("remove('op-in-view-focus')"));
-        assert_eq!(
-            IN_VIEW_SCRIPT.matches("remove('op-in-view-focus')").count(),
-            1
-        );
+    fn the_observer_watches_untransformed_probes_and_cleans_up_after_itself() {
+        for needle in [
+            "data-op-in-view-probe",
+            "element.offsetLeft",
+            "observer.observe(probe)",
+            "document.addEventListener(\"focusin\"",
+            "listeners.abort();",
+            "probe.remove()",
+            "updateTiming({ delay: 0 })",
+        ] {
+            assert!(OBSERVE_IN_VIEW_MOTION.contains(needle), "{needle}");
+        }
     }
 }

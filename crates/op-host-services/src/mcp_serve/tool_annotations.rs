@@ -83,6 +83,8 @@ const DESTRUCTIVE_WRITES: &[&str] = &[
     "run_design_agent",
     "update_generator_params",
     "cut_selected",
+    "remove_audio_track",
+    "remove_node_animation",
     "delete_component",
     "delete_node",
     "delete_page",

@@ -1,5 +1,5 @@
 use super::*;
-use crate::session::test_measure;
+use crate::test_measure;
 use crate::{sample_motion_scene, MotionPreference};
 use op_editor_ui::layout_scene::{LayoutScene, SceneNode};
 use op_editor_ui::{Color, ImageDrawMode, Point2D, Rect, RenderBackend, TextLayout};
@@ -118,15 +118,19 @@ fn the_review_frame_equals_the_sampled_frame_for_the_demo() {
         assert_eq!(reviewed, sampled, "frame differs at {at_ms} ms");
         for id in ["title", "card-1", "spinner"] {
             let (r, s) = (node(&reviewed, id), node(&sampled, id));
-            assert_eq!(r.opacity, s.opacity, "{id} opacity at {at_ms}");
+            assert_eq!(
+                r.effective_opacity(),
+                s.effective_opacity(),
+                "{id} opacity at {at_ms}"
+            );
             assert_eq!(r.fill, s.fill, "{id} fill at {at_ms}");
             assert_eq!(r.rotation, s.rotation, "{id} rotation at {at_ms}");
         }
     }
     // The comparison is not vacuous: the demo really moves between 0 and 1200.
     let at = |ms| live.review_at(ms).unwrap().sampled_scene();
-    assert!(node(&at(0), "title").opacity < 0.01);
-    assert!(node(&at(1200), "title").opacity > 0.5);
+    assert!(node(&at(0), "title").effective_opacity() < 0.01);
+    assert!(node(&at(1200), "title").effective_opacity() > 0.5);
 }
 
 #[test]
@@ -243,11 +247,12 @@ fn the_host_motion_preference_is_reused_from_the_seed() {
     let start = node(&live.review_at(0).unwrap().sampled_scene(), "hero");
     let middle = node(&live.review_at(50).unwrap().sampled_scene(), "hero");
     assert_eq!(
-        start.opacity, middle.opacity,
+        start.effective_opacity(),
+        middle.effective_opacity(),
         "reduced motion is a stable state"
     );
     let sampled = node(&sample(&doc, MotionPreference::Reduced, 50), "hero");
-    assert_eq!(middle.opacity, sampled.opacity);
+    assert_eq!(middle.effective_opacity(), sampled.effective_opacity());
 }
 
 /// The one visible difference from `sample_motion_scene`: it always enters with

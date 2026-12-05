@@ -515,6 +515,12 @@ const STRUCTURED_ARGS: &[(&str, &str)] = &[
     ("set_themes", "themes"),
     ("read_nodes", "nodeIds"),
     ("export_nodes", "nodeIds"),
+    // Motion authoring tools: an animation / transition object, the layers a
+    // preset applies to, and the sample times of a frame sheet.
+    ("set_node_animation", "animation"),
+    ("set_node_transition", "transition"),
+    ("apply_motion_preset", "nodeIds"),
+    ("get_motion_frames", "timesMs"),
     // The lean MCP profile's get_editor_state forwards nodeIds to
     // read_nodes; the full-catalog tool ignores arguments.
     ("get_editor_state", "nodeIds"),

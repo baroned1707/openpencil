@@ -12,7 +12,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("en_git.rs"),
                 include_str!("en_panel.rs"),
-                include_str!("en_collab.rs")
+                include_str!("en_collab.rs"),
+                include_str!("en_motion.rs")
             ),
             super::en::lookup,
         ),
@@ -22,7 +23,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("zh_cn_git.rs"),
                 include_str!("zh_cn_panel.rs"),
-                include_str!("zh_cn_collab.rs")
+                include_str!("zh_cn_collab.rs"),
+                include_str!("zh_cn_motion.rs")
             ),
             super::zh_cn::lookup,
         ),
@@ -32,7 +34,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("zh_tw_git.rs"),
                 include_str!("zh_tw_panel.rs"),
-                include_str!("zh_tw_collab.rs")
+                include_str!("zh_tw_collab.rs"),
+                include_str!("zh_tw_motion.rs")
             ),
             super::zh_tw::lookup,
         ),
@@ -42,7 +45,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("ja_git.rs"),
                 include_str!("ja_panel.rs"),
-                include_str!("ja_collab.rs")
+                include_str!("ja_collab.rs"),
+                include_str!("ja_motion.rs")
             ),
             super::ja::lookup,
         ),
@@ -52,7 +56,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("ko_git.rs"),
                 include_str!("ko_panel.rs"),
-                include_str!("ko_collab.rs")
+                include_str!("ko_collab.rs"),
+                include_str!("ko_motion.rs")
             ),
             super::ko::lookup,
         ),
@@ -62,7 +67,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("fr_git.rs"),
                 include_str!("fr_panel.rs"),
-                include_str!("fr_collab.rs")
+                include_str!("fr_collab.rs"),
+                include_str!("fr_motion.rs")
             ),
             super::fr::lookup,
         ),
@@ -72,7 +78,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("es_git.rs"),
                 include_str!("es_panel.rs"),
-                include_str!("es_collab.rs")
+                include_str!("es_collab.rs"),
+                include_str!("es_motion.rs")
             ),
             super::es::lookup,
         ),
@@ -82,7 +89,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("de_git.rs"),
                 include_str!("de_panel.rs"),
-                include_str!("de_collab.rs")
+                include_str!("de_collab.rs"),
+                include_str!("de_motion.rs")
             ),
             super::de::lookup,
         ),
@@ -92,7 +100,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("pt_git.rs"),
                 include_str!("pt_panel.rs"),
-                include_str!("pt_collab.rs")
+                include_str!("pt_collab.rs"),
+                include_str!("pt_motion.rs")
             ),
             super::pt::lookup,
         ),
@@ -102,7 +111,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("ru_git.rs"),
                 include_str!("ru_panel.rs"),
-                include_str!("ru_collab.rs")
+                include_str!("ru_collab.rs"),
+                include_str!("ru_motion.rs")
             ),
             super::ru::lookup,
         ),
@@ -112,7 +122,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("hi_git.rs"),
                 include_str!("hi_panel.rs"),
-                include_str!("hi_collab.rs")
+                include_str!("hi_collab.rs"),
+                include_str!("hi_motion.rs")
             ),
             super::hi::lookup,
         ),
@@ -122,7 +133,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("tr_git.rs"),
                 include_str!("tr_panel.rs"),
-                include_str!("tr_collab.rs")
+                include_str!("tr_collab.rs"),
+                include_str!("tr_motion.rs")
             ),
             super::tr::lookup,
         ),
@@ -132,7 +144,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("th_git.rs"),
                 include_str!("th_panel.rs"),
-                include_str!("th_collab.rs")
+                include_str!("th_collab.rs"),
+                include_str!("th_motion.rs")
             ),
             super::th::lookup,
         ),
@@ -142,7 +155,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("vi_git.rs"),
                 include_str!("vi_panel.rs"),
-                include_str!("vi_collab.rs")
+                include_str!("vi_collab.rs"),
+                include_str!("vi_motion.rs")
             ),
             super::vi::lookup,
         ),
@@ -152,7 +166,8 @@ fn tables() -> [(&'static str, &'static str, &'static str, Lookup); 15] {
             concat!(
                 include_str!("id_git.rs"),
                 include_str!("id_panel.rs"),
-                include_str!("id_collab.rs")
+                include_str!("id_collab.rs"),
+                include_str!("id_motion.rs")
             ),
             super::id::lookup,
         ),
@@ -251,7 +266,7 @@ fn placeholders(value: &str) -> BTreeSet<String> {
 fn every_locale_has_exactly_the_english_key_set() {
     let all_tables = tables();
     let expected = table_keys(all_tables[0].0, all_tables[0].1, all_tables[0].2);
-    assert_eq!(expected.len(), 2222, "update the intentional catalog size");
+    assert_eq!(expected.len(), 2347, "update the intentional catalog size");
 
     for (name, main, git, lookup) in all_tables {
         let actual = table_keys(name, main, git);

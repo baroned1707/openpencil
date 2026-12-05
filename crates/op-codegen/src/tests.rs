@@ -17,7 +17,7 @@ use jian_ops_schema::variable::{
 use std::collections::BTreeMap;
 
 /// Bare empty document — no variables, no pages, no children.
-fn empty_doc() -> PenDocument {
+pub(crate) fn empty_doc() -> PenDocument {
     PenDocument {
         version: "1.0.0".into(),
         name: None,
@@ -35,6 +35,7 @@ fn empty_doc() -> PenDocument {
         design_md: None,
         conversion: None,
         motion: None,
+        comments: None,
         responsive: None,
     }
 }
@@ -244,123 +245,63 @@ fn html_emits_div_per_node_with_position_and_fill() {
     assert!(html.contains("rgb(255,0,0)"));
 }
 
-fn html_style_block(html: &str) -> &str {
-    let start = html.find("<style>\n").expect("motion style block") + "<style>\n".len();
-    let end = html[start..].find("</style>").expect("style close") + start;
-    &html[start..end]
-}
-
 #[test]
-fn html_motion_export_matches_the_golden_css() {
-    let doc = jian_ops_schema::load_str(
-        r#"{
-          "version":"1.0",
-          "children":[
-            {"type":"rectangle","id":"hero","width":320,"height":180,
-             "transition":{"durationMs":150,"easing":"standard","properties":["opacity"]},
-             "animations":[{"trigger":"mount","keyframes":[
-               {"offset":0,"values":{"opacity":0,"translateY":16}},
-               {"offset":1,"values":{"opacity":1,"translateY":0}}
-             ],"durationMs":400,"easing":"emphasizedDecelerate","fillMode":"forwards"}]},
-            {"type":"rectangle","id":"card","x":0,"y":200,"width":320,"height":96,
-             "animations":[{"trigger":"inView","keyframes":[
-               {"offset":0,"values":{"opacity":0,"translateY":12}},
-               {"offset":1,"values":{"opacity":1,"translateY":0}}
-             ],"durationMs":320,"delayMs":60,"easing":"standard","once":true}]}
-          ]
-        }"#,
-    )
-    .expect("motion document")
-    .value;
-    let html = Html.generate(&doc);
-    let expected = concat!(
-        "@keyframes op-hero-0 {\n",
-        "  0% {\n",
-        "    opacity: 0;\n",
-        "    translate: 0px 16px;\n",
-        "  }\n",
-        "  100% {\n",
-        "    opacity: 1;\n",
-        "    translate: 0px 0px;\n",
-        "  }\n",
-        "}\n",
-        "@keyframes op-card-0 {\n",
-        "  0% {\n",
-        "    opacity: 0;\n",
-        "    translate: 0px 12px;\n",
-        "  }\n",
-        "  100% {\n",
-        "    opacity: 1;\n",
-        "    translate: 0px 0px;\n",
-        "  }\n",
-        "}\n",
-        "[data-op-motion-node=\"hero\"] {\n",
-        "  transition: opacity 150ms cubic-bezier(0.2,0,0,1);\n",
-        "  animation: op-hero-0 400ms cubic-bezier(0.05,0.7,0.1,1) 0ms 1 both;\n",
-        "}\n",
-        ":where(.op-in-view-js) [data-op-motion-node=\"card\"] {\n",
-        "  animation: op-card-0 320ms cubic-bezier(0.2,0,0,1) 60ms 1 both;\n",
-        "  animation-play-state: paused;\n",
-        "}\n",
-        ":where(.op-in-view-js) [data-op-motion-node=\"card\"].op-in-view {\n",
-        "  animation-play-state: running;\n",
-        "}\n",
-        ":where(.op-in-view-js) [data-op-in-view].op-in-view-focus {\n",
-        "  animation-delay: 0s;\n",
-        "  animation-play-state: running;\n",
-        "}\n",
-        "@media (prefers-reduced-motion: reduce) {\n",
-        "  [data-op-motion-node=\"hero\"] {\n",
-        "    animation: none;\n",
-        "    transition: none;\n",
-        "    opacity: 1 !important;\n",
-        "    translate: 0px 0px !important;\n",
-        "  }\n",
-        "  [data-op-motion-node=\"card\"] {\n",
-        "    animation: none;\n",
-        "    transition: none;\n",
-        "    opacity: 1 !important;\n",
-        "    translate: 0px 0px !important;\n",
-        "  }\n",
-        "}\n"
-    );
-    assert_eq!(html_style_block(&html), expected);
-    assert!(html.contains("data-op-motion-node=\"hero\""));
-    assert!(!html.contains("animation-timeline"));
-    assert!(html.contains("data-op-motion-node=\"card\" data-op-in-view=\"once\""));
-    assert!(html.contains("<script>\n(function () {"));
-}
-
-#[test]
-fn html_motion_export_honours_authored_reduced_preference() {
-    let doc = jian_ops_schema::load_str(
-        r#"{"version":"1.0","motion":"reduced","children":[
-          {"type":"rectangle","id":"n1","animations":[
-            {"trigger":"mount","keyframes":[{"offset":0,"values":{"opacity":0}},
-            {"offset":1,"values":{"opacity":1}}],"durationMs":300}
-          ]}
-        ]}"#,
-    )
-    .expect("reduced motion document")
-    .value;
-    let html = Html.generate(&doc);
-    let css = html_style_block(&html);
-    assert!(css.contains("/* Authored motion preference: reduced */"));
-    assert!(css.contains(concat!(
-        "[data-op-motion-node=\"n1\"] {\n",
-        "  animation: none;\n",
-        "  transition: none;\n",
-        "  opacity: 1 !important;\n",
-        "}"
-    )));
-}
-
-#[test]
-fn html_without_motion_has_no_extra_css() {
-    let html = Html.generate(&empty_doc());
-    assert!(!html.contains("<style>"));
-    assert!(!html.contains("data-op-motion-node"));
-    assert!(!html.contains("@keyframes"));
+fn markup_targets_emit_text_fill_as_color() {
+    let mut node = text("n12", 0.0, 0.0, 100.0, 24.0, "White");
+    if let PenNode::Text(t) = &mut node {
+        t.fill = Some(solid("#ffffff"));
+    }
+    let doc = doc_with_nodes(vec![
+        rect("background", 0.0, 0.0, 100.0, 24.0, Some("#111827")),
+        node,
+    ]);
+    for (target, output) in [
+        ("HTML", Html.generate(&doc)),
+        ("Vue", Vue.generate(&doc)),
+        ("Svelte", Svelte.generate(&doc)),
+    ] {
+        assert!(
+            output.contains(";color:rgb(255,255,255)"),
+            "{target}: {output}"
+        );
+        assert!(
+            output.contains(";background:rgb(17,24,39)"),
+            "{target}: {output}"
+        );
+        assert!(
+            !output.contains(";background:rgb(255,255,255)"),
+            "{target}: {output}"
+        );
+        assert!(
+            !output.contains(";color:rgb(17,24,39)"),
+            "{target}: {output}"
+        );
+    }
+    for (target, output, background) in [
+        ("React", React.generate(&doc), "background"),
+        (
+            "React Native",
+            ReactNative.generate(&doc),
+            "backgroundColor",
+        ),
+    ] {
+        assert!(
+            output.contains(", color: 'rgb(255,255,255)'"),
+            "{target}: {output}"
+        );
+        assert!(
+            output.contains(&format!(", {background}: 'rgb(17,24,39)'")),
+            "{target}: {output}"
+        );
+        assert!(
+            !output.contains(&format!(", {background}: 'rgb(255,255,255)'")),
+            "{target}: {output}"
+        );
+        assert!(
+            !output.contains(", color: 'rgb(17,24,39)'"),
+            "{target}: {output}"
+        );
+    }
 }
 
 #[test]
@@ -378,7 +319,9 @@ fn vue_emits_template_script_style_blocks() {
     assert!(s.contains("<template>"));
     assert!(s.contains("</template>"));
     assert!(s.contains("<script setup"));
-    assert!(s.contains("<style scoped>"));
+    assert!(s.contains("<style>"));
+    // A scoped block would break the document-wide `:root` variables.
+    assert!(!s.contains("scoped"));
 }
 
 #[test]
@@ -398,7 +341,44 @@ fn vue_includes_variable_css_in_style_block() {
     vars.insert("primary".to_string(), color_def("#abc"));
     doc.variables = Some(vars);
     let s = Vue.generate(&doc);
-    assert!(s.contains("--primary: #abc;"));
+    assert!(s.contains("<style>\n/* Generated by OpenPencil — codegen::CssVariables */\n:root {\n  --primary: #abc;\n}\n"));
+}
+
+#[test]
+fn svelte_keeps_variable_selectors_global() {
+    let mut doc = empty_doc();
+    let mut vars = BTreeMap::new();
+    vars.insert("primary".to_string(), color_def("#abc"));
+    vars.insert(
+        "bg".to_string(),
+        VariableDefinition {
+            kind: VariableKind::Color,
+            value: VariableValue::Themed(vec![
+                ThemedValue {
+                    value: VariableScalar::Str("#ffffff".into()),
+                    theme: Some(axis("mode", "light")),
+                },
+                ThemedValue {
+                    value: VariableScalar::Str("#000000".into()),
+                    theme: Some(axis("mode", "dark")),
+                },
+            ]),
+        },
+    );
+    doc.variables = Some(vars);
+    let s = Svelte.generate(&doc);
+    // Svelte would scope `:root` and drop `.dark`, which matches no element
+    // of the component, so every selector opts out of the scoping.
+    assert!(s.contains(":global(:root) {\n  --primary: #abc;\n}"), "{s}");
+    assert!(
+        s.contains(":global(:root[data-mode=\"light\"]) {\n  --bg: #ffffff;\n}"),
+        "{s}"
+    );
+    assert!(
+        s.contains(":global(:root[data-mode=\"dark\"]), :global(.dark) {\n  --bg: #000000;\n}"),
+        "{s}"
+    );
+    assert!(!s.contains("\n:root"), "{s}");
 }
 
 #[test]

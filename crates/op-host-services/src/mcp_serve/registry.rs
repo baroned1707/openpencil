@@ -74,6 +74,14 @@ pub(super) fn rebuild_registry(
     );
     register_tool!("set_design_md", set_design_md_snapshot(doc));
     register_tool!("export_design_md", export_design_md_snapshot(doc));
+    register_tool!("list_comments", op_mcp::list_comments_snapshot(doc));
+    register_tool!("get_comment", op_mcp::get_comment_snapshot(doc));
+    register_tool!("add_comment", op_mcp::add_comment_snapshot(doc));
+    register_tool!("reply_comment", op_mcp::reply_comment_snapshot(doc));
+    register_tool!(
+        "set_comment_status",
+        op_mcp::set_comment_status_snapshot(doc)
+    );
     register_tool!("get_style_guide_tags", get_style_guide_tags_snapshot());
     register_tool!("get_style_guide", get_style_guide_snapshot());
     register_tool!("list_style_guides", list_style_guides_snapshot());
@@ -95,7 +103,26 @@ pub(super) fn rebuild_registry(
             |scene| Box::new(screenshot_tool::get_screenshot_from_scene(scene)),
         ));
     }
-    register_tool!("export_item", export_item_snapshot(doc));
+    register_tool!(
+        "export_item",
+        export_item_snapshot(doc).with_audio_mixing(!profile.deny_unshareable_tools)
+    );
+    for tool in op_mcp::motion_tools::MotionTool::ALL {
+        if should_register(requested_tool, tool.name()) {
+            r.register(Box::new(tool.snapshot(doc)));
+        }
+    }
+    use super::motion_render_tools::MotionRenderTool;
+    register_tool!("get_motion_frames", MotionRenderTool::Frames.snapshot(doc));
+    register_tool!(
+        "export_motion",
+        MotionRenderTool::Export.snapshot_with_audio(doc, !profile.deny_unshareable_tools)
+    );
+    for tool in super::audio_tools::AudioTool::ALL {
+        if should_register(requested_tool, tool.name()) {
+            r.register(Box::new(tool.snapshot(doc)));
+        }
+    }
     if should_register(requested_tool, "export_nodes") {
         r.register(motion_at::scene_tool(
             doc,

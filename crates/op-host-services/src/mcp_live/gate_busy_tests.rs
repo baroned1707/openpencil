@@ -246,11 +246,11 @@ fn the_catalog_does_not_depend_on_the_document_on_screen() {
             .expect("tools")
             .len()
     };
-    // 144 static tools plus the 37 built-in kit components; lean has six.
-    assert_eq!(listed("/mcp"), 181);
+    // 162 static tools plus the 37 built-in kit components; lean has six.
+    assert_eq!(listed("/mcp"), 199);
     assert_eq!(listed("/mcp/lean"), 6);
     // A stale id on a bound route does not stop a client listing the tools.
-    assert_eq!(listed("/mcp/d/9.abcdef"), 181);
+    assert_eq!(listed("/mcp/d/9.abcdef"), 199);
     assert!(stall.finish().seen.is_empty());
 }
 

@@ -8,7 +8,7 @@
 //! same split as `preview_device_switcher.rs`.
 
 use op_editor_core::editor_ui_state::{PlaybackSpeed, PreviewTransportMode, PreviewTransportState};
-use op_editor_core::motion_timeline_projection::TimelineStrip;
+use op_editor_core::preview_timeline_projection::TimelineStrip;
 
 use crate::{Point2D, Rect};
 

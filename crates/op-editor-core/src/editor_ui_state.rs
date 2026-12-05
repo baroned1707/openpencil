@@ -21,6 +21,8 @@ pub mod groups;
 pub mod home;
 pub mod home_example_draft;
 mod methods;
+mod motion_inspector;
+pub mod motion_timeline;
 pub mod pickers;
 pub mod preview_transport;
 pub mod preview_transport_input;

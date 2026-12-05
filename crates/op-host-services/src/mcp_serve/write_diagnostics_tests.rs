@@ -258,7 +258,7 @@ fn small_writer_update_node_carries_feedback() {
 /// rules (no porting jargon) and the pinned phrases.
 #[test]
 fn tool_count_and_lean_set_unchanged() {
-    assert_eq!(TOOL_SCHEMAS.len(), 144);
+    assert_eq!(TOOL_SCHEMAS.len(), 162);
     assert_eq!(super::super::tool_catalog::LEAN_TOOLS.len(), 6);
 }
 

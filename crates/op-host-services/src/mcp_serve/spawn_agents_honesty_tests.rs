@@ -88,7 +88,7 @@ fn mcp_spawn_agents_validation_runs_before_the_refusal() {
 /// its six, and the in-app design toolset its 16.
 #[test]
 fn tool_count_and_lean_set_unchanged() {
-    assert_eq!(TOOL_SCHEMAS.len(), 144);
+    assert_eq!(TOOL_SCHEMAS.len(), 162);
     assert!(TOOL_SCHEMAS
         .iter()
         .any(|schema| schema.contains(r#""name":"spawn_agents""#)));
@@ -106,5 +106,5 @@ fn tool_count_and_lean_set_unchanged() {
     let response = tools_list_response("1", &EditorState::new(), false, McpAccessProfile::LEAN);
     let value: Value = serde_json::from_str(&response).expect("tools/list JSON");
     assert_eq!(value["result"]["tools"].as_array().expect("tools").len(), 6);
-    assert_eq!(crate::design_agent_tools::design_tool_defs().len(), 16);
+    assert_eq!(crate::design_agent_tools::design_tool_defs().len(), 19);
 }

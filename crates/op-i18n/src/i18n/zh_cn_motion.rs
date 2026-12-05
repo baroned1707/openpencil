@@ -1,0 +1,37 @@
+//! Motion, audio and cursor-swarm UI strings (overflow shard of the collaboration table).
+
+pub fn lookup(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "motion.preset.fadeIn" => "淡入",
+        "motion.preset.slideUp" => "上滑",
+        "motion.preset.slideDown" => "下滑",
+        "motion.preset.slideLeft" => "左滑",
+        "motion.preset.slideRight" => "右滑",
+        "motion.preset.scaleIn" => "缩放进入",
+        "motion.preset.pop" => "弹出",
+        "motion.preset.rotateIn" => "旋入",
+        "motion.preset.pulse" => "脉冲",
+        "motion.preset.spin" => "旋转",
+        "motion.preset.custom" => "自定义",
+        "motion.transition.title" => "过渡",
+        "motion.transition.add" => "+ 添加过渡",
+        "motion.timeline.toggle" => "时间线",
+        "motion.timeline.play" => "播放",
+        "motion.timeline.pause" => "暂停",
+        "motion.timeline.loop" => "循环",
+        "motion.timeline.empty" => "此屏没有动效",
+        "motion.timeline.staticHint" => "正在编辑静态布局",
+        "audio.import" => "导入配音",
+        "audio.generate" => "系统配音",
+        "audio.neural" => "自然配音（在线）",
+        "audio.busy" => "正在准备配音…",
+        "audio.title" => "配音",
+        "audio.selectText" => "请先选中要朗读的文字图层，再点击自动配音。",
+        "motion.timeline.pickId" => "选择动效 ID",
+        "motion.keyframe.title" => "关键帧 {{index}}/{{count}}",
+        "motion.keyframe.addProperty" => "+ 添加属性",
+        "settings.system.agentSwarm" => "光标蜂群",
+        "settings.system.agentSwarmDesc" => "生成设计时显示一群智能体光标和骨架占位。",
+        _ => return None,
+    })
+}

@@ -33,6 +33,7 @@ pub(crate) fn merge_doc_fields(
         design_md: base_design_md,
         conversion: base_conversion,
         motion: base_motion,
+        comments: base_comments,
         themes: base_themes,
         variables: base_variables,
         pages: _,
@@ -52,6 +53,7 @@ pub(crate) fn merge_doc_fields(
         design_md,
         conversion,
         motion,
+        comments,
         themes: mine_themes,
         variables: mine_variables,
         pages: _,
@@ -71,6 +73,7 @@ pub(crate) fn merge_doc_fields(
         design_md: theirs_design_md,
         conversion: theirs_conversion,
         motion: theirs_motion,
+        comments: theirs_comments,
         themes: theirs_themes,
         variables: theirs_variables,
         pages: _,
@@ -120,5 +123,6 @@ pub(crate) fn merge_doc_fields(
             report,
         ),
         motion: pick_value(Some(&base_motion), motion, theirs_motion, report),
+        comments: pick_value(Some(&base_comments), comments, theirs_comments, report),
     }
 }

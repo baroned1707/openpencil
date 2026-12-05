@@ -15,13 +15,17 @@
 //! the node's own colour alpha).
 
 use super::*;
-use crate::session::test_measure;
+use crate::test_measure;
 use op_editor_ui::layout_scene::{LayoutScene, SceneNode};
 use op_editor_ui::widgets::{paint_scene_page, PaintCx};
 use op_editor_ui::{Color, ImageBlendMode, Point2D, Rect, RenderBackend, TextLayout};
 use std::collections::BTreeMap;
 
 const TOLERANCE: f32 = 0.01;
+
+// A node held at opacity 0 fades through its composite layer, which the
+// painter skips: nothing is drawn, which is as invisible as alpha 0. The
+// painted-alpha checks below therefore accept an empty capture at level 0.
 
 /// Records the effective alpha of every fill and text draw: colour alpha times
 /// the product of the open composite layers. `save` frames count as 1.0 so
@@ -169,7 +173,7 @@ fn a_text_node_fades_to_the_animated_opacity() {
         ]));
         let scene = sample(&document, 50);
         let label = find(&scene, "label");
-        assert_close(label.opacity, level, "text node.opacity");
+        assert_close(label.effective_opacity(), level, "text effective opacity");
         assert_close(
             label.fill.expect("text colour").a * layer_chain_opacity(&scene, "label"),
             level,
@@ -182,7 +186,10 @@ fn a_text_node_fades_to_the_animated_opacity() {
             .filter(|(content, _)| content == "Hello")
             .map(|(_, alpha)| *alpha)
             .collect();
-        assert!(!hello.is_empty(), "text is painted at {level}");
+        assert!(
+            level == 0.0 || !hello.is_empty(),
+            "text is painted at {level}"
+        );
         for alpha in hello {
             assert_close(alpha, level, "painted text alpha");
         }
@@ -198,9 +205,16 @@ fn a_leaf_rectangle_with_a_fill_fades_once_not_squared() {
              "animations": hold_opacity(level)}
         ]));
         let scene = sample(&document, 50);
-        assert_close(find(&scene, "box").opacity, level, "rectangle node.opacity");
+        assert_close(
+            find(&scene, "box").effective_opacity(),
+            level,
+            "rectangle effective opacity",
+        );
         let painted = paint(&scene);
-        assert!(!painted.fills.is_empty(), "the rectangle paints a fill");
+        assert!(
+            level == 0.0 || !painted.fills.is_empty(),
+            "the rectangle paints a fill"
+        );
         for alpha in painted.fills {
             assert_close(alpha, level, "painted fill alpha");
         }
@@ -218,7 +232,10 @@ fn a_gradient_filled_rectangle_fades_once() {
         ]));
         let scene = sample(&document, 50);
         let painted = paint(&scene);
-        assert!(!painted.fills.is_empty(), "the gradient paints something");
+        assert!(
+            level == 0.0 || !painted.fills.is_empty(),
+            "the gradient paints something"
+        );
         for alpha in painted.fills {
             assert_close(alpha, level, "painted gradient alpha");
         }
@@ -239,7 +256,11 @@ fn a_frame_fades_its_own_fill_and_its_text_child_together() {
                  "fill":[{"type":"solid","color":"#ffffff"}]}]}
         ]));
         let scene = sample(&document, 50);
-        assert_close(find(&scene, "card").opacity, level, "frame node.opacity");
+        assert_close(
+            find(&scene, "card").effective_opacity(),
+            level,
+            "frame effective opacity",
+        );
         let child = find(&scene, "card-text");
         assert_close(
             child.fill.expect("child colour").a * layer_chain_opacity(&scene, "card-text"),
@@ -247,7 +268,10 @@ fn a_frame_fades_its_own_fill_and_its_text_child_together() {
             "child colour alpha x layers",
         );
         let painted = paint(&scene);
-        assert!(!painted.fills.is_empty(), "the frame paints its fill");
+        assert!(
+            level == 0.0 || !painted.fills.is_empty(),
+            "the frame paints its fill"
+        );
         for alpha in &painted.fills {
             assert_close(*alpha, level, "painted frame fill alpha");
         }
@@ -257,7 +281,10 @@ fn a_frame_fades_its_own_fill_and_its_text_child_together() {
             .filter(|(content, _)| content == "Inside")
             .map(|(_, alpha)| *alpha)
             .collect();
-        assert!(!inside.is_empty(), "the child text is painted at {level}");
+        assert!(
+            level == 0.0 || !inside.is_empty(),
+            "the child text is painted at {level}"
+        );
         for alpha in inside {
             assert_close(alpha, level, "painted child text alpha");
         }
@@ -336,14 +363,13 @@ fn opacity_replaces_the_authored_value_on_a_text_leaf() {
 }
 
 #[test]
-fn known_limit_a_leaf_authored_at_zero_cannot_have_its_baked_text_recovered() {
-    // DOCUMENTED LIMIT, not desired behaviour. The scene builder multiplies the
-    // authored opacity into a LEAF's text colour, so an authored 0 leaves
-    // alpha 0 and the original alpha is gone: a later animation to 1 can only
-    // restore what is not baked (fills / images read `node.opacity` at paint
-    // time). Fixing it needs the scene builder (`op-pen-loader::layout_scene`)
-    // to keep the unbaked alpha. A FRAME authored at 0 is not affected: its
-    // opacity sits in `composite_opacity` and `node.opacity` is 1.
+fn a_leaf_authored_at_zero_fades_in_with_its_text() {
+    // Used to be a documented limit: the scene builder baked the authored 0
+    // into a leaf's text colour, so a later animation to 1 could not bring the
+    // text back. Jian now isolates such a leaf (opacity 0 sits on its
+    // composite layer, the paint keeps full alpha) and rebakes a leaf's paint
+    // when motion changes its opacity (jian 39864a6, b379d02), so the text
+    // fades in like a frame authored at 0 does.
     let leaf = document_with(serde_json::json!([
         {"type":"text","id":"label","x":10,"y":10,"width":200,"height":30,
          "content":"Hello","fontSize":20,"opacity":0,
@@ -351,11 +377,10 @@ fn known_limit_a_leaf_authored_at_zero_cannot_have_its_baked_text_recovered() {
          "animations": hold_opacity(1.0)}
     ]));
     let painted = paint(&sample(&leaf, 50));
-    for (_, alpha) in painted.texts.iter().filter(|(c, _)| c == "Hello") {
-        assert!(
-            *alpha < TOLERANCE,
-            "limit: baked text stays invisible ({alpha})"
-        );
+    let hello = text_alphas(&painted, "Hello");
+    assert!(!hello.is_empty(), "the text is painted once it fades in");
+    for alpha in hello {
+        assert_close(alpha, 1.0, "an authored-0 leaf fades in with its text");
     }
 
     let frame = document_with(serde_json::json!([
@@ -468,12 +493,11 @@ fn an_animated_child_under_an_unanimated_parent_is_unaffected() {
 }
 
 #[test]
-fn known_limit_a_bound_parent_opacity_is_lost_under_an_animated_child() {
-    // DOCUMENTED LIMIT. Bindings and motion tracks are applied in two separate
-    // passes (bindings first, motion second). The motion pass resets the
-    // child's own layer, so the parent's bound fade is dropped from it: the
-    // child paints at its own 0.5 where 0.5 x 0.5 = 0.25 is wanted. A
-    // motion-only parent (see the test above) does compose.
+fn a_bound_parent_opacity_composes_with_an_animated_child() {
+    // Used to be a documented limit: the motion pass reset the child's own
+    // layer and dropped the parent's bound fade. A text leaf now only rebakes
+    // its own paint (jian 39864a6) and never touches its parent's layer, so
+    // the bound parent's 0.5 and the child's animated 0.5 multiply.
     let value = serde_json::json!({
         "version":"1.1","formatVersion":"1.1",
         "state":{"fade":{"type":"number","default":0.5}},
@@ -494,7 +518,7 @@ fn known_limit_a_bound_parent_opacity_is_lost_under_an_animated_child() {
     let item = text_alphas(&painted, "Item");
     assert!(!item.is_empty());
     for alpha in item {
-        assert_close(alpha, 0.5, "limit: the bound parent fade is lost");
+        assert_close(alpha, 0.25, "bound parent 0.5 x animated child 0.5");
     }
 }
 
@@ -552,6 +576,8 @@ fn known_limit_a_text_without_an_authored_colour_ignores_opacity() {
     // back to its default ink at full alpha. The same node ignores an authored
     // `opacity` today, so neither a motion track nor a binding can fade it
     // until the builder or painter folds `node.opacity` into the default ink.
+    // The exception is a fade to 0: it goes through the composite layer, which
+    // hides the default ink too, so nothing is painted at level 0.
     for (level, authored) in [(0.0_f32, None), (0.5, None), (0.5, Some(0.2_f32))] {
         let mut label = serde_json::json!(
             {"type":"text","id":"label","x":10,"y":10,"width":200,"height":30,
@@ -562,7 +588,7 @@ fn known_limit_a_text_without_an_authored_colour_ignores_opacity() {
         }
         let painted = paint(&sample(&document_with(serde_json::json!([label])), 50));
         let plain = text_alphas(&painted, "Plain");
-        assert!(!plain.is_empty(), "text is painted at {level}");
+        assert_eq!(plain.is_empty(), level == 0.0, "text painted at {level}");
         for alpha in plain {
             assert_close(alpha, 1.0, "default-ink text stays at full alpha");
         }
@@ -570,11 +596,9 @@ fn known_limit_a_text_without_an_authored_colour_ignores_opacity() {
 }
 
 #[test]
-fn known_limit_a_rectangle_authored_at_zero_fades_in_through_its_fill_layers() {
-    // DOCUMENTED LIMIT, companion of the text one above. A shape's fill layers
-    // are not baked, so the fill comes back with `node.opacity`; only the
-    // legacy baked colours (text, strokes, shadows) of an authored-0 leaf
-    // cannot.
+fn a_rectangle_authored_at_zero_fades_in_through_its_fill_layers() {
+    // Companion of the authored-0 text test above. A shape's fill layers are
+    // not baked, so the fill comes back with the node's opacity.
     let document = document_with(serde_json::json!([
         {"type":"rectangle","id":"box","x":10,"y":10,"width":100,"height":100,
          "opacity":0,"fill":[{"type":"solid","color":"#336699"}],

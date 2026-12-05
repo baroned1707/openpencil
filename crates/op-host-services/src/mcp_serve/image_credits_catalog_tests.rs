@@ -9,10 +9,10 @@ use super::tools_list::tools_list_response;
 use op_editor_core::EditorState;
 
 /// Invariant: credits are read through `get_document_info`, so the static
-/// catalog stays at 144 tools and the lean set at its six named tools.
+/// catalog stays at 162 tools and the lean set at its six named tools.
 #[test]
 fn tool_count_and_lean_set_unchanged() {
-    assert_eq!(TOOL_SCHEMAS.len(), 144);
+    assert_eq!(TOOL_SCHEMAS.len(), 162);
     assert_eq!(
         LEAN_TOOLS,
         [
@@ -32,7 +32,7 @@ fn tool_count_and_lean_set_unchanged() {
     ))
     .expect("tools/list JSON");
     let tools = listed["result"]["tools"].as_array().expect("tools");
-    assert_eq!(tools.len(), 144 + 37);
+    assert_eq!(tools.len(), 162 + 37);
 }
 
 /// Invariant: the one-sentence description change names the new field and
