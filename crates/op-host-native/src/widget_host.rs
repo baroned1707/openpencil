@@ -90,6 +90,7 @@ mod collaboration_install_tests;
 mod collaboration_policy;
 mod color_picker_press;
 mod component_browser_press;
+mod cursor_handle;
 mod cursor_hint;
 mod cursor_move_chrome;
 mod cursor_move_ctx;
@@ -186,6 +187,7 @@ mod page_switch_center_tests;
 mod paint;
 mod paint_chrome_menus;
 mod paint_floating_panels;
+mod paint_import_progress;
 mod paint_mobile;
 mod paint_pan_cache;
 mod paint_rail;
@@ -315,24 +317,13 @@ mod workspace;
 mod workspace_paint;
 mod workspace_share;
 
-/// Cursor affordance the host suggests for a given screen point — re-exported
-/// from `jian-core` so widgets (via `cursor_at`) and hosts share one vocabulary.
-/// The runner maps each variant to its native cursor (`CursorIcon` on desktop,
-/// CSS `cursor:` string on web). Domain/canvas cursor decisions (active tool,
-/// selection handles, resize gutters) stay host-side — see `cursor_for_handle`
-/// and `geometry::cursor_hint`.
+/// Cursor affordance for a screen point, re-exported from `jian-core` so
+/// widgets (via `cursor_at`) and hosts share one vocabulary; the runner maps it
+/// to the native cursor. Domain cursor decisions stay host-side — see
+/// `cursor_for_handle` and `geometry::cursor_hint`.
 pub use jian_core::CursorHint;
 
-/// Map a selection handle to its resize cursor. Stays host-side because it
-/// depends on the OP `SelectionHandle` type, which is not a jian-atomic concern.
-pub(in crate::widget_host) fn cursor_for_handle(h: SelectionHandle) -> CursorHint {
-    match h {
-        SelectionHandle::Left | SelectionHandle::Right => CursorHint::ResizeEw,
-        SelectionHandle::Top | SelectionHandle::Bottom => CursorHint::ResizeNs,
-        SelectionHandle::TopLeft | SelectionHandle::BottomRight => CursorHint::ResizeNwse,
-        SelectionHandle::TopRight | SelectionHandle::BottomLeft => CursorHint::ResizeNesw,
-    }
-}
+pub(in crate::widget_host) use cursor_handle::cursor_for_handle;
 
 /// Native counterpart of shell-web's `WidgetHost`. Owns the
 /// canonical-model `EditorState` as its single source of truth +

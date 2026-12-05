@@ -43,7 +43,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.title" => "Khung hình chính {{index}}/{{count}}",
         "motion.keyframe.addProperty" => "+ Thêm thuộc tính",
         "settings.system.agentSwarm" => "Bầy con trỏ",
-        "settings.system.agentSwarmDesc" => "Con trỏ tác tử và khung giữ chỗ trong lúc tạo thiết kế.",
+        "settings.system.agentSwarmDesc" => {
+            "Con trỏ tác tử và khung giữ chỗ trong lúc tạo thiết kế."
+        }
         _ => return None,
     })
 }

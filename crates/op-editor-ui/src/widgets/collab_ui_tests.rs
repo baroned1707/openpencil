@@ -1,3 +1,6 @@
+// Tests build a default state and then set the few fields under test.
+#![allow(clippy::field_reassign_with_default)]
+
 use super::*;
 use op_editor_core::{
     AuthenticatedCollabSession, CollabConnectionPathUi, CollabInviteCode, CollabPanelView,

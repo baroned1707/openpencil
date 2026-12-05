@@ -96,7 +96,6 @@ fn paint_banner_button(
             palette.panel
         },
     );
-    if !filled {}
     let label_w = cx.backend.measure_text_family(label, 13.0, SANS);
     text(
         cx,

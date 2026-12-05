@@ -83,25 +83,7 @@ impl WidgetHostNative {
         // rebuilding or painting the old scene here makes the loading
         // overlay appear frozen.
         if self.editor_state.editor_ui.figma_import_in_progress {
-            use op_editor_ui::widgets::figma_import_progress::ImportProgressOverlay;
-            frame.fill_rect(
-                Rect {
-                    origin: Point2D::new(0.0, 0.0),
-                    size: Point2D::new(viewport_width, viewport_height),
-                },
-                op_editor_ui::Color {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 0.55,
-                },
-            );
-            let overlay = ImportProgressOverlay::for_editor(&self.editor_state, self.now_ms);
-            let rect = overlay.rect(viewport_width, viewport_height);
-            let mut cx = PaintCx {
-                backend: &mut *frame,
-            };
-            overlay.paint(&mut cx, rect);
+            self.paint_import_progress(frame, viewport_width, viewport_height);
             return;
         }
 

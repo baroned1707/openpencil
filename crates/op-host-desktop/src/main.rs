@@ -24,6 +24,10 @@ mod bundled_fonts;
 mod chat_acp;
 mod chat_attachment;
 mod chat_session;
+mod cli_args;
+use cli_args::{conflicting_headless_modes, live_mcp_port_from_argv};
+#[cfg(test)]
+use cli_args::{parse_live_mcp_port, DEFAULT_LIVE_MCP_PORT};
 mod clipboard;
 mod codegen_export;
 mod codegen_input;
@@ -47,7 +51,6 @@ mod document_runs_host;
 mod document_tabs_host;
 mod drag_cursor;
 mod empty_file_notice;
-mod image_credits_host;
 mod figma_import_session;
 mod font_download_host;
 mod font_download_source;
@@ -65,6 +68,7 @@ mod home_document_swap_host;
 mod html_import_error;
 mod html_import_session;
 mod iconify_host;
+mod image_credits_host;
 mod image_decode_host;
 mod image_downscale;
 mod image_drop_host;
@@ -153,7 +157,6 @@ mod window_state;
 mod workspace_phase;
 
 use op_host_native::{NativeBackend, SharedSkiaContext, SharedSkiaError, WidgetHostNative};
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::time::Instant;
 use winit::event_loop::{ControlFlow, EventLoop, EventLoopProxy};
@@ -510,43 +513,6 @@ fn initial_file_from_argv() -> Option<PathBuf> {
     })
 }
 
-/// Default port for the live MCP server when `--live-mcp` is passed
-/// without an explicit port. Mirrors the TS `pen-mcp` default (3100)
-/// and the `op` CLI default so the CLI finds the editor out of the box.
-const DEFAULT_LIVE_MCP_PORT: u16 = 3100;
-
-/// Parse `--live-mcp` / `--live-mcp=<port>` / `--live-mcp <port>` from
-/// argv. Returns the requested live MCP port (the GUI then force-enables
-/// `McpLiveServer` on it during `resumed()`), or `None` when the flag is
-/// absent. `op start` uses this to bring up a live-rendering editor the
-/// CLI can drive; double-clicking the app (no flag) keeps the persisted
-/// settings-gated behavior.
-fn live_mcp_port_from_argv() -> Option<u16> {
-    parse_live_mcp_port(std::env::args().skip(1))
-}
-
-/// Pure `--live-mcp` parser (extracted for testing). Accepts
-/// `--live-mcp`, `--live-mcp=<port>`, and `--live-mcp <port>`.
-fn parse_live_mcp_port<I: Iterator<Item = String>>(args: I) -> Option<u16> {
-    let mut args = args;
-    while let Some(arg) = args.next() {
-        if arg == "--live-mcp" {
-            // An immediately-following numeric arg is the port; anything
-            // else (a file path, another flag, or nothing) falls back to
-            // the default — the non-port arg is left for argv scanners
-            // that read the real process argv independently.
-            if let Some(port) = args.next().and_then(|next| next.parse::<u16>().ok()) {
-                return Some(port);
-            }
-            return Some(DEFAULT_LIVE_MCP_PORT);
-        }
-        if let Some(value) = arg.strip_prefix("--live-mcp=") {
-            return Some(value.parse::<u16>().unwrap_or(DEFAULT_LIVE_MCP_PORT));
-        }
-    }
-    None
-}
-
 /// Initialize the device-login runtime (proprietary bridge library) and
 /// restore a persisted session, then set the runtime account gate. Stub
 /// builds (no prebuilt library for this target) leave the gate closed
@@ -611,31 +577,6 @@ fn init_tracing() {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .try_init();
-}
-
-fn conflicting_headless_modes<I, S>(args: I) -> Option<Vec<&'static str>>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    const MODE_FLAGS: [&str; 6] = [
-        "--mcp",
-        "--mcp-http",
-        "--serve-web",
-        "--tcc-selftest",
-        "--render-shots",
-        "--enrich-images",
-    ];
-    let mut requested = Vec::new();
-    for arg in args {
-        let arg = arg.as_ref();
-        for mode in MODE_FLAGS {
-            if arg == OsStr::new(mode) && !requested.contains(&mode) {
-                requested.push(mode);
-            }
-        }
-    }
-    (requested.len() > 1).then_some(requested)
 }
 
 fn main() {

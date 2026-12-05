@@ -56,12 +56,16 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "audio.neural" => "Естественный голос (онлайн)",
         "audio.busy" => "Подготовка аудио…",
         "audio.title" => "Озвучка",
-        "audio.selectText" => "Выберите текстовые слои для озвучивания, затем выберите Автоозвучка.",
+        "audio.selectText" => {
+            "Выберите текстовые слои для озвучивания, затем выберите Автоозвучка."
+        }
         "motion.timeline.pickId" => "Выберите ID анимации",
         "motion.keyframe.title" => "Ключевой кадр {{index}} из {{count}}",
         "motion.keyframe.addProperty" => "+ Добавить свойство",
         "settings.system.agentSwarm" => "Рой курсоров",
-        "settings.system.agentSwarmDesc" => "Курсоры агентов и каркасные заглушки во время генерации дизайна.",
+        "settings.system.agentSwarmDesc" => {
+            "Курсоры агентов и каркасные заглушки во время генерации дизайна."
+        }
         _ => return None,
     })
 }

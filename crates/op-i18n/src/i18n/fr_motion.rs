@@ -26,12 +26,16 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "audio.neural" => "Voix naturelle (en ligne)",
         "audio.busy" => "Préparation de l'audio…",
         "audio.title" => "Voix off",
-        "audio.selectText" => "Sélectionnez les calques de texte à narrer, puis choisissez Voix off automatique.",
+        "audio.selectText" => {
+            "Sélectionnez les calques de texte à narrer, puis choisissez Voix off automatique."
+        }
         "motion.timeline.pickId" => "Choisir un ID d'animation",
         "motion.keyframe.title" => "Image clé {{index}} sur {{count}}",
         "motion.keyframe.addProperty" => "+ Ajouter une propriété",
         "settings.system.agentSwarm" => "Essaim de curseurs",
-        "settings.system.agentSwarmDesc" => "Curseurs d'agents et squelettes de chargement pendant la génération.",
+        "settings.system.agentSwarmDesc" => {
+            "Curseurs d'agents et squelettes de chargement pendant la génération."
+        }
         _ => return None,
     })
 }

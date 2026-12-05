@@ -212,7 +212,10 @@ fn a_motion_only_change_moves_the_section_that_owns_the_animated_node() {
     );
     assert_eq!(names(&delta["changed"]), ["foot"]);
     assert_eq!(delta["shellChanged"], false);
-    assert!(delta["sections"][0]["code"].as_str().unwrap().contains("900ms"));
+    assert!(delta["sections"][0]["code"]
+        .as_str()
+        .unwrap()
+        .contains("900ms"));
 }
 
 #[test]

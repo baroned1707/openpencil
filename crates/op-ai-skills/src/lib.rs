@@ -29,18 +29,18 @@ mod craft_research_topic_tests;
 mod deck_corpus_tests;
 pub mod design_data;
 pub mod design_data_search;
-pub mod design_styles;
-pub mod design_styles_choice;
-pub mod design_styles_search;
 #[cfg(test)]
 mod design_intelligence_tests;
 #[cfg(test)]
 mod design_pack_a_tests;
 #[cfg(test)]
 mod design_pack_b_tests;
+pub mod design_styles;
+pub mod design_styles_choice;
+pub mod design_styles_search;
+pub mod design_systems;
 #[cfg(test)]
 mod design_vector_drawing_tests;
-pub mod design_systems;
 pub mod frontmatter;
 pub mod loader;
 #[cfg(test)]

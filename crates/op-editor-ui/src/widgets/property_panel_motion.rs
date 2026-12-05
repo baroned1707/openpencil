@@ -36,8 +36,8 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_dropdown, paint_input_with_prefix_focused_state,
-    paint_section_label, INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    paint_dropdown, paint_input_with_prefix_focused_state, paint_section_label, INPUT_HEIGHT,
+    PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
 };
 use crate::widgets::property_panel_interactions::tr;
 use crate::widgets::property_panel_sections::EditContext;

@@ -269,8 +269,6 @@ pub mod brand_icons;
 
 // Step 4 — extra editor-chrome widgets (TS app parity).
 mod account_avatar_paint;
-#[cfg(test)]
-mod local_only_surfaces_tests;
 pub mod account_menu;
 pub mod account_press_flow;
 pub mod agent_settings_account;
@@ -349,6 +347,7 @@ mod ai_chat_panel_minimized;
 pub mod ai_chat_panel_paint;
 pub mod ai_chat_style_card;
 pub(crate) mod ai_chat_style_receipt;
+pub(crate) mod ai_chat_style_suggest;
 pub(crate) mod ai_chat_thinking_toggle;
 pub(crate) mod ai_chat_tool_verbs;
 pub mod ai_chat_transcript;
@@ -372,7 +371,6 @@ pub(crate) mod ai_chat_transcript_steps;
 pub(crate) mod ai_chat_transcript_text;
 pub(crate) mod ai_chat_transcript_tools;
 pub mod ai_chat_usage_meter;
-pub(crate) mod ai_chat_style_suggest;
 mod ai_chat_workspace_copy;
 pub mod align_toolbar;
 pub mod color_picker;
@@ -423,16 +421,18 @@ mod html_import_diagnostics_panel_tests;
 pub mod icon_picker_panel;
 pub mod ime_preedit_overlay;
 pub mod import_menu;
+#[cfg(test)]
+mod local_only_surfaces_tests;
 pub mod locale_picker;
 pub mod login_modal;
 pub mod marquee_flow;
 pub(crate) mod menu_paint;
+#[cfg(test)]
+mod missing_fonts_download_tests;
 pub mod missing_fonts_flow;
 pub mod missing_fonts_notice;
 pub mod missing_fonts_panel;
 pub(crate) mod missing_fonts_row;
-#[cfg(test)]
-mod missing_fonts_download_tests;
 pub mod mobile_chrome;
 #[cfg(test)]
 mod mobile_layout_tests;

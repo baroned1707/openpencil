@@ -210,13 +210,9 @@ pub struct EditorUiState {
     pub figma_import_pages: Vec<crate::figma_import_state::FigmaImportPage>,
     /// Shared Select hover/pressed/scroll state for the page list.
     pub figma_import_page_select: jian_widgets::components::select::SelectState,
-    /// True while a `.fig` is being parsed on a worker thread. Paint
-    /// uses this to show a "正在解析 Figma 文件…" overlay so the user
-    /// gets feedback during the multi-second parse (a 2-3 MB .fig with
-    /// hundreds of nodes can take a couple of seconds to walk the
-    /// Kiwi schema, build the tree, and convert every node). The
-    /// desktop runner sets it when spawning the worker and clears it
-    /// when the result lands.
+    /// True while a `.fig` is being parsed on a worker thread; paint shows a
+    /// "parsing Figma file" overlay for the multi-second parse. The desktop
+    /// runner sets it when spawning the worker and clears it on the result.
     pub figma_import_in_progress: bool,
     /// True while a file is being dragged over the window (between the
     /// platform's `HoveredFile` and `HoveredFileCancelled` / drop). Drives
@@ -231,18 +227,14 @@ pub struct EditorUiState {
     /// authored parent-local geometry. The scene builder can use this
     /// flag to skip the expensive flex/text layout pass.
     pub preserve_authored_geometry: bool,
-    /// What this document IS — a deck, a carousel, a tutorial card set —
-    /// when that is known as a FACT rather than guessed: the scene of the
-    /// template it was opened from, or the design type of the generation
-    /// that filled an empty canvas. `None` means "an ordinary design", the
-    /// only honest answer for a document nobody told us about.
+    /// What this document IS (deck, carousel, tutorial card set) when that is
+    /// a FACT, not a guess: the scene of the template it was opened from, or
+    /// the design type of the generation that filled an empty canvas. `None`
+    /// means "an ordinary design".
     ///
-    /// It is UI POLICY only — what Preview does, what chrome offers — and
-    /// never touches the document model, so a wrong or absent tag costs a
-    /// nicety, never content. Deliberately NOT inferred from artboard
-    /// dimensions: 1920×1080 documents that are not decks are ordinary, and
-    /// dimension-guessing has repeatedly mislabelled them here.
-    ///
+    /// UI POLICY only (what Preview does, what chrome offers); it never
+    /// touches the document model. Deliberately NOT inferred from artboard
+    /// dimensions, which has repeatedly mislabelled 1920×1080 documents.
     /// Round-trips through `editorMeta` beside
     /// [`Self::preserve_authored_geometry`].
     pub scenario: Option<crate::scene_template_catalog::TemplateScene>,
@@ -478,8 +470,7 @@ pub struct EditorUiState {
     /// Whether the Interactions section's Navigate/Back/Remove popover
     /// is open. `false` = closed.
     pub interaction_menu_open: bool,
-    /// Which Interactions dropdown is open (`Some` iff
-    /// `interaction_menu_open`).
+    /// Which Interactions dropdown is open (`Some` iff `interaction_menu_open`).
     pub interaction_menu_target: Option<crate::interaction_edit_apply::InteractionMenuTarget>,
     /// Row index hovered in the open Interactions popover (`None` =
     /// none).
@@ -695,15 +686,10 @@ pub struct EditorUiState {
     pub hovered_page_index: Option<usize>,
     /// Open layer-row context menu, or `None`.
     pub layer_context_menu: Option<LayerContextMenuState>,
-    /// Node ids whose children are collapsed in the LayerPanel.
-    /// Editor-only UI state — the canonical `PenNodeBase` has no
-    /// `collapsed` field, so the collapse flag lives here rather than
-    /// on the node.
-    ///
-    /// Layer-collapse is view-only UI state: deliberately excluded from
-    /// the undo snapshot and from file persistence. It is transient —
-    /// rebuilt on load, never serialized, and toggling it never pushes
-    /// a history entry.
+    /// Node ids whose children are collapsed in the LayerPanel. Editor-only
+    /// view state (the canonical `PenNodeBase` has no `collapsed` field):
+    /// excluded from the undo snapshot and from file persistence, rebuilt on
+    /// load, and toggling it never pushes a history entry.
     pub collapsed_layers: HashSet<NodeId>,
     /// Last selection anchor that was expanded and revealed in the layers
     /// panel. Compared each frame to auto-reveal when the user changes the
@@ -729,8 +715,7 @@ pub struct EditorUiState {
     /// Which pencil-cursor silhouette the generation overlay draws.
     /// User-selectable in Settings > System; persisted across launches.
     pub pencil_cursor_style: PencilCursorStyle,
-    /// Cursor swarm: extra named cursors and skeleton placeholders around a
-    /// running generation. Presentation only; off by default.
+    /// Cursor swarm (extra named cursors + skeletons during a run); presentation only, off by default.
     pub agent_swarm_enabled: bool,
     /// Ghost of the blank starter frame `(x, y, w, h)` in doc px. Set when a
     /// design prompt clears the pristine starter; the canvas keeps painting

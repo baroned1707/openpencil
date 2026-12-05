@@ -245,7 +245,10 @@ fn cases() -> Vec<Case> {
                 ("/width", json!("fit_content")),
                 ("/height", json!("fit_content")),
             ],
-            vec!["the `replace_node` tool leaves it", "`fit_content` for both"],
+            vec![
+                "the `replace_node` tool leaves it",
+                "`fit_content` for both",
+            ],
         ),
     ]
 }
