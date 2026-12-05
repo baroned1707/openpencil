@@ -119,8 +119,7 @@ impl CatalogCache {
             .get(CATALOG_URL, MAX_CATALOG_BYTES)
             .map_err(FetchFailure::from)
             .and_then(|response| {
-                let catalog = Catalog::parse(&response.bytes)
-                    .map_err(FetchFailure::Invalid)?;
+                let catalog = Catalog::parse(&response.bytes).map_err(FetchFailure::Invalid)?;
                 if catalog.is_empty() {
                     return Err(FetchFailure::Invalid(
                         "catalog has no usable entries".into(),
