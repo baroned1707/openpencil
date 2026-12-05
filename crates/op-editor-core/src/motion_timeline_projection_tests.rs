@@ -1,157 +1,146 @@
 use super::*;
-use serde_json::{json, Value};
+use serde_json::json;
 
-/// One animation declaration with the given trigger, timing and iterations.
-fn animation(trigger: &str, delay_ms: u64, duration_ms: u64, iterations: u32) -> Value {
-    json!({
-        "trigger": trigger,
-        "durationMs": duration_ms,
-        "delayMs": delay_ms,
-        "iterations": iterations,
+fn screen(children: serde_json::Value) -> PenNode {
+    serde_json::from_value(json!({
+        "type": "frame", "id": "screen", "width": 390, "height": 844,
+        "children": children
+    }))
+    .expect("screen")
+}
+
+fn node(id: &str, animations: serde_json::Value) -> serde_json::Value {
+    json!({"type": "rectangle", "id": id, "width": 10, "height": 10, "animations": animations})
+}
+
+fn fade(trigger: &str, easing: &str, delay: u64, extra: serde_json::Value) -> serde_json::Value {
+    let mut animation = json!({
+        "trigger": trigger, "easing": easing, "durationMs": 400, "delayMs": delay,
         "keyframes": [
             {"offset": 0, "values": {"opacity": 0}},
+            {"offset": 0.25, "values": {"opacity": 0.5}},
             {"offset": 1, "values": {"opacity": 1}}
         ]
-    })
+    });
+    if let serde_json::Value::Object(extra) = extra {
+        animation.as_object_mut().expect("object").extend(extra);
+    }
+    animation
 }
 
-/// A frame node with the given id, animations and children.
-fn frame(id: &str, animations: Vec<Value>, children: Vec<Value>) -> Value {
-    json!({
-        "type": "frame", "id": id, "width": 100, "height": 100,
-        "animations": animations,
-        "children": children
-    })
+#[test]
+fn linear_keyframes_sit_at_their_offsets() {
+    let root = screen(json!([node(
+        "a",
+        json!([fade("mount", "linear", 100, json!({}))])
+    )]));
+    let projection = project(&root, &ClipTrigger::Mount);
+    let strip = &projection.strips[0];
+    assert_eq!((strip.node_id.as_str(), strip.animation), ("a", 0));
+    assert_eq!((strip.start_ms, strip.iteration_ms), (100.0, 400.0));
+    assert_eq!(strip.end_ms, Some(500.0));
+    for (actual, expected) in strip.keyframe_ms.iter().zip([100.0, 200.0, 500.0]) {
+        assert!((actual - expected).abs() < 0.01, "{:?}", strip.keyframe_ms);
+    }
+    assert_eq!(projection.clip_ms, 500.0);
 }
 
-fn node(value: Value) -> PenNode {
-    serde_json::from_value(value).expect("test node parses")
+#[test]
+fn eased_keyframes_sit_where_preview_reaches_them() {
+    // easeIn is p², so eased progress 0.25 is reached half way through.
+    let root = screen(json!([node(
+        "a",
+        json!([fade("mount", "easeIn", 0, json!({}))])
+    )]));
+    let strip = &project(&root, &ClipTrigger::Mount).strips[0];
+    assert!(
+        (strip.keyframe_ms[1] - 200.0).abs() < 0.01,
+        "{:?}",
+        strip.keyframe_ms
+    );
+    assert_eq!(strip.keyframe_ms[2], 400.0);
 }
 
-/// `(node_id, animation_index, start_ms, iteration_ms, end_ms)` of each strip.
-fn summary(projection: &TimelineProjection) -> Vec<(&str, usize, u64, u64, u64)> {
-    projection
+#[test]
+fn tabs_split_by_trigger_and_manual_tabs_gather_one_id() {
+    let root = screen(json!([
+        node(
+            "a",
+            json!([
+                fade("mount", "linear", 0, json!({})),
+                fade("inView", "linear", 0, json!({})),
+                fade("manual", "linear", 0, json!({"id": "intro"}))
+            ])
+        ),
+        node(
+            "b",
+            json!([
+                fade("manual", "linear", 60, json!({"id": "intro"})),
+                fade("manual", "linear", 0, json!({"id": "outro"}))
+            ])
+        )
+    ]));
+    assert_eq!(project(&root, &ClipTrigger::Mount).strips.len(), 1);
+    assert_eq!(project(&root, &ClipTrigger::InView).strips[0].animation, 1);
+    let intro = project(&root, &ClipTrigger::Manual("intro".into()));
+    let placed: Vec<_> = intro
         .strips
         .iter()
-        .map(|strip| {
-            (
-                strip.node_id.as_str(),
-                strip.animation_index,
-                strip.start_ms,
-                strip.iteration_ms,
-                strip.end_ms,
-            )
-        })
-        .collect()
+        .map(|strip| (strip.node_id.as_str(), strip.animation, strip.start_ms))
+        .collect();
+    assert_eq!(placed, [("a", 2, 0.0), ("b", 0, 60.0)]);
+    assert_eq!(intro.clip_ms, 460.0);
+    assert_eq!(manual_ids(&root), ["intro", "outro"]);
 }
 
 #[test]
-fn single_animation_runs_from_zero_for_one_duration() {
-    let projection = project(&node(frame(
-        "root",
-        vec![animation("mount", 0, 400, 1)],
-        vec![],
-    )));
-    assert_eq!(summary(&projection), vec![("root", 0, 0, 400, 400)]);
-    assert_eq!(projection.ruler_ms, 400);
+fn looping_animations_size_the_clip_by_two_iterations() {
+    let root = screen(json!([
+        node(
+            "a",
+            json!([fade(
+                "mount",
+                "linear",
+                0,
+                json!({"iterations": "infinite"})
+            )])
+        ),
+        node(
+            "b",
+            json!([fade(
+                "mount",
+                "linear",
+                100,
+                json!({"iterations": "infinite"})
+            )])
+        )
+    ]));
+    let projection = project(&root, &ClipTrigger::Mount);
+    assert!(projection.strips.iter().all(|strip| strip.end_ms.is_none()));
+    assert_eq!(projection.clip_ms, 900.0);
+
+    // One finite animation decides the clip on its own.
+    let mixed = screen(json!([
+        node(
+            "a",
+            json!([fade(
+                "mount",
+                "linear",
+                0,
+                json!({"iterations": "infinite"})
+            )])
+        ),
+        node(
+            "b",
+            json!([fade("mount", "linear", 0, json!({"iterations": 2}))])
+        )
+    ]));
+    assert_eq!(project(&mixed, &ClipTrigger::Mount).clip_ms, 800.0);
 }
 
 #[test]
-fn nested_animations_come_in_document_order_and_ruler_is_the_latest_end() {
-    let tree = frame(
-        "root",
-        vec![animation("mount", 0, 300, 1)],
-        vec![
-            frame(
-                "first",
-                vec![animation("mount", 0, 900, 1)],
-                vec![frame("deep", vec![animation("mount", 100, 200, 1)], vec![])],
-            ),
-            frame("second", vec![animation("mount", 0, 500, 1)], vec![]),
-        ],
-    );
-    let projection = project(&node(tree));
-    assert_eq!(
-        summary(&projection),
-        vec![
-            ("root", 0, 0, 300, 300),
-            ("first", 0, 0, 900, 900),
-            ("deep", 0, 100, 200, 300),
-            ("second", 0, 0, 500, 500),
-        ]
-    );
-    assert_eq!(projection.ruler_ms, 900);
-}
-
-#[test]
-fn delay_moves_the_start_and_the_end() {
-    let projection = project(&node(frame(
-        "root",
-        vec![animation("mount", 250, 400, 1)],
-        vec![],
-    )));
-    assert_eq!(summary(&projection), vec![("root", 0, 250, 400, 650)]);
-    assert_eq!(projection.ruler_ms, 650);
-}
-
-#[test]
-fn several_iterations_multiply_the_duration() {
-    let projection = project(&node(frame(
-        "root",
-        vec![animation("mount", 100, 200, 3)],
-        vec![],
-    )));
-    assert_eq!(summary(&projection), vec![("root", 0, 100, 200, 700)]);
-    assert_eq!(projection.ruler_ms, 700);
-}
-
-#[test]
-fn zero_iterations_yield_an_empty_strip_at_the_delay() {
-    let projection = project(&node(frame(
-        "root",
-        vec![animation("mount", 120, 400, 0)],
-        vec![],
-    )));
-    assert_eq!(summary(&projection), vec![("root", 0, 120, 400, 120)]);
-    assert_eq!(projection.ruler_ms, 120);
-}
-
-#[test]
-fn no_animations_give_no_strips_and_a_zero_ruler() {
-    let projection = project(&node(frame(
-        "root",
-        vec![],
-        vec![frame("child", vec![], vec![])],
-    )));
+fn an_empty_screen_projects_nothing() {
+    let projection = project(&screen(json!([])), &ClipTrigger::Mount);
     assert!(projection.strips.is_empty());
-    assert_eq!(projection.ruler_ms, 0);
-}
-
-#[test]
-fn both_triggers_are_projected_with_the_trigger_recorded() {
-    let tree = frame(
-        "root",
-        vec![
-            animation("mount", 0, 300, 1),
-            animation("inView", 50, 200, 1),
-        ],
-        vec![],
-    );
-    let projection = project(&node(tree));
-    let triggers: Vec<MotionTrigger> = projection.strips.iter().map(|s| s.trigger).collect();
-    assert_eq!(triggers, vec![MotionTrigger::Mount, MotionTrigger::InView]);
-    assert_eq!(
-        summary(&projection),
-        vec![("root", 0, 0, 300, 300), ("root", 1, 50, 200, 250)]
-    );
-}
-
-#[test]
-fn huge_values_saturate_instead_of_wrapping() {
-    let projection = project(&node(frame(
-        "root",
-        vec![animation("mount", u64::MAX - 1, u64::MAX, u32::MAX)],
-        vec![],
-    )));
-    assert_eq!(projection.ruler_ms, u64::MAX);
+    assert_eq!(projection.clip_ms, 0.0);
 }

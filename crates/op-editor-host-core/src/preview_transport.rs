@@ -25,7 +25,7 @@
 
 use op_editor_core::editor_ui_state::preview_transport_input::TransportHit;
 use op_editor_core::editor_ui_state::{PlaybackSpeed, PreviewTransportMode, PreviewTransportState};
-use op_editor_core::motion_timeline_projection::TimelineStrip;
+use op_editor_core::preview_timeline_projection::TimelineStrip;
 use op_editor_core::EditorState;
 use op_preview_core::PreviewSession;
 

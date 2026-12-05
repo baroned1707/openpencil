@@ -1,0 +1,37 @@
+//! Motion, audio and cursor-swarm UI strings (overflow shard of the collaboration table).
+
+pub fn lookup(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "motion.preset.fadeIn" => "Belirme",
+        "motion.preset.slideUp" => "Yukarı kaydır",
+        "motion.preset.slideDown" => "Aşağı kaydır",
+        "motion.preset.slideLeft" => "Sola kaydır",
+        "motion.preset.slideRight" => "Sağa kaydır",
+        "motion.preset.scaleIn" => "Büyüyerek gir",
+        "motion.preset.pop" => "Zıplama",
+        "motion.preset.rotateIn" => "Dönerek gir",
+        "motion.preset.pulse" => "Nabız",
+        "motion.preset.spin" => "Döndür",
+        "motion.preset.custom" => "Özel",
+        "motion.transition.title" => "Geçiş",
+        "motion.transition.add" => "+ Geçiş ekle",
+        "motion.timeline.toggle" => "Zaman çizelgesi",
+        "motion.timeline.play" => "Oynat",
+        "motion.timeline.pause" => "Duraklat",
+        "motion.timeline.loop" => "Döngü",
+        "motion.timeline.empty" => "Bu ekranda hareket yok",
+        "motion.timeline.staticHint" => "Statik düzen düzenleniyor",
+        "audio.import" => "Ses içe aktar",
+        "audio.generate" => "Sistem seslendirmesi",
+        "audio.neural" => "Doğal ses (çevrimiçi)",
+        "audio.busy" => "Ses hazırlanıyor…",
+        "audio.title" => "Seslendirme",
+        "audio.selectText" => "Seslendirilecek metin katmanlarını seçin, ardından Otomatik seslendirme seçeneğini seçin.",
+        "motion.timeline.pickId" => "Hareket kimliği seç",
+        "motion.keyframe.title" => "Anahtar kare {{index}} / {{count}}",
+        "motion.keyframe.addProperty" => "+ Özellik ekle",
+        "settings.system.agentSwarm" => "İmleç sürüsü",
+        "settings.system.agentSwarmDesc" => "Tasarım oluşturulurken ajan imleçleri ve iskelet yer tutucuları.",
+        _ => return None,
+    })
+}

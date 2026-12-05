@@ -1,0 +1,37 @@
+//! Motion, audio and cursor-swarm UI strings (overflow shard of the collaboration table).
+
+pub fn lookup(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "motion.preset.fadeIn" => "淡入",
+        "motion.preset.slideUp" => "上滑",
+        "motion.preset.slideDown" => "下滑",
+        "motion.preset.slideLeft" => "左滑",
+        "motion.preset.slideRight" => "右滑",
+        "motion.preset.scaleIn" => "縮放進入",
+        "motion.preset.pop" => "彈出",
+        "motion.preset.rotateIn" => "旋入",
+        "motion.preset.pulse" => "脈衝",
+        "motion.preset.spin" => "旋轉",
+        "motion.preset.custom" => "自訂",
+        "motion.transition.title" => "轉場",
+        "motion.transition.add" => "+ 新增轉場",
+        "motion.timeline.toggle" => "時間軸",
+        "motion.timeline.play" => "播放",
+        "motion.timeline.pause" => "暫停",
+        "motion.timeline.loop" => "循環",
+        "motion.timeline.empty" => "此畫面沒有動效",
+        "motion.timeline.staticHint" => "正在編輯靜態版面",
+        "audio.import" => "匯入配音",
+        "audio.generate" => "系統配音",
+        "audio.neural" => "自然語音（線上）",
+        "audio.busy" => "正在準備音訊…",
+        "audio.title" => "配音",
+        "audio.selectText" => "請先選取要朗讀的文字圖層，再選擇自動配音。",
+        "motion.timeline.pickId" => "選擇動效 ID",
+        "motion.keyframe.title" => "關鍵影格 {{index}}/{{count}}",
+        "motion.keyframe.addProperty" => "+ 新增屬性",
+        "settings.system.agentSwarm" => "游標蜂群",
+        "settings.system.agentSwarmDesc" => "生成設計時顯示一群智能體游標與骨架佔位。",
+        _ => return None,
+    })
+}

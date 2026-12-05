@@ -1,14 +1,46 @@
 //! Repairs every bare-MCP document write runs after its command applied and
 //! before the document is saved (headless, live editor, web daemon), shared
-//! through [`run_write_repairs_after_apply`].
+//! through [`run_write_repairs_with_baseline`].
+
+use std::collections::HashSet;
 
 use op_chat_agent::design_agent_tools::{rename_unknown_icons, IconNameSnapshot};
-use op_editor_core::EditorState;
+use op_editor_core::{EditorState, PenNodeExt};
 
-pub(crate) fn normalize_mobile_screens_after_apply(
+/// Which top-level screens a write may bring to the canonical mobile shape
+/// (status bar, viewport height).
+///
+/// Only roots a design-generation tool creates qualify. Screens that
+/// already exist are the author's: re-inserting a status bar after every
+/// write made deleting, moving or hiding it a silent no-op, and a save
+/// stamped one onto every untouched phone-sized board (issue #274).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum MobileRepairScope {
+    /// Leave every screen as authored.
+    None,
+    /// Repair only roots absent from this pre-write id set.
+    NewRoots(HashSet<String>),
+}
+
+/// The repair scope for a write by `tool`, captured before it applies.
+pub(crate) fn mobile_repair_scope(tool: &str, state: &EditorState) -> MobileRepairScope {
+    if !super::auto_finalize::arms_auto_finalize(tool) {
+        return MobileRepairScope::None;
+    }
+    MobileRepairScope::NewRoots(
+        state
+            .active_children()
+            .iter()
+            .map(|root| root.id_str().to_string())
+            .collect(),
+    )
+}
+
+fn normalize_mobile_screens_after_apply(
     state: &mut EditorState,
+    existing_roots: &HashSet<String>,
 ) -> op_chat_agent::MobileNormalizeReport {
-    let report = op_chat_agent::normalize_mobile_screens(state);
+    let report = op_chat_agent::normalize_new_mobile_screens(state, existing_roots);
     let mut changes = Vec::new();
     if report.status_bars_inserted > 0 {
         changes.push(format!(
@@ -43,7 +75,7 @@ pub(crate) fn normalize_mobile_screens_after_apply(
     report
 }
 
-pub(crate) fn normalize_icon_paths_after_apply(
+fn normalize_icon_paths_after_apply(
     state: &mut EditorState,
 ) -> op_editor_core::icon_path_normalize::IconPathNormalizeReport {
     let report = op_editor_core::icon_path_normalize::normalize_icon_paths(
@@ -59,20 +91,107 @@ pub(crate) fn normalize_icon_paths_after_apply(
     report
 }
 
+/// Everything a write's repairs need to know about the document as it stood
+/// BEFORE the command applied: which roots already existed (so only screens
+/// the write created are brought to the mobile shape) and the icon glyph
+/// names (so the auto-rename only touches icons the write added or changed).
+pub(crate) struct WriteRepairBaseline {
+    mobile: MobileRepairScope,
+    icon_names: IconNameSnapshot,
+}
+
+impl WriteRepairBaseline {
+    /// Capture the baseline for a write by `tool`, BEFORE it applies.
+    pub(crate) fn capture(tool: &str, state: &EditorState) -> Self {
+        Self {
+            mobile: mobile_repair_scope(tool, state),
+            icon_names: IconNameSnapshot::capture(state),
+        }
+    }
+}
+
 /// Run the cheap, idempotent repair passes shared by every bare-MCP document
-/// write after the command itself has applied and before it saves.
-/// `icon_names_before` is [`IconNameSnapshot::capture`] taken BEFORE the
-/// command: the glyph-name auto-rename only touches icons the write added or
-/// changed.
+/// write after the command itself has applied and before it saves. Returns
+/// whether a pass changed the layout.
+///
+/// `baseline` is [`WriteRepairBaseline::capture`] taken BEFORE the apply.
+pub(crate) fn run_write_repairs_with_baseline(
+    state: &mut EditorState,
+    baseline: &WriteRepairBaseline,
+) -> bool {
+    run_repairs(state, &baseline.mobile, &baseline.icon_names)
+}
+
+/// [`run_write_repairs_with_baseline`] for a caller that has only the icon
+/// snapshot (a scratch re-run for diagnostics): no screen is treated as newly
+/// created, so the mobile shape is left as authored.
 pub(crate) fn run_write_repairs_after_apply(
     state: &mut EditorState,
     icon_names_before: &IconNameSnapshot,
 ) -> bool {
-    normalize_mobile_screens_after_apply(state);
+    run_repairs(state, &MobileRepairScope::None, icon_names_before)
+}
+
+fn run_repairs(
+    state: &mut EditorState,
+    mobile: &MobileRepairScope,
+    icon_names_before: &IconNameSnapshot,
+) -> bool {
+    if let MobileRepairScope::NewRoots(existing_roots) = mobile {
+        normalize_mobile_screens_after_apply(state, existing_roots);
+    }
     normalize_icon_paths_after_apply(state);
     rename_unknown_icons(state, icon_names_before);
     let mobile_nav_reflowed = op_orchestrator::repair_mobile_trailing_nav_reflow(state);
     let image_slots_materialized =
         op_orchestrator::cleanup_image_slots::materialize_empty_image_fill_slots(state);
     mobile_nav_reflowed || image_slots_materialized
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn phone_doc() -> EditorState {
+        let doc = jian_ops_schema::load_str(
+            r##"{"version":"1.0.0","children":[
+              {"type":"frame","id":"wx","name":"Mini Program","x":0,"y":0,"width":375,"height":812,
+               "layout":"vertical","children":[{"type":"frame","id":"nav","name":"Nav","width":"fill_container","height":44}]}]}"##,
+        )
+        .expect("fixture")
+        .value;
+        EditorState::from_document(doc)
+    }
+
+    fn first_child_name(state: &EditorState) -> Option<String> {
+        state.active_children()[0]
+            .children()
+            .and_then(|c| c.first())
+            .and_then(|c| c.base().name.clone())
+    }
+
+    /// Issue #274: an existing phone-sized screen keeps the chrome its
+    /// author gave it, whatever tool writes to the document.
+    #[test]
+    fn writes_never_add_a_status_bar_to_existing_screens() {
+        for tool in ["update_node", "save_document", "batch_design"] {
+            let mut state = phone_doc();
+            let baseline = WriteRepairBaseline::capture(tool, &state);
+            run_write_repairs_with_baseline(&mut state, &baseline);
+            assert_eq!(first_child_name(&state).as_deref(), Some("Nav"), "{tool}");
+        }
+    }
+
+    #[test]
+    fn generation_tools_still_seed_the_screens_they_create() {
+        let mut state = EditorState::from_document(
+            jian_ops_schema::load_str(r#"{"version":"1.0.0","children":[]}"#)
+                .expect("fixture")
+                .value,
+        );
+        let baseline = WriteRepairBaseline::capture("batch_design", &state);
+        *state.active_children_mut() = phone_doc().active_children().to_vec();
+        run_write_repairs_with_baseline(&mut state, &baseline);
+        assert_ne!(first_child_name(&state).as_deref(), Some("Nav"));
+    }
 }

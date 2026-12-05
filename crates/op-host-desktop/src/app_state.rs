@@ -103,6 +103,12 @@ impl DesktopApp {
         // And it can open a file or URL, so the File menu can show the
         // bundled third-party notices.
         host.editor_state_mut().editor_ui.notices_supported = true;
+        // MP4 motion export needs an encoder; ask the services layer whether
+        // this build ships one.
+        host.editor_state_mut()
+            .editor_ui
+            .motion_export
+            .mp4_available = op_host_services::export::motion::mp4_available();
         // And for the slides tab's board thumbnails: desktop owns the
         // offscreen renderer they are painted with.
         host.editor_state_mut().editor_ui.slide_thumbnails_supported = true;
@@ -212,6 +218,8 @@ impl DesktopApp {
             design_md_test_provider: None,
             current_figma_import: None,
             current_html_import: None,
+            voiceover_job: None,
+            audio_preview: Default::default(),
             pending_figma_paste: None,
             pending_html_paste: None,
             model_probe,
@@ -240,7 +248,7 @@ impl DesktopApp {
             last_seen_provider_phase: Default::default(),
             hovered_image_drop: false,
             drop_cursor: None,
-            last_saved_pencil_cursor: None,
+            last_saved_ui_prefs: None,
             acp_agent_connect_job: None,
             initial_file,
             app_menu: None,

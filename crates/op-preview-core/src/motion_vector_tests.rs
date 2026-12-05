@@ -16,7 +16,7 @@ use op_editor_ui::layout_scene::SceneNode;
 use serde_json::Value;
 
 use crate::motion_sample::sample_motion_scene;
-use crate::session::test_measure;
+use crate::test_measure;
 
 const KNOWN_FAILURES: &[&str] = &[];
 

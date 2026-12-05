@@ -203,6 +203,8 @@ fn record_loop_finalize_inner(
             record_scoped_phases(&mut state, sections, &mut summary, &mut commands)?;
         }
     }
+    // Same report as the App path (`apply_loop_finalize_counted`).
+    note_interaction_issues(&state, &mut summary);
 
     work_budget::set_stage("replay check");
     budget_gate()?;

@@ -1,0 +1,37 @@
+//! Motion, audio and cursor-swarm UI strings (overflow shard of the collaboration table).
+
+pub fn lookup(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "motion.preset.fadeIn" => "Einblenden",
+        "motion.preset.slideUp" => "Nach oben gleiten",
+        "motion.preset.slideDown" => "Nach unten gleiten",
+        "motion.preset.slideLeft" => "Nach links gleiten",
+        "motion.preset.slideRight" => "Nach rechts gleiten",
+        "motion.preset.scaleIn" => "Hineinskalieren",
+        "motion.preset.pop" => "Aufploppen",
+        "motion.preset.rotateIn" => "Hineindrehen",
+        "motion.preset.pulse" => "Pulsieren",
+        "motion.preset.spin" => "Drehen",
+        "motion.preset.custom" => "Benutzerdefiniert",
+        "motion.transition.title" => "Übergang",
+        "motion.transition.add" => "+ Übergang hinzufügen",
+        "motion.timeline.toggle" => "Zeitleiste",
+        "motion.timeline.play" => "Abspielen",
+        "motion.timeline.pause" => "Pause",
+        "motion.timeline.loop" => "Schleife",
+        "motion.timeline.empty" => "Keine Animationen auf diesem Bildschirm",
+        "motion.timeline.staticHint" => "Statisches Layout wird bearbeitet",
+        "audio.import" => "Audio importieren",
+        "audio.generate" => "System-Voiceover",
+        "audio.neural" => "Natürliche Stimme (online)",
+        "audio.busy" => "Audio wird vorbereitet…",
+        "audio.title" => "Voiceover",
+        "audio.selectText" => "Wählen Sie die vorzulesenden Textebenen aus und wählen Sie dann Automatisches Voiceover.",
+        "motion.timeline.pickId" => "Animations-ID wählen",
+        "motion.keyframe.title" => "Keyframe {{index}} von {{count}}",
+        "motion.keyframe.addProperty" => "+ Eigenschaft hinzufügen",
+        "settings.system.agentSwarm" => "Zeiger-Schwarm",
+        "settings.system.agentSwarmDesc" => "Agenten-Zeiger und Skelett-Platzhalter während der Designgenerierung.",
+        _ => return None,
+    })
+}

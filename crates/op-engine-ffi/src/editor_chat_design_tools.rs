@@ -10,7 +10,12 @@ use op_editor_core::ChatState;
 /// daemon installs, and `spawn_agents` needs the desktop sub-agent session
 /// host. Everything else — `batch_design` (script mode included), reads,
 /// variables, `ToolSearch` — is the shared implementation.
-const MOBILE_UNAVAILABLE_TOOLS: &[&str] = &["get_screenshot", "export_nodes", "spawn_agents"];
+const MOBILE_UNAVAILABLE_TOOLS: &[&str] = &[
+    "get_screenshot",
+    "get_motion_frames",
+    "export_nodes",
+    "spawn_agents",
+];
 
 /// The tool-error text a `spawn_agents` call gets on this device. Mobile has
 /// no sub-agent session host, so nothing is ever started; the text names the

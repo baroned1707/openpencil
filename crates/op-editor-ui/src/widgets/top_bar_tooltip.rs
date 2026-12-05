@@ -116,6 +116,7 @@ pub fn tooltip_for(ui: &EditorUiState, button: TopBarButton) -> TopBarTooltip {
             // toggle_preview_with_cached_viewport()`.
             DESKTOP_SHORTCUTS.then_some("⌘P"),
         ),
+        TopBarButton::ReplayMotion => (translate(ui, "tooltip.topbar.replayMotion"), None),
         TopBarButton::OpenAccount => (translate(ui, "tooltip.topbar.account"), None),
         TopBarButton::SaveState => (save_state_tooltip(ui), None),
         TopBarButton::Breadcrumb => (translate(ui, "tooltip.topbar.revealInDock"), None),
@@ -180,7 +181,8 @@ pub fn suppressed(ui: &EditorUiState, button: TopBarButton) -> bool {
         | TopBarButton::Home
         | TopBarButton::ToggleTheme
         | TopBarButton::ToggleFullscreen
-        | TopBarButton::TogglePreview => false,
+        | TopBarButton::TogglePreview
+        | TopBarButton::ReplayMotion => false,
     }
 }
 
@@ -239,7 +241,7 @@ pub fn paint_top_bar_tooltip(
 }
 
 /// Every button the bar can hover, for exhaustive coverage checks.
-pub const ALL_TOP_BAR_BUTTONS: [TopBarButton; 19] = [
+pub const ALL_TOP_BAR_BUTTONS: [TopBarButton; 20] = [
     TopBarButton::ToggleSidebar,
     TopBarButton::ToggleFileMenu,
     TopBarButton::OpenImportMenu,
@@ -253,6 +255,7 @@ pub const ALL_TOP_BAR_BUTTONS: [TopBarButton; 19] = [
     TopBarButton::ToggleGitPanel,
     TopBarButton::ToggleFullscreen,
     TopBarButton::TogglePreview,
+    TopBarButton::ReplayMotion,
     TopBarButton::OpenAccount,
     TopBarButton::SaveState,
     TopBarButton::OtherUnsaved,

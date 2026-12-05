@@ -1,39 +1,59 @@
 #!/usr/bin/env python3
 """Check the HTML export of `inView` animations in a real browser.
 
+The export keeps every `inView` animation paused on its first keyframe (inline
+`animation: ... paused`), marks the node `data-op-in-view="<name>[:once] ..."`
+and ships one `<script>` that observes the nodes and plays the named CSS
+animations through the Web Animations API (`document.getAnimations()`). Nothing
+is a class or a stylesheet rule, so every check here reads animation state:
+`playState`, `currentTime`, the effect's `delay`, and the computed opacity.
+
 A 400 x 77600 page holds three rectangles with one opacity animation each
 (0 to 1, 300 ms, linear): `visible` near the top, and `far-once` and
 `far-repeat` far below the first screen. Two more nodes sit even further down:
 `mixed-repeat` (a long `mount` animation plus a repeating `inView` one) and
 `mixed-once` (a repeating and a once `inView` animation on different
-properties). Three more test where an animation may start: `slide-left` and
-`slide-edge` (first keyframe `translateX` off-screen) and `tall` (50 x 70000,
-over a hundred windows high). Below all of them, `focus-delayed` (a 2 s delay),
-a `focus-outer` frame holding `focus-inner`, and a repeating `focus-repeat`
-(2 s delay) test keyboard focus. The tool exports the document with the real HTML exporter
+properties). `slide-left` and `slide-edge` (first keyframe `translateX`
+off-screen) test where an animation may start, `tall` (50 x 70000, over a
+hundred windows high) probes the 10% rule. Below all of them, `focus-delayed`
+(a 2 s delay), a `focus-outer` frame holding `focus-inner`, and a repeating
+`focus-repeat` (2 s delay) test keyboard focus. `rotated` (rotation 30, a
+`translateX` mount animation and a three-property transition) tests the plain
+CSS mapping. The tool exports the document with the real HTML exporter
 (`op-codegen`), serves it over http and checks, in headless Chromium:
 
-  1. with the script, only the visible node has played;
-  2. scrolling the far nodes into view starts them;
-  3. scrolling back resets the repeating node, keeps the once node, and
+  1. with the script, only the visible node has played; the far nodes are
+     paused on their first keyframe, at opacity 0;
+  2. scrolling the far nodes into view plays them to the end;
+  3. scrolling back rewinds the repeating node, keeps the once node, and
      scrolling in again replays the repeating node;
   4. re-entering a node replays only its repeat animations: a `mount`
      animation keeps running and a finished once animation stays finished;
-  5. a node whose first keyframe is off-screen still starts and ends in place;
-  6. a node taller than ten windows starts once 10% of the window shows it;
-  7. without JavaScript every node shows its authored values;
-  8. with reduced motion every node shows its authored values, no animation;
-  9. keyboard focus on a delayed node reveals it at once, without its delay;
- 10. keyboard focus on a nested node also reveals its animated ancestor;
- 11. a repeating node that holds focus stays revealed and unreset when it is
-     only partly visible or out of view; once focus is gone, the next leave
-     drops the reveal and the next entry replays with the original delay;
- 12. with reduced motion, keyboard focus starts no animation.
+  5. a node whose first keyframe is off-screen still starts and ends in place
+     (the observer watches an untransformed probe, not the animated node);
+  6. a node taller than ten windows starts once 10% of the WINDOW height shows
+     it (Preview's rule is 10% of the node's height; the export deliberately
+     deviates for such nodes, which could never reach it), and 5% is not
+     enough;
+  7. without JavaScript the `<noscript>` rule plays every animation, so no
+     node stays hidden on its first keyframe;
+  8. with reduced motion every node is at its final state (opacity 1) with
+     zero-length animations, with and without JavaScript, even a node that
+     was never scrolled to;
+  9. keyboard focus on a delayed node plays it at once, with delay 0;
+ 10. keyboard focus on a nested node also plays its animated ancestor;
+ 11. a repeating node that holds focus stays played when it is only partly
+     visible or out of view; once focus is gone, the next leave rewinds it
+     and restores the original delay, and the next entry replays with it;
+ 12. with reduced motion, keyboard focus leaves the node at its final state
+     and starts no animation with a length;
+ 13. an authored rotation survives a translate animation, and a transition
+     with several properties is valid CSS (computed `transition-property`).
 
 No check depends on a fixed sleep: after every scroll the tool waits for the
 expected state (up to 5 s) and only then samples it.
 
-Run from the repository root with the Rust 1.94 toolchain on PATH:
+Run from the repository root with the Rust toolchain on PATH:
 
     OP_CHROMIUM=<path to a Chromium executable> python3 tools/check_export_in_view.py
 
@@ -44,10 +64,12 @@ Exits non-zero with a message on the first failed check.
 import functools
 import http.server
 import json
+import math
 import os
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -75,12 +97,13 @@ def animation(trigger, prop, end, duration_ms, once=None, start=0, delay_ms=0):
     return entry
 
 
-def node(node_id, y, animations, x=100, width=100, height=100):
+def node(node_id, y, animations, x=100, width=100, height=100, **extra):
     return {
         "type": "rectangle", "id": node_id,
         "x": x, "y": y, "width": width, "height": height,
         "fill": [{"type": "solid", "color": "#000000"}],
         "animations": animations,
+        **extra,
     }
 
 
@@ -102,14 +125,14 @@ SLIDE_EDGE_SCROLL = 4800
 TALL_SCROLL = 5500
 TALL_BARELY_SCROLL = 5430
 # The focus nodes sit below the tall node and far from every scroll window
-# above, so only keyboard focus (never scrolling) can reveal them.
+# above, so only keyboard focus (never scrolling) can start them.
 FOCUS_Y = TALL_Y + TALL_HEIGHT + 200
 FOCUS_NESTED_Y = FOCUS_Y + 200
 FOCUS_DELAY_MS = 2000
 FOCUS_REPEAT_Y = FOCUS_NESTED_Y + 800
 FOCUS_REPEAT_SCROLL = FOCUS_REPEAT_Y - 200
-# The window ends 5 px below the node's top: 5% of its height, under the 10%
-# threshold, and under a tenth of the window height too.
+# The window ends 5 px below the node's top: 5% of the node, under the 10%
+# threshold.
 FOCUS_REPEAT_PARTLY_SCROLL = FOCUS_REPEAT_Y - 595
 PAGE_HEIGHT = FOCUS_REPEAT_Y + 600
 
@@ -140,16 +163,16 @@ DOCUMENT = {
             node("slide-edge", SLIDE_EDGE_Y, [
                 animation("inView", "translateX", 0, 300, True, start=-100),
             ], x=0),
-            # 50 x 70000: its area never reaches 10% of the window area, and one 1% step
+            # 50 x 70000: its height never reaches 10% in one window, and one 1% step
             # of its height (700 px) is already more than a tenth of the window.
             node("tall", TALL_Y, [animation("inView", "opacity", 1, 300, True)],
                  x=250, width=50, height=TALL_HEIGHT),
-            # A delayed node: only focus can show it before the delay is over.
+            # A delayed node: only focus can start it before the delay is over.
             node("focus-delayed", FOCUS_Y, [
                 animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
             ]),
             # An animated container with an animated child: focusing the child
-            # must reveal the container too.
+            # must start the container too.
             dict(node("focus-outer", FOCUS_NESTED_Y, [
                 animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
             ]), type="frame", children=[
@@ -157,35 +180,44 @@ DOCUMENT = {
                     animation("inView", "opacity", 1, 300, True, delay_ms=FOCUS_DELAY_MS),
                 ], x=0),
             ]),
-            # A repeating delayed node: it must give up the focus reveal on leaving.
+            # A repeating delayed node: it must get its delay back on rewinding.
             node("focus-repeat", FOCUS_REPEAT_Y, [
                 animation("inView", "opacity", 1, 300, False, delay_ms=FOCUS_DELAY_MS),
             ]),
+            # Authored rotation + a translate mount animation + a transition
+            # with several properties (inside the first screen).
+            node("rotated", 300, [animation("mount", "translateX", 40, 300)],
+                 x=300, rotation=30,
+                 transition={"durationMs": 150, "easing": "linear",
+                             "properties": ["opacity", "fill", "translateX"]}),
         ],
     }],
 }
 
 WAIT_MS = 5000
 
+# One named animation of a node, or null.
+ANIMATION_JS = """
+([id, name]) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  const found = element.getAnimations().find((a) => a.animationName === name);
+  if (!found) return null;
+  const timing = found.effect.getTiming();
+  return { time: found.currentTime, state: found.playState,
+           delay: timing.delay, duration: timing.duration };
+}
+"""
+
+# Computed look of a node: opacity and its first animation's computed length.
 STATE_JS = """
 (id) => {
   const element = document.querySelector(`[data-op-motion-node="${id}"]`);
   const style = getComputedStyle(element);
   return {
     opacity: parseFloat(style.opacity),
-    inView: element.classList.contains('op-in-view'),
-    animationName: style.animationName,
+    duration: style.animationDuration.split(",")[0].trim(),
+    playState: style.animationPlayState.split(",")[0].trim(),
   };
-}
-"""
-
-
-# State of one named animation of a node, or null when it does not exist.
-ANIMATION_JS = """
-([id, name]) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  const found = element.getAnimations().find((a) => a.animationName === name);
-  return found ? { time: found.currentTime, state: found.playState } : null;
 }
 """
 
@@ -208,6 +240,68 @@ MONITOR_JS = """
   requestAnimationFrame(sample);
 }
 """
+
+# Page-side conditions for `wait_until`; each takes `[id, name]`.
+_FIND = """const found = document.querySelector(`[data-op-motion-node="${id}"]`)
+    .getAnimations().find((a) => a.animationName === name);"""
+STARTED_JS = f"""([id, name]) => {{
+  {_FIND}
+  return !!found && (found.playState === 'running' || found.playState === 'finished');
+}}"""
+FINISHED_JS = f"""([id, name]) => {{
+  {_FIND}
+  return !!found && found.playState === 'finished';
+}}"""
+AT_START_JS = f"""([id, name]) => {{
+  {_FIND}
+  return !!found && found.currentTime === 0 && found.playState === 'paused';
+}}"""
+DELAY_IS_JS = f"""([id, name, delay]) => {{
+  {_FIND}
+  return !!found && found.effect.getTiming().delay === delay;
+}}"""
+# Resolves once the named animation has finished a real run.
+WATCH_FINISH_JS = f"""([id, name]) => {{
+  {_FIND}
+  window.__replayed = false;
+  found.finished.then(() => {{ window.__replayed = true; }});
+}}"""
+SCRIPT_RAN_JS = """() => document.querySelector('[data-op-in-view-probe]') !== null"""
+# Left edge of the node's border box in the window (transforms and running
+# animations included) and its computed `transform`.
+RECT_JS = """(id) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  const rect = element.getBoundingClientRect();
+  return { left: rect.left, transform: getComputedStyle(element).transform };
+}"""
+# Box of the node's probe (the element just before it) next to the box of the
+# node itself.
+PROBE_JS = """(id) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  const probe = element.previousElementSibling;
+  const a = probe.getBoundingClientRect();
+  const b = element.getBoundingClientRect();
+  return {
+    isProbe: probe.hasAttribute('data-op-in-view-probe'),
+    probe: [a.left, a.top, a.width, a.height],
+    element: [b.left, b.top, b.width, b.height],
+  };
+}"""
+# Two animation frames: an IntersectionObserver callback caused by a scroll
+# has been delivered by then.
+TWO_FRAMES_JS = """() => new Promise((resolve) => requestAnimationFrame(
+  () => requestAnimationFrame(resolve)))"""
+FOCUS_JS = """(id) => {
+  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
+  element.tabIndex = 0;
+  element.focus({ preventScroll: true });
+  return document.activeElement === element;
+}"""
+BLUR_JS = """() => document.activeElement.blur()"""
+RUNNING_COUNT_JS = """(id) => document.querySelector(`[data-op-motion-node="${id}"]`)
+  .getAnimations().filter((a) => a.playState === 'running').length"""
+COMPUTED_JS = """([id, property]) => getComputedStyle(
+  document.querySelector(`[data-op-motion-node="${id}"]`))[property]"""
 
 
 def export_html(cases_file, directory):
@@ -233,10 +327,6 @@ def serve(directory):
     return server
 
 
-def states(page):
-    return {name: page.evaluate(STATE_JS, name) for name in NODES}
-
-
 def wait_until(page, message, expression, arg=None):
     """Wait for `expression` to become truthy in the page, or fail."""
     try:
@@ -245,54 +335,27 @@ def wait_until(page, message, expression, arg=None):
         raise SystemExit(f"FAIL: {message} (timed out after {WAIT_MS} ms)")
 
 
+def poll_until(page, message, expression, arg=None):
+    """Like `wait_until`, but polls with `evaluate`: `wait_for_function` does
+    not run in a page whose own scripts are disabled."""
+    deadline = time.monotonic() + WAIT_MS / 1000
+    while time.monotonic() < deadline:
+        if page.evaluate(expression, arg):
+            return
+        time.sleep(0.05)
+    raise SystemExit(f"FAIL: {message} (timed out after {WAIT_MS} ms)")
+
+
 def animation_state(page, node_id, name):
     return page.evaluate(ANIMATION_JS, [node_id, name])
 
 
+def first_animation(node_id):
+    return f"op-{node_id}-0"
+
+
 def decreases(page, node_id, name):
     return page.evaluate("(key) => window.__decreases[key]", f"{node_id}/{name}")
-
-
-# Page-side conditions for `wait_until`; each takes `[id]` or `[id, name]`.
-IN_VIEW_JS = """([id]) => document.querySelector(
-  `[data-op-motion-node="${id}"]`).classList.contains('op-in-view')"""
-OUT_OF_VIEW_JS = """([id]) => !document.querySelector(
-  `[data-op-motion-node="${id}"]`).classList.contains('op-in-view')"""
-FINISHED_JS = """([id, name]) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  const found = element.getAnimations().find((a) => a.animationName === name);
-  return !!found && found.playState === 'finished';
-}"""
-AT_START_JS = """([id, name]) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  const found = element.getAnimations().find((a) => a.animationName === name);
-  return !!found && found.currentTime === 0 && found.playState === 'paused';
-}"""
-# Left edge of the node's border box in the window (transforms and running
-# animations included) and its computed `translate`.
-RECT_JS = """(id) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  const rect = element.getBoundingClientRect();
-  return { left: rect.left, translate: getComputedStyle(element).translate };
-}"""
-# Box of the node's probe (the element just before it) next to the box of the
-# node itself.
-PROBE_JS = """(id) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  const probe = element.previousElementSibling;
-  const a = probe.getBoundingClientRect();
-  const b = element.getBoundingClientRect();
-  return {
-    isProbe: probe.hasAttribute('data-op-in-view-probe'),
-    probe: [a.left, a.top, a.width, a.height],
-    element: [b.left, b.top, b.width, b.height],
-  };
-}"""
-# Two animation frames: an IntersectionObserver callback caused by a scroll
-# has been delivered by then.
-TWO_FRAMES_JS = """() => new Promise((resolve) => requestAnimationFrame(
-  () => requestAnimationFrame(resolve)))"""
-SCRIPT_RAN_JS = """() => document.documentElement.classList.contains('op-in-view-js')"""
 
 
 def scroll_to(page, y):
@@ -306,77 +369,77 @@ def require(condition, message, detail=None):
     print(f"ok: {message}")
 
 
-def check_scripted(browser, url):
-    page = browser.new_page(viewport={"width": 800, "height": 600})
+def open_page(browser, url, label, **context_options):
+    context = browser.new_context(viewport={"width": 800, "height": 600}, **context_options)
+    page = context.new_page()
     page.goto(url)
-    # The first observer callback reports every node at once, so once the
-    # visible node is in view the far nodes have been reported too.
-    wait_until(page, "scripted: the visible node starts", IN_VIEW_JS, ["visible"])
-    wait_until(page, "scripted: the visible node finishes",
-               "() => parseFloat(getComputedStyle(document.querySelector("
-               "'[data-op-motion-node=\"visible\"]')).opacity) === 1")
-    now = states(page)
-    require(now["visible"]["opacity"] == 1 and now["visible"]["inView"],
-            "scripted: the visible node played to opacity 1", now["visible"])
+    return context, page
+
+
+def wait_for_script(page, label):
+    """The script ran, and its first observer callback has reported every node."""
+    wait_until(page, f"{label}: the script ran", SCRIPT_RAN_JS)
+    wait_until(page, f"{label}: the first observer callback arrived",
+               STARTED_JS, ["visible", first_animation("visible")])
+
+
+def replay_to_the_end(page, node_id, name, label):
+    page.evaluate(WATCH_FINISH_JS, [node_id, name])
+    return lambda: wait_until(page, f"{label}: the animation replays to its end",
+                              "() => window.__replayed === true")
+
+
+def check_scripted(browser, url):
+    context, page = open_page(browser, url, "scripted")
+    wait_for_script(page, "scripted")
+    wait_until(page, "scripted: the visible node finishes", FINISHED_JS,
+               ["visible", first_animation("visible")])
+    now = page.evaluate(STATE_JS, "visible")
+    require(now["opacity"] == 1, "scripted: the visible node played to opacity 1", now)
     for name in ("far-once", "far-repeat"):
-        require(now[name]["opacity"] == 0 and not now[name]["inView"],
-                f"scripted: {name} waits at opacity 0 below the first screen",
-                now[name])
+        held = animation_state(page, name, first_animation(name))
+        look = page.evaluate(STATE_JS, name)
+        require(held["state"] == "paused" and held["time"] == 0 and look["opacity"] == 0,
+                f"scripted: {name} is paused on its first keyframe below the first screen",
+                {"animation": held, "look": look})
 
     scroll_to(page, 2800)
     for name in ("far-once", "far-repeat"):
-        wait_until(page, f"scripted: {name} enters", IN_VIEW_JS, [name])
-        wait_until(page, f"scripted: {name} finishes", FINISHED_JS,
-                   [name, f"op-{name}-0"])
-    now = states(page)
-    for name in ("far-once", "far-repeat"):
-        require(now[name]["opacity"] == 1 and now[name]["inView"],
-                f"scripted: {name} plays after scrolling to it", now[name])
+        wait_until(page, f"scripted: {name} plays to its end", FINISHED_JS,
+                   [name, first_animation(name)])
+        look = page.evaluate(STATE_JS, name)
+        require(look["opacity"] == 1,
+                f"scripted: {name} ends at opacity 1 after scrolling to it", look)
 
     scroll_to(page, 0)
-    wait_until(page, "scripted: far-repeat leaves", OUT_OF_VIEW_JS, ["far-repeat"])
-    wait_until(page, "scripted: far-repeat is held at its first keyframe",
-               AT_START_JS, ["far-repeat", "op-far-repeat-0"])
-    now = states(page)
-    require(now["far-repeat"]["opacity"] == 0 and not now["far-repeat"]["inView"],
-            "scripted: far-repeat is reset after leaving the screen",
-            now["far-repeat"])
-    require(now["far-once"]["opacity"] == 1 and now["far-once"]["inView"],
-            "scripted: far-once keeps its played state", now["far-once"])
+    wait_until(page, "scripted: far-repeat is rewound after leaving",
+               AT_START_JS, ["far-repeat", first_animation("far-repeat")])
+    look = page.evaluate(STATE_JS, "far-repeat")
+    require(look["opacity"] == 0, "scripted: far-repeat is back at opacity 0", look)
+    once = animation_state(page, "far-once", first_animation("far-once"))
+    require(once["state"] == "finished" and
+            page.evaluate(STATE_JS, "far-once")["opacity"] == 1,
+            "scripted: far-once keeps its played state", once)
 
-    # The reset animation is paused at 0, so its `finished` promise is pending
+    # The rewound animation is paused at 0, so its `finished` promise is pending
     # until a real replay runs it to the end.
-    page.evaluate("""() => {
-      const element = document.querySelector('[data-op-motion-node="far-repeat"]');
-      const found = element.getAnimations()[0];
-      window.__replayed = false;
-      found.finished.then(() => { window.__replayed = true; });
-    }""")
+    wait_replayed = replay_to_the_end(page, "far-repeat", first_animation("far-repeat"),
+                                      "scripted")
     scroll_to(page, 2800)
-    wait_until(page, "scripted: far-repeat re-enters", IN_VIEW_JS, ["far-repeat"])
-    wait_until(page, "scripted: far-repeat replays to its end",
-               "() => window.__replayed === true")
-    now = states(page)
-    require(now["far-repeat"]["inView"],
-            "scripted: far-repeat replays from the start on re-entry",
-            now["far-repeat"])
-    require(now["far-repeat"]["opacity"] == 1,
-            "scripted: far-repeat ends at opacity 1 after the replay",
-            now["far-repeat"])
-    page.close()
+    wait_replayed()
+    look = page.evaluate(STATE_JS, "far-repeat")
+    require(look["opacity"] == 1, "scripted: far-repeat replays to opacity 1", look)
+    context.close()
 
 
 def check_mixed_repeat(browser, url):
     """A mount animation beside a repeating inView one is not restarted."""
     node_id, mount, repeat = "mixed-repeat", "op-mixed-repeat-0", "op-mixed-repeat-1"
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, "mixed-repeat: the script ran", SCRIPT_RAN_JS)
+    context, page = open_page(browser, url, "mixed-repeat")
+    wait_for_script(page, "mixed-repeat")
     page.evaluate(MONITOR_JS, [node_id, mount])
     scroll_to(page, 3400)
-    wait_until(page, "mixed-repeat: enters", IN_VIEW_JS, [node_id])
-    wait_until(page, "mixed-repeat: the repeat animation finishes", FINISHED_JS,
-               [node_id, repeat])
+    wait_until(page, "mixed-repeat: the repeat animation plays", FINISHED_JS, [node_id, repeat])
     wait_until(page, "mixed-repeat: the mount animation runs for a while",
                "([id, name]) => document.querySelector("
                "`[data-op-motion-node=\"${id}\"]`).getAnimations()"
@@ -387,15 +450,13 @@ def check_mixed_repeat(browser, url):
             "mixed-repeat: the mount animation runs after the first entry", before)
 
     scroll_to(page, 0)
-    wait_until(page, "mixed-repeat: leaves", OUT_OF_VIEW_JS, [node_id])
-    wait_until(page, "mixed-repeat: the repeat animation is reset", AT_START_JS,
+    wait_until(page, "mixed-repeat: the repeat animation is rewound", AT_START_JS,
                [node_id, repeat])
     require(animation_state(page, node_id, mount)["time"] >= before["time"],
-            "mixed-repeat: leaving does not reset the mount animation",
+            "mixed-repeat: leaving does not rewind the mount animation",
             animation_state(page, node_id, mount))
 
     scroll_to(page, 3400)
-    wait_until(page, "mixed-repeat: re-enters", IN_VIEW_JS, [node_id])
     wait_until(page, "mixed-repeat: the repeat animation replays", FINISHED_JS,
                [node_id, repeat])
     after = animation_state(page, node_id, mount)
@@ -405,308 +466,256 @@ def check_mixed_repeat(browser, url):
     require(decreases(page, node_id, mount) == 0,
             "mixed-repeat: the mount animation never went backwards",
             decreases(page, node_id, mount))
-    page.close()
+    context.close()
 
 
 def check_mixed_once(browser, url):
     """A finished once animation stays finished when its sibling replays."""
     node_id, repeat, once = "mixed-once", "op-mixed-once-0", "op-mixed-once-1"
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, "mixed-once: the script ran", SCRIPT_RAN_JS)
+    context, page = open_page(browser, url, "mixed-once")
+    wait_for_script(page, "mixed-once")
     scroll_to(page, 3400)
-    wait_until(page, "mixed-once: enters", IN_VIEW_JS, [node_id])
     for name in (repeat, once):
-        wait_until(page, f"mixed-once: {name} finishes", FINISHED_JS,
-                   [node_id, name])
+        wait_until(page, f"mixed-once: {name} finishes", FINISHED_JS, [node_id, name])
     page.evaluate(MONITOR_JS, [node_id, once])
     require(animation_state(page, node_id, once)["time"] >= 300,
             "mixed-once: both animations played in full",
             animation_state(page, node_id, once))
 
     scroll_to(page, 0)
-    wait_until(page, "mixed-once: leaves", OUT_OF_VIEW_JS, [node_id])
-    wait_until(page, "mixed-once: the repeat animation is reset", AT_START_JS,
+    wait_until(page, "mixed-once: the repeat animation is rewound", AT_START_JS,
                [node_id, repeat])
     held = page.evaluate(STATE_JS, node_id)
     require(held["opacity"] == 0,
-            "mixed-once: the repeat animation is back at opacity 0 off-screen",
-            held)
+            "mixed-once: the repeat animation is back at opacity 0 off-screen", held)
     require(animation_state(page, node_id, once)["time"] >= 300,
-            "mixed-once: the once animation is not reset off-screen",
+            "mixed-once: the once animation is not rewound off-screen",
             animation_state(page, node_id, once))
 
-    # The reset animation is paused at 0, so its `finished` promise is pending
-    # until a real replay runs it to the end.
-    page.evaluate("""([id, name]) => {
-      const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-      const found = element.getAnimations().find((a) => a.animationName === name);
-      window.__replayed = false;
-      found.finished.then(() => { window.__replayed = true; });
-    }""", [node_id, repeat])
+    wait_replayed = replay_to_the_end(page, node_id, repeat, "mixed-once")
     scroll_to(page, 3400)
-    wait_until(page, "mixed-once: re-enters", IN_VIEW_JS, [node_id])
-    wait_until(page, "mixed-once: the repeat animation replays to its end",
-               "() => window.__replayed === true")
+    wait_replayed()
     now = page.evaluate(STATE_JS, node_id)
-    require(now["opacity"] == 1,
-            "mixed-once: the repeat animation replays to opacity 1", now)
+    require(now["opacity"] == 1, "mixed-once: the repeat animation replays to opacity 1", now)
     require(animation_state(page, node_id, once)["time"] >= 300
             and decreases(page, node_id, once) == 0,
             "mixed-once: the once animation stays finished after re-entry",
             animation_state(page, node_id, once))
-    page.close()
+    context.close()
 
 
 def check_slide(browser, url, node_id, scroll, expected_left):
     """A node whose first keyframe is off-screen still starts and ends in place."""
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, f"{node_id}: the script ran", SCRIPT_RAN_JS)
-    held = page.evaluate(STATE_JS, node_id)
-    require(not held["inView"], f"{node_id}: waits before it is scrolled to", held)
+    context, page = open_page(browser, url, node_id)
+    wait_for_script(page, node_id)
+    held = animation_state(page, node_id, first_animation(node_id))
+    require(held["state"] == "paused" and held["time"] == 0,
+            f"{node_id}: waits before it is scrolled to", held)
     scroll_to(page, scroll)
-    wait_until(page, f"{node_id}: enters", IN_VIEW_JS, [node_id])
-    wait_until(page, f"{node_id}: finishes", FINISHED_JS,
-               [node_id, f"op-{node_id}-0"])
+    wait_until(page, f"{node_id}: plays to its end", FINISHED_JS,
+               [node_id, first_animation(node_id)])
     rect = page.evaluate(RECT_JS, node_id)
-    require(abs(rect["left"] - expected_left) < 1 and rect["translate"] in ("0px", "none"),
+    require(abs(rect["left"] - expected_left) < 1
+            and rect["transform"] in ("none", "matrix(1, 0, 0, 1, 0, 0)"),
             f"{node_id}: ends at its final pose", rect)
     # Finished, the node has no transform left, so its box is the probe's box.
     boxes = page.evaluate(PROBE_JS, node_id)
     require(boxes["isProbe"] and all(
                 abs(a - b) < 1 for a, b in zip(boxes["probe"], boxes["element"])),
             f"{node_id}: the probe has the node's untransformed box", boxes)
-    page.close()
+    context.close()
 
 
 def check_tall(browser, url):
     """A node far taller than the window starts once 10% of the window shows it."""
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, "tall: the script ran", SCRIPT_RAN_JS)
+    context, page = open_page(browser, url, "tall")
+    wait_for_script(page, "tall")
     scroll_to(page, TALL_BARELY_SCROLL)
     page.evaluate(TWO_FRAMES_JS)
-    barely = page.evaluate(STATE_JS, "tall")
-    require(not barely["inView"] and barely["opacity"] == 0,
+    barely = animation_state(page, "tall", first_animation("tall"))
+    require(barely["state"] == "paused" and barely["time"] == 0,
             "tall: 30 px (5% of the window) is not enough", barely)
     scroll_to(page, TALL_SCROLL)
-    wait_until(page, "tall: enters with 100 px visible", IN_VIEW_JS, ["tall"])
-    wait_until(page, "tall: finishes", FINISHED_JS, ["tall", "op-tall-0"])
+    wait_until(page, "tall: starts with 100 px visible and plays to its end", FINISHED_JS,
+               ["tall", first_animation("tall")])
     now = page.evaluate(STATE_JS, "tall")
     require(now["opacity"] == 1, "tall: ends at opacity 1", now)
-    page.close()
-
-
-FOCUS_CLASSES_JS = """(id) => {
-  const classes = document.querySelector(`[data-op-motion-node="${id}"]`).classList;
-  return {
-    inView: classes.contains('op-in-view'),
-    focus: classes.contains('op-in-view-focus'),
-  };
-}"""
-FOCUSED_JS = """([id]) => document.querySelector(
-  `[data-op-motion-node="${id}"]`).classList.contains('op-in-view-focus')"""
-ANIMATION_DELAY_JS = """(id) => getComputedStyle(
-  document.querySelector(`[data-op-motion-node="${id}"]`)).animationDelay"""
-FOCUS_JS = """(id) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  element.tabIndex = 0;
-  element.focus({ preventScroll: true });
-  return document.activeElement === element;
-}"""
-RUNNING_JS = """([id, name]) => {
-  const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-  return element.getAnimations().some((a) => a.animationName === name
-    && (a.playState === 'running' || a.playState === 'finished'));
-}"""
+    context.close()
 
 
 def check_focus(browser, url):
-    """Focus reveals a delayed inView node at once, without its delay."""
-    node_id = "focus-delayed"
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, "focus: the script ran", SCRIPT_RAN_JS)
-    # The first observer callback reports every node at once; focusing before
-    # it could let that callback undo the reveal.
-    wait_until(page, "focus: the first observer callback arrived", IN_VIEW_JS, ["visible"])
-    before = page.evaluate(FOCUS_CLASSES_JS, node_id)
-    require(not before["inView"] and not before["focus"],
-            "focus: focus-delayed does not start before focus", before)
-    delay = page.evaluate(ANIMATION_DELAY_JS, node_id)
-    require(delay.split(",")[0].strip() == "2s",
-            "focus: focus-delayed carries its 2 s delay before focus", delay)
+    """Focus plays a delayed inView node at once, without its delay."""
+    node_id, name = "focus-delayed", first_animation("focus-delayed")
+    context, page = open_page(browser, url, "focus")
+    wait_for_script(page, "focus")
+    before = animation_state(page, node_id, name)
+    require(before["state"] == "paused" and before["time"] == 0
+            and before["delay"] == FOCUS_DELAY_MS,
+            "focus: focus-delayed waits with its 2 s delay before focus", before)
     require(page.evaluate(FOCUS_JS, node_id), "focus: the node took keyboard focus")
-    wait_until(page, "focus: focus reveals the node", FOCUSED_JS, [node_id])
-    delay = page.evaluate(ANIMATION_DELAY_JS, node_id)
-    require(delay.split(",")[0].strip() == "0s",
-            "focus: focus drops the delay of a delayed node", delay)
-    wait_until(page, "focus: the animation runs", RUNNING_JS,
-               [node_id, f"op-{node_id}-0"])
-    now = page.evaluate(FOCUS_CLASSES_JS, node_id)
-    require(now["inView"] and now["focus"],
-            "focus: focus reveals a delayed inView node at once", now)
-    page.close()
+    wait_until(page, "focus: focus drops the delay", DELAY_IS_JS, [node_id, name, 0])
+    wait_until(page, "focus: the animation plays", STARTED_JS, [node_id, name])
+    wait_until(page, "focus: the animation finishes well before the 2 s delay", FINISHED_JS,
+               [node_id, name])
+    require(page.evaluate(STATE_JS, node_id)["opacity"] == 1,
+            "focus: the focused node is visible", page.evaluate(STATE_JS, node_id))
+    context.close()
 
 
 def check_focus_ancestor(browser, url):
-    """Focus on a nested inView node also reveals its animated ancestor."""
+    """Focus on a nested inView node also plays its animated ancestor."""
     outer, inner = "focus-outer", "focus-inner"
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, "focus ancestor: the script ran", SCRIPT_RAN_JS)
-    wait_until(page, "focus ancestor: the first observer callback arrived",
-               IN_VIEW_JS, ["visible"])
+    context, page = open_page(browser, url, "focus ancestor")
+    wait_for_script(page, "focus ancestor")
     nested = page.evaluate(
         """([outer, inner]) => document.querySelector(
           `[data-op-motion-node="${outer}"]`).contains(document.querySelector(
           `[data-op-motion-node="${inner}"]`))""", [outer, inner])
     require(nested, "focus ancestor: the inner node sits inside the outer one")
     for name in (outer, inner):
-        before = page.evaluate(FOCUS_CLASSES_JS, name)
-        require(not before["inView"] and not before["focus"],
-                f"focus ancestor: {name} does not start before focus", before)
-    require(page.evaluate(FOCUS_JS, inner),
-            "focus ancestor: the inner node took keyboard focus")
+        before = animation_state(page, name, first_animation(name))
+        require(before["state"] == "paused" and before["time"] == 0,
+                f"focus ancestor: {name} waits before focus", before)
+    require(page.evaluate(FOCUS_JS, inner), "focus ancestor: the inner node took focus")
     for name in (inner, outer):
-        wait_until(page, f"focus ancestor: focus reveals {name}", FOCUSED_JS, [name])
-        now = page.evaluate(FOCUS_CLASSES_JS, name)
-        require(now["inView"] and now["focus"],
-                f"focus ancestor: {name} carries both reveal classes", now)
-        delay = page.evaluate(ANIMATION_DELAY_JS, name)
-        require(delay.split(",")[0].strip() == "0s",
-                f"focus ancestor: {name} lost its delay", delay)
-    page.close()
-
-
-UNFOCUSED_JS = """([id]) => !document.querySelector(
-  `[data-op-motion-node="${id}"]`).classList.contains('op-in-view-focus')"""
-BLUR_JS = """() => document.activeElement.blur()"""
+        wait_until(page, f"focus ancestor: {name} loses its delay", DELAY_IS_JS,
+                   [name, first_animation(name), 0])
+        wait_until(page, f"focus ancestor: {name} plays to its end", FINISHED_JS,
+                   [name, first_animation(name)])
+        require(page.evaluate(STATE_JS, name)["opacity"] == 1,
+                f"focus ancestor: {name} is visible", page.evaluate(STATE_JS, name))
+    context.close()
 
 
 def check_focus_release(browser, url):
-    """A focused repeating node stays revealed; an unfocused one is released."""
-    node_id, name = "focus-repeat", "op-focus-repeat-0"
-    page = browser.new_page(viewport={"width": 800, "height": 600})
-    page.goto(url)
-    wait_until(page, "focus release: the script ran", SCRIPT_RAN_JS)
-    wait_until(page, "focus release: the first observer callback arrived",
-               IN_VIEW_JS, ["visible"])
-    require(page.evaluate(FOCUS_JS, node_id),
-            "focus release: the node took keyboard focus")
-    wait_until(page, "focus release: focus reveals the node", FOCUSED_JS, [node_id])
+    """A focused repeating node stays played; an unfocused one is rewound."""
+    node_id, name = "focus-repeat", first_animation("focus-repeat")
+    context, page = open_page(browser, url, "focus release")
+    wait_for_script(page, "focus release")
+    require(page.evaluate(FOCUS_JS, node_id), "focus release: the node took keyboard focus")
+    wait_until(page, "focus release: focus starts the node", STARTED_JS, [node_id, name])
     scroll_to(page, FOCUS_REPEAT_SCROLL)
-    wait_until(page, "focus release: the node plays to its end", FINISHED_JS,
-               [node_id, name])
+    wait_until(page, "focus release: the node plays to its end", FINISHED_JS, [node_id, name])
 
-    # (ii) Only 5% of the node's height is visible, below the 10% threshold:
-    # the observer reports it as left, but a focused node must not fade back.
+    # (ii) Only 5% of the node is visible, below the 10% threshold: the
+    # observer reports it as left, but a focused node must not be rewound.
     scroll_to(page, FOCUS_REPEAT_PARTLY_SCROLL)
     for round_number in range(3):
         page.evaluate(TWO_FRAMES_JS)
         sample = page.evaluate(STATE_JS, node_id)
-        require(sample["opacity"] == 1 and sample["inView"],
-                f"focus release: a partly visible focused node keeps opacity 1 "
-                f"(sample {round_number + 1})", sample)
+        played = animation_state(page, node_id, name)
+        require(sample["opacity"] == 1 and played["state"] == "finished",
+                f"focus release: a partly visible focused node stays played "
+                f"(sample {round_number + 1})", {"look": sample, "animation": played})
 
-    # (i) Out of view with focus inside: not hidden, not reset, not replayed.
+    # (i) Out of view with focus inside: not rewound, not replayed.
     scroll_to(page, 0)
     for round_number in range(3):
         page.evaluate(TWO_FRAMES_JS)
-        held = page.evaluate(FOCUS_CLASSES_JS, node_id)
         played = animation_state(page, node_id, name)
-        require(held["inView"] and held["focus"]
-                and played["state"] == "finished" and played["time"] >= 300,
-                f"focus release: a focused node out of view keeps its classes and "
-                f"its finished animation (sample {round_number + 1})",
-                {"classes": held, "animation": played})
+        require(played["state"] == "finished" and played["time"] >= 300
+                and played["delay"] == 0,
+                f"focus release: a focused node out of view keeps its finished "
+                f"animation (sample {round_number + 1})", played)
 
     # (iii) Focus leaves while the node is off-screen. Known limitation: the
-    # next re-entry does not replay and the node keeps its reveal ...
+    # next re-entry does not replay (the node is still marked as played) ...
     page.evaluate(BLUR_JS)
     scroll_to(page, FOCUS_REPEAT_SCROLL)
     page.evaluate(TWO_FRAMES_JS)
-    kept = page.evaluate(FOCUS_CLASSES_JS, node_id)
     played = animation_state(page, node_id, name)
-    require(kept["focus"] and played["state"] == "finished",
+    require(played["state"] == "finished",
             "focus release: the first re-entry after an off-screen blur does not replay",
-            {"classes": kept, "animation": played})
-    # ... and the leave after that releases the class and resets the animation.
+            played)
+    # ... and the leave after that rewinds the animation and restores its delay.
     scroll_to(page, 0)
-    wait_until(page, "focus release: the node leaves again", OUT_OF_VIEW_JS, [node_id])
-    wait_until(page, "focus release: leaving without focus drops the reveal",
-               UNFOCUSED_JS, [node_id])
-    wait_until(page, "focus release: the animation is back at its start",
+    wait_until(page, "focus release: leaving without focus rewinds the animation",
                AT_START_JS, [node_id, name])
-    delay = page.evaluate(ANIMATION_DELAY_JS, node_id)
-    require(delay.split(",")[0].strip() == "2s",
-            "focus release: the original delay is back after leaving", delay)
+    wait_until(page, "focus release: the original delay is back", DELAY_IS_JS,
+               [node_id, name, FOCUS_DELAY_MS])
 
-    page.evaluate("""([id, name]) => {
-      const element = document.querySelector(`[data-op-motion-node="${id}"]`);
-      const found = element.getAnimations().find((a) => a.animationName === name);
-      window.__replayed = false;
-      found.finished.then(() => { window.__replayed = true; });
-    }""", [node_id, name])
+    wait_replayed = replay_to_the_end(page, node_id, name, "focus release")
     scroll_to(page, FOCUS_REPEAT_SCROLL)
-    wait_until(page, "focus release: the node re-enters again", IN_VIEW_JS, [node_id])
-    wait_until(page, "focus release: the animation replays to its end",
-               "() => window.__replayed === true")
+    wait_replayed()
     played = animation_state(page, node_id, name)
     require(played["time"] >= FOCUS_DELAY_MS + 300,
             "focus release: the replay waited for the original delay", played)
-    page.close()
-
-
-def check_focus_reduced_motion(browser, url):
-    """With reduced motion, keyboard focus starts no animation."""
-    node_id = "focus-delayed"
-    context = browser.new_context(reduced_motion="reduce",
-                                  viewport={"width": 800, "height": 600})
-    page = context.new_page()
-    page.goto(url)
-    wait_until(page, "focus reduced motion: the script ran", SCRIPT_RAN_JS)
-    wait_until(page, "focus reduced motion: the first observer callback arrived",
-               IN_VIEW_JS, ["visible"])
-    require(page.evaluate(FOCUS_JS, node_id),
-            "focus reduced motion: the node took keyboard focus")
-    wait_until(page, "focus reduced motion: focus reaches the node", FOCUSED_JS, [node_id])
-    now = page.evaluate(STATE_JS, node_id)
-    running = page.evaluate(
-        """(id) => document.querySelector(`[data-op-motion-node="${id}"]`)
-          .getAnimations().filter((a) => a.playState === 'running').length""", node_id)
-    require(now["animationName"] == "none" and running == 0,
-            "focus reduced motion: focus starts no animation", {"state": now, "running": running})
     context.close()
 
 
 def check_without_javascript(browser, url):
+    """The <noscript> rule plays every in-view animation; no node stays hidden."""
     context = browser.new_context(java_script_enabled=False,
                                   viewport={"width": 800, "height": 600})
     page = context.new_page()
     page.goto(url, wait_until="load")
     # Playwright can still evaluate in a page whose own scripts are disabled;
-    # the marker class proves the exported script did not run.
-    marked = page.evaluate(
-        "document.documentElement.classList.contains('op-in-view-js')")
-    require(not marked, "no JavaScript: the exported script did not run")
-    now = states(page)
+    # the missing probes prove the exported script did not run.
+    require(not page.evaluate(SCRIPT_RAN_JS), "no JavaScript: the exported script did not run")
     for name in NODES:
-        require(now[name]["opacity"] == 1 and not now[name]["inView"],
-                f"no JavaScript: {name} shows its authored opacity", now[name])
+        poll_until(page, f"no JavaScript: {name} plays to its end", FINISHED_JS,
+                   [name, first_animation(name)])
+        look = page.evaluate(STATE_JS, name)
+        require(look["opacity"] == 1, f"no JavaScript: {name} ends visible", look)
     context.close()
 
 
-def check_reduced_motion(browser, url):
-    context = browser.new_context(reduced_motion="reduce",
+def check_reduced_motion(browser, url, java_script):
+    """Reduced motion: every node is at its final state, with zero-length animations."""
+    label = "reduced motion" + ("" if java_script else ", no JavaScript")
+    context = browser.new_context(reduced_motion="reduce", java_script_enabled=java_script,
                                   viewport={"width": 800, "height": 600})
     page = context.new_page()
     page.goto(url, wait_until="load")
-    now = states(page)
+    if java_script:
+        wait_for_script(page, label)
+    # Also the far nodes, which were never scrolled to: paused on their first
+    # keyframe, but zero-length, so already at the end.
+    waiter = wait_until if java_script else poll_until
     for name in NODES:
-        require(now[name]["opacity"] == 1 and now[name]["animationName"] == "none",
-                f"reduced motion: {name} is static at opacity 1", now[name])
+        waiter(page, f"{label}: {name} reaches opacity 1",
+               """(id) => parseFloat(getComputedStyle(document.querySelector(
+                  `[data-op-motion-node="${id}"]`)).opacity) === 1""", name)
+        look = page.evaluate(STATE_JS, name)
+        require(look["opacity"] == 1 and look["duration"] == "0s",
+                f"{label}: {name} is at its final state with a zero-length animation", look)
+    context.close()
+
+
+def check_focus_reduced_motion(browser, url):
+    """With reduced motion, keyboard focus leaves the node final and starts no real animation."""
+    node_id = "focus-delayed"
+    context, page = open_page(browser, url, "focus reduced motion", reduced_motion="reduce")
+    wait_for_script(page, "focus reduced motion")
+    before = page.evaluate(STATE_JS, node_id)
+    require(before["opacity"] == 1 and before["duration"] == "0s",
+            "focus reduced motion: the node is final before focus", before)
+    require(page.evaluate(FOCUS_JS, node_id), "focus reduced motion: the node took focus")
+    wait_until(page, "focus reduced motion: focus starts the (zero-length) animation",
+               FINISHED_JS, [node_id, first_animation(node_id)])
+    now = page.evaluate(STATE_JS, node_id)
+    running = page.evaluate(RUNNING_COUNT_JS, node_id)
+    require(now["opacity"] == 1 and now["duration"] == "0s" and running == 0,
+            "focus reduced motion: focus leaves the node final, nothing runs",
+            {"look": now, "running": running})
+    context.close()
+
+
+def check_motion_css(browser, url):
+    """Plain CSS mapping: authored rotation survives a translate; transitions are valid CSS."""
+    context, page = open_page(browser, url, "motion css")
+    wait_until(page, "motion css: the translate animation finishes", FINISHED_JS,
+               ["rotated", first_animation("rotated")])
+    matrix = page.evaluate(COMPUTED_JS, ["rotated", "transform"])
+    values = [float(part) for part in matrix.removeprefix("matrix(").removesuffix(")").split(",")]
+    angle = math.degrees(math.atan2(values[1], values[0]))
+    require(abs(angle - 30) < 0.01,
+            "motion css: the authored 30 degree rotation survives the translate animation",
+            matrix)
+    transition = page.evaluate(COMPUTED_JS, ["rotated", "transitionProperty"])
+    require(transition == "opacity, background-color, transform",
+            "motion css: a multi-property transition is valid CSS, one entry per property",
+            transition)
     context.close()
 
 
@@ -737,7 +746,9 @@ def main():
                 check_focus_release(browser, url)
                 check_focus_reduced_motion(browser, url)
                 check_without_javascript(browser, url)
-                check_reduced_motion(browser, url)
+                check_reduced_motion(browser, url, java_script=True)
+                check_reduced_motion(browser, url, java_script=False)
+                check_motion_css(browser, url)
                 browser.close()
         finally:
             server.shutdown()

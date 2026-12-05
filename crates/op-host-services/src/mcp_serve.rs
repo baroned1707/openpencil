@@ -16,7 +16,6 @@ use std::time::Instant;
 
 use crate::brand_extract::brand_extract_snapshot;
 use crate::import_html_url::import_html_url_snapshot;
-use op_chat_agent::design_agent_tools::IconNameSnapshot;
 use op_editor_core::{EditorCommand, EditorState};
 use op_mcp::import_html_tool::import_html_snapshot;
 use op_mcp::import_snapshot_tool::import_web_snapshot_tool;
@@ -191,17 +190,17 @@ fn process_message_with_auto_finalize(
     // the tool name is accepted (shared signature with the live-MCP path)
     // and deliberately ignored here.
     let mut response =
-        process_message_with_applier_profiled(state, line, profile, |_, state, cmd| {
-            let icon_names_before = IconNameSnapshot::capture(state);
+        process_message_with_applier_profiled(state, line, profile, |tool, state, cmd| {
             // `EditorState::apply` runs the pre-validate-then-mutate
             // discipline; `false` means the command rejected and the
             // document was NOT changed.
+            let repair_baseline = WriteRepairBaseline::capture(tool, state);
             if !state.apply(cmd.clone()) {
                 apply_rejected = true;
                 return false;
             }
             if !annotation_only {
-                run_write_repairs_after_apply(state, &icon_names_before);
+                run_write_repairs_with_baseline(state, &repair_baseline);
             }
             // The change stays in memory when the disk refuses it.
             if let Err(refusal) = headless_disk::save(state, path) {
@@ -212,7 +211,7 @@ fn process_message_with_auto_finalize(
                 if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
                     auto_finalize.note_scoped_annotation(state.document_revision());
                 }
-            } else {
+            } else if auto_finalize::arms_auto_finalize(tool) {
                 if let Some(auto_finalize) = auto_finalize.as_deref_mut() {
                     auto_finalize.note_write(Instant::now());
                 }
@@ -704,7 +703,9 @@ mod wire;
 mod write_diagnostics;
 mod write_repairs;
 pub use wire::*;
-pub(crate) use write_repairs::run_write_repairs_after_apply;
+pub(crate) use write_repairs::{
+    run_write_repairs_after_apply, run_write_repairs_with_baseline, WriteRepairBaseline,
+};
 
 mod doc_sync;
 pub use doc_sync::*;
@@ -727,7 +728,9 @@ pub(crate) mod screenshot_tool;
 
 pub(crate) mod export_tool;
 
+mod audio_tools;
 pub(crate) mod export_item_tool;
+pub(crate) mod motion_render_tools;
 use export_item_tool::export_item_snapshot;
 pub(crate) mod export_deck_tool;
 use export_deck_tool::export_deck_snapshot;

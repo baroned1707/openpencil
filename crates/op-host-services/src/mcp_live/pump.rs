@@ -347,11 +347,11 @@ impl McpLiveServer {
         // "generation").
         let ids_before = (tool_name == "batch_design")
             .then(|| crate::design_agent_tools::collect_active_node_ids(state));
-        let icon_names_before = op_chat_agent::design_agent_tools::IconNameSnapshot::capture(state);
+        let write_baseline = crate::mcp_serve::WriteRepairBaseline::capture(&tool_name, state);
         let applied = state.apply(cmd.clone());
         if applied {
             let write_repairs =
-                crate::mcp_serve::run_write_repairs_after_apply(state, &icon_names_before);
+                crate::mcp_serve::run_write_repairs_with_baseline(state, &write_baseline);
             if let Some(ids_before) = ids_before {
                 self.register_mcp_generation(&ids_before, state);
             }

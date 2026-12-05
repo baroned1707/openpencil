@@ -6,7 +6,7 @@ use super::{
     MAX_TICK_MS,
 };
 use op_editor_core::editor_ui_state::PreviewTransportMode;
-use op_editor_core::motion_timeline_projection::project;
+use op_editor_core::preview_timeline_projection::project;
 use op_editor_core::walkers::find_node;
 use op_editor_core::{EditorState, NodeId};
 use op_preview_core::{PreviewEnterError, PreviewSession};

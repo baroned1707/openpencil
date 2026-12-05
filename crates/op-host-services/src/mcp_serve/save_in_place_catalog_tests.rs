@@ -13,7 +13,7 @@ use op_editor_core::EditorState;
 /// still has 144 static tools (+ the 37 kit tools) and the lean one six.
 #[test]
 fn tool_catalog_count_unchanged() {
-    assert_eq!(TOOL_SCHEMAS.len(), 144);
+    assert_eq!(TOOL_SCHEMAS.len(), 162);
     assert_eq!(LEAN_TOOLS.len(), 6);
     assert!(!LEAN_TOOLS.contains(&"save_document"));
     let state = EditorState::new();
@@ -25,7 +25,7 @@ fn tool_catalog_count_unchanged() {
     ))
     .expect("tools/list JSON");
     let tools = listed["result"]["tools"].as_array().expect("tools");
-    assert_eq!(tools.len(), 144 + 37);
+    assert_eq!(tools.len(), 162 + 37);
     assert_eq!(
         tools
             .iter()
