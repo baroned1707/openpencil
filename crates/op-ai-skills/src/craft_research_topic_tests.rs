@@ -116,6 +116,9 @@ fn the_research_skill_names_its_page_tools_and_stays_inside_its_budget() {
         "do NOT build a Research frame on the design page",
         "Describe, do not reproduce",
         "image node with an empty `src`",
+        // A 320-430 px top-level frame is reshaped into a phone screen.
+        "440 px wide or more",
+        "adds a Status Bar and sets its height to 812",
     ] {
         assert!(text.contains(needle), "skill text lacks {needle}");
     }

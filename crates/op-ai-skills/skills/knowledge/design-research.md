@@ -32,7 +32,7 @@ The board is text frames only. Put it on its own page, in this order:
 4. `set_active_page` with `index` N (a string) at once, so the design page stays the active one.
 5. Build the board with `batch_design` using `pageId=<Research page id>` and `I()` calls (`nodes_json` cannot write text). `add_page` creates a default empty 1200x800 `Frame`: delete it or reuse it as the Conclusion frame, so no empty frame remains.
 6. Check it with `snapshot_layout` and `pageId`. `get_screenshot` has no `pageId` and cannot render another page; to look, make the Research page active, then switch back.
-Only top-level frames, no loose nodes; every frame has a ground colour behind its text. A reference is a frame with text children, not a node type of its own.
+Only top-level frames, no loose nodes; every frame has a ground colour behind its text. Make every top-level frame 440 px wide or more: the editor treats a top-level frame 320 to 430 px wide as a phone screen and, on any write while its page is active (switching to the page counts), adds a Status Bar and sets its height to 812. A reference is a frame with text children, not a node type of its own.
 - Conclusion: one sentence a reader meets first, such as "Only one rival lets a customer finish without talking to sales".
 - Competitors: the user's product in the centre, 3 to 5 references around it. Each is a frame with text carrying name, URL, date, one line on why it matters and a short description of what its screen shows (layout, main actions, wording in your own words).
 - Task lanes: one parallel lane per reference for the same customer task, describing in words the steps where the flows differ and the cost of the difference.
