@@ -436,8 +436,8 @@ pub mod test_support {
 }
 
 #[cfg(test)]
+mod chosen_scale_tests;
+#[cfg(test)]
 mod svg_icon_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod chosen_scale_tests;

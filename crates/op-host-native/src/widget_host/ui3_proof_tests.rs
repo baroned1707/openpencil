@@ -14,6 +14,8 @@ mod home;
 mod icons;
 #[path = "ui3_proof_images_tests.rs"]
 mod images;
+#[path = "ui3_proof_info_bar_tests.rs"]
+mod info_bar;
 #[path = "ui3_proof_menus_tests.rs"]
 mod menus;
 #[path = "ui3_proof_open_marks_tests.rs"]
@@ -22,8 +24,6 @@ mod open_marks;
 mod open_project;
 #[path = "ui3_proof_open_project_actions_tests.rs"]
 mod open_project_actions;
-#[path = "ui3_proof_info_bar_tests.rs"]
-mod info_bar;
 #[path = "ui3_proof_panels_tests.rs"]
 mod panels;
 #[path = "ui3_proof_projects_tests.rs"]

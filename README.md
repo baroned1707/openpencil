@@ -126,7 +126,7 @@ The bundle script signs ad hoc unless `MACOS_SIGN_IDENTITY` is set. Read the hea
 | `vendor/` | `jian` (UI toolkit), `casement` (winit fork), `agent` (agent runtime), `anthropic-agent-sdk` |
 | `scripts/`, `tools/` | Build, bundle, install and check scripts |
 | `packaging/` | Desktop, mobile and shared packaging files and third-party notices |
-| `RELEASE_NOTES/` | Release notes inherited from upstream up to v0.8.5 |
+| `RELEASE_NOTES/` | Release notes inherited from upstream, frozen at the fork point |
 
 Coding conventions and the commit format are in [`CLAUDE.md`](./CLAUDE.md).
 

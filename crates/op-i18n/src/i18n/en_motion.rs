@@ -71,7 +71,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.title" => "Keyframe {{index}} of {{count}}",
         "motion.keyframe.addProperty" => "+ Add property",
         "settings.system.agentSwarm" => "Cursor swarm",
-        "settings.system.agentSwarmDesc" => "Agent cursors and skeleton placeholders while a design generates.",
+        "settings.system.agentSwarmDesc" => {
+            "Agent cursors and skeleton placeholders while a design generates."
+        }
         _ => return None,
     })
 }

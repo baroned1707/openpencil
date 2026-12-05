@@ -26,12 +26,12 @@ mod de_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod de_motion;
+mod de_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod de_git;
+mod de_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -39,8 +39,8 @@ mod de_git;
 mod de_panel;
 mod en;
 mod en_collab;
-mod en_motion;
 mod en_git;
+mod en_motion;
 mod en_panel;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
@@ -56,12 +56,12 @@ mod es_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod es_motion;
+mod es_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod es_git;
+mod es_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -81,12 +81,12 @@ mod fr_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod fr_motion;
+mod fr_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod fr_git;
+mod fr_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -106,12 +106,12 @@ mod hi_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod hi_motion;
+mod hi_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod hi_git;
+mod hi_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -131,12 +131,12 @@ mod id_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod id_motion;
+mod id_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod id_git;
+mod id_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -156,12 +156,12 @@ mod ja_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod ja_motion;
+mod ja_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod ja_git;
+mod ja_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -181,12 +181,12 @@ mod ko_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod ko_motion;
+mod ko_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod ko_git;
+mod ko_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -206,12 +206,12 @@ mod pt_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod pt_motion;
+mod pt_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod pt_git;
+mod pt_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -231,12 +231,12 @@ mod ru_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod ru_motion;
+mod ru_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod ru_git;
+mod ru_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -256,12 +256,12 @@ mod th_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod th_motion;
+mod th_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod th_git;
+mod th_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -281,12 +281,12 @@ mod tr_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod tr_motion;
+mod tr_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod tr_git;
+mod tr_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -306,12 +306,12 @@ mod vi_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod vi_motion;
+mod vi_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod vi_git;
+mod vi_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
@@ -319,8 +319,8 @@ mod vi_git;
 mod vi_panel;
 mod zh_cn;
 mod zh_cn_collab;
-mod zh_cn_motion;
 mod zh_cn_git;
+mod zh_cn_motion;
 mod zh_cn_panel;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
@@ -336,12 +336,12 @@ mod zh_tw_collab;
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod zh_tw_motion;
+mod zh_tw_git;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test
 ))]
-mod zh_tw_git;
+mod zh_tw_motion;
 #[cfg(any(
     not(all(target_arch = "wasm32", feature = "runtime-locale-catalog")),
     test

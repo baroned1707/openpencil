@@ -42,12 +42,16 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "audio.neural" => "自然な音声（オンライン）",
         "audio.busy" => "音声を準備中…",
         "audio.title" => "ナレーション",
-        "audio.selectText" => "読み上げるテキストレイヤーを選択してから、自動ナレーションを選んでください。",
+        "audio.selectText" => {
+            "読み上げるテキストレイヤーを選択してから、自動ナレーションを選んでください。"
+        }
         "motion.timeline.pickId" => "モーション ID を選択",
         "motion.keyframe.title" => "キーフレーム {{index}}/{{count}}",
         "motion.keyframe.addProperty" => "+ プロパティを追加",
         "settings.system.agentSwarm" => "カーソルスウォーム",
-        "settings.system.agentSwarmDesc" => "デザイン生成中にエージェントカーソルとスケルトンを表示します。",
+        "settings.system.agentSwarmDesc" => {
+            "デザイン生成中にエージェントカーソルとスケルトンを表示します。"
+        }
         _ => return None,
     })
 }

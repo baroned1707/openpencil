@@ -26,12 +26,16 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "audio.neural" => "Suara alami (online)",
         "audio.busy" => "Menyiapkan audio…",
         "audio.title" => "Sulih suara",
-        "audio.selectText" => "Pilih lapisan teks yang akan dinarasikan, lalu pilih Sulih suara otomatis.",
+        "audio.selectText" => {
+            "Pilih lapisan teks yang akan dinarasikan, lalu pilih Sulih suara otomatis."
+        }
         "motion.timeline.pickId" => "Pilih ID gerak",
         "motion.keyframe.title" => "Keyframe {{index}} dari {{count}}",
         "motion.keyframe.addProperty" => "+ Tambah properti",
         "settings.system.agentSwarm" => "Kawanan kursor",
-        "settings.system.agentSwarmDesc" => "Kursor agen dan placeholder kerangka saat desain dibuat.",
+        "settings.system.agentSwarmDesc" => {
+            "Kursor agen dan placeholder kerangka saat desain dibuat."
+        }
         _ => return None,
     })
 }

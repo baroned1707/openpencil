@@ -39,6 +39,12 @@ confidence-threshold = 0.93
 [advisories]
 yanked = "deny"
 ignore = [
+  # curve25519-dalek 4.1.3 (RUSTSEC-2026-0620): wrong scalar multiplication,
+  # but only on the AVX-512 backend, which for 4.0.0-4.1.3 needs a NIGHTLY
+  # compiler plus a CPU with avx512ifma/avx512vl. This workspace builds on
+  # stable 1.94, so the backend is never compiled in. No 4.x patch exists yet;
+  # drop this entry once a fixed release is available.
+  "RUSTSEC-2026-0620",
   # async-openai 0.36.x still depends on backoff 0.4.x, and RustSec
   # reports no safe upgrade path yet. Keep this narrow to the advisory
   # until async-openai moves to a maintained retry crate.

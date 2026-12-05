@@ -6,7 +6,7 @@
 //! thread; workers only fetch and check bytes).
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -258,11 +258,7 @@ impl FontFetcher {
         register: &mut dyn FnMut(&FamilyDownload) -> Result<(), FetchFailure>,
     ) -> Vec<StatusChange> {
         let mut changes = std::mem::take(&mut self.deferred_changes);
-        loop {
-            let finished = match self.receiver.try_recv() {
-                Ok(finished) => finished,
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
-            };
+        while let Ok(finished) = self.receiver.try_recv() {
             self.in_flight = self.in_flight.saturating_sub(1);
             let Finished {
                 key,

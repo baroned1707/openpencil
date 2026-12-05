@@ -151,7 +151,11 @@ pub(crate) fn load_seed(fixture: &Fixture, relative: &str) -> Result<EditorState
 }
 
 /// The JSON a step sends: its `args`, or `{ "script": <file> }`.
-pub(crate) fn step_args(fixture: &Fixture, index: usize, step: &StepFile) -> Result<String, EvalError> {
+pub(crate) fn step_args(
+    fixture: &Fixture,
+    index: usize,
+    step: &StepFile,
+) -> Result<String, EvalError> {
     match (&step.args, &step.script_file) {
         (Some(args), None) => Ok(args.to_string()),
         (None, Some(file)) => {

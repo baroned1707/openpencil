@@ -29,9 +29,9 @@ pub mod message;
 mod messages;
 pub mod models;
 mod session;
+pub mod style_suggestion;
 #[cfg(test)]
 mod tests;
-pub mod style_suggestion;
 pub mod usage;
 
 pub use instance::ChatInstanceId;

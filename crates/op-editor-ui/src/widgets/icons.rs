@@ -791,13 +791,5 @@ use super::icons_data::*;
 pub use super::icons_lookup::lucide_name_for_path_d;
 
 #[cfg(test)]
-mod spinner_tests {
-    use super::loader_rotation_radians;
-
-    #[test]
-    fn loader_rotation_wraps_once_per_second() {
-        assert_eq!(loader_rotation_radians(0), 0.0);
-        assert!((loader_rotation_radians(250) - std::f32::consts::FRAC_PI_2).abs() < 0.0001);
-        assert_eq!(loader_rotation_radians(1_000), 0.0);
-    }
-}
+#[path = "icons_spinner_tests.rs"]
+mod spinner_tests;

@@ -47,7 +47,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.title" => "키프레임 {{index}}/{{count}}",
         "motion.keyframe.addProperty" => "+ 속성 추가",
         "settings.system.agentSwarm" => "커서 스웜",
-        "settings.system.agentSwarmDesc" => "디자인 생성 중 에이전트 커서와 스켈레톤 자리표시자를 표시합니다.",
+        "settings.system.agentSwarmDesc" => {
+            "디자인 생성 중 에이전트 커서와 스켈레톤 자리표시자를 표시합니다."
+        }
         _ => return None,
     })
 }

@@ -139,15 +139,20 @@ fn style_suggestions_follow_the_document_tab() {
     // The chips describe the draft typed in THIS tab of THIS document: they
     // travel with it and never show over another document's composer.
     let mut live = EditorState::starter();
-    live.chat.set_style_suggestions(7, vec![suggestion("Glass")]);
+    live.chat
+        .set_style_suggestions(7, vec![suggestion("Glass")]);
     live.chat.toggle_chosen_style(0);
     live.chat.new_tab();
-    assert!(!live.chat.has_style_suggest_row(), "a second tab starts clean");
+    assert!(
+        !live.chat.has_style_suggest_row(),
+        "a second tab starts clean"
+    );
 
     let mut parked = DocumentScope::from_state(EditorState::starter());
     live.switch_document_scope(&mut parked);
     assert!(!live.chat.has_style_suggest_row(), "document B has no row");
-    live.chat.set_style_suggestions(8, vec![suggestion("Swiss")]);
+    live.chat
+        .set_style_suggestions(8, vec![suggestion("Swiss")]);
 
     live.switch_document_scope(&mut parked);
     assert_eq!(live.chat.tabs()[0].chosen_style, Some(suggestion("Glass")));
@@ -162,7 +167,8 @@ fn suggestions_are_not_persisted() {
     // App-level chat prefs (what settings keep) carry none of the row: a new
     // tab that receives them starts without chips or a choice.
     let mut live = EditorState::starter();
-    live.chat.set_style_suggestions(7, vec![suggestion("Glass")]);
+    live.chat
+        .set_style_suggestions(7, vec![suggestion("Glass")]);
     live.chat.toggle_chosen_style(0);
     let prefs = live.chat.app_prefs();
 
