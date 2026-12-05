@@ -133,7 +133,7 @@ fn create_document_refuses_when_document_already_has_a_file() {
     assert!(response.contains("already saved at"), "{response}");
     assert!(response.contains("save_document"), "{response}");
     assert!(
-        response.contains(&saved.display().to_string()),
+        response.contains(&saved.display().to_string().replace('\\', "\\\\")),
         "{response}"
     );
     assert!(!tree.0.join("designs").exists());

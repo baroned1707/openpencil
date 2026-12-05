@@ -348,6 +348,11 @@ fn filepath_of_an_open_document_is_refused_and_disk_is_untouched() {
             "{spelling} was accepted: {}",
             reply.text()
         );
+        // A `\\?\` verbatim path keeps `.` literally, so on Windows that
+        // spelling is refused as a different path, before the open-file check.
+        if cfg!(windows) && spelling.contains("/./") {
+            continue;
+        }
         assert!(
             reply.text().contains("omit filePath"),
             "{spelling}: {}",

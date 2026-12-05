@@ -727,6 +727,9 @@ mod main_mcp_tests;
 mod main_tests;
 
 #[cfg(test)]
+mod test_rewrite;
+
+#[cfg(test)]
 mod page_paint_identity_tests;
 
 #[cfg(test)]

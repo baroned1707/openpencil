@@ -281,6 +281,7 @@ fn autosave_is_not_stopped_by_a_file_that_was_only_rewritten_with_the_same_bytes
     let replacement = paths[0].with_extension("op.tmp");
     std::fs::copy(&paths[0], &replacement).unwrap();
     std::fs::rename(&replacement, &paths[0]).unwrap();
+    crate::test_rewrite::make_rewrite_visible(&paths[0]);
     assert_ne!(DiskFingerprint::capture(&paths[0]).unwrap(), before);
 
     run.finish();

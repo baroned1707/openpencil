@@ -542,7 +542,9 @@ mod tests {
         assert_eq!(state.editor_ui.theme_mode, op_editor_core::ThemeMode::Light);
         assert_eq!(state.editor_ui.mobile_sheet, None);
         assert!(!state.is_dirty());
-        assert_eq!(host.document_epoch(), initial_epoch.wrapping_add(1));
+        // The epoch comes from a process-wide counter shared by every document and
+        // by tests running in parallel, so "replaced" means "changed", not "+1".
+        assert_ne!(host.document_epoch(), initial_epoch);
     }
 
     #[test]

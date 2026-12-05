@@ -262,6 +262,7 @@ fn a_rename_over_with_the_same_bytes_is_not_a_conflict() {
     let replacement = dir.join("replacement.tmp");
     std::fs::copy(&file, &replacement).unwrap();
     std::fs::rename(&replacement, &file).unwrap();
+    crate::test_rewrite::make_rewrite_visible(&file);
     assert_ne!(
         DiskFingerprint::capture(&file).unwrap(),
         baseline.fingerprint

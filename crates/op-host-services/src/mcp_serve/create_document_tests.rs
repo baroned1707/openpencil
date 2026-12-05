@@ -170,17 +170,23 @@ fn create_document_rejects_bad_project_roots() {
         not_a_directory,
         Err(CreateDocumentError::ProjectRootNotDirectory { path: file })
     );
+    #[cfg(unix)]
     let nul = resolve_target("/tmp/a\0b", "x", Some(&home));
+    #[cfg(unix)]
     assert!(matches!(
         nul,
         Err(CreateDocumentError::ProjectRootUnreadable { .. })
     ));
-    // The filesystem root and the (injected) home directory itself.
-    let root = std::fs::canonicalize("/").unwrap();
-    assert_eq!(
-        resolve_target("/", "x", Some(&home)),
-        Err(CreateDocumentError::ProjectRootForbidden { path: root })
-    );
+    // The filesystem root (spelled `/`, a Unix path) and the (injected) home
+    // directory itself.
+    #[cfg(unix)]
+    {
+        let root = std::fs::canonicalize("/").unwrap();
+        assert_eq!(
+            resolve_target("/", "x", Some(&home)),
+            Err(CreateDocumentError::ProjectRootForbidden { path: root })
+        );
+    }
     assert_eq!(
         resolve_target(home_str, "x", Some(&home)),
         Err(CreateDocumentError::ProjectRootForbidden { path: home })
