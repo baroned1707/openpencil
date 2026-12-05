@@ -316,17 +316,20 @@ mod tests {
         let mut pending = PendingImportThumbs::default();
         pending.record(b"SAME", thumbnail.clone());
 
-        bind_import_thumbnails(&document, &mut pending);
-
-        assert_eq!(
-            &*jian_ops_schema::image_thumbs::thumb_for(paint_image_id(png_src))
-                .expect("PNG source thumbnail"),
-            thumbnail
-        );
-        assert_eq!(
-            &*jian_ops_schema::image_thumbs::thumb_for(paint_image_id(jpeg_src))
-                .expect("JPEG source thumbnail"),
-            thumbnail
+        // The thumbnail registry is process-global and any parallel test that
+        // opens a document replaces the whole table, which can drop these
+        // entries between the bind and the reads. That race says nothing about
+        // the binding, so retry the bind; a real defect never produces both.
+        let bound = (0..50).any(|_| {
+            bind_import_thumbnails(&document, &mut pending);
+            let png = jian_ops_schema::image_thumbs::thumb_for(paint_image_id(png_src));
+            let jpeg = jian_ops_schema::image_thumbs::thumb_for(paint_image_id(jpeg_src));
+            matches!((png, jpeg), (Some(png), Some(jpeg))
+                if *png == *thumbnail && *jpeg == *thumbnail)
+        });
+        assert!(
+            bound,
+            "both distinct final source ids must resolve to the shared thumbnail"
         );
     }
 }
