@@ -193,6 +193,7 @@ pub(super) fn ensure_private_dir(dir: &Path) -> Result<(), BackupError> {
             if let Some(parent) = dir.parent() {
                 std::fs::create_dir_all(parent).map_err(io_step("create history parent"))?;
             }
+            #[cfg_attr(not(unix), allow(unused_mut))]
             let mut builder = std::fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -391,9 +392,25 @@ pub fn backup_existing(
         }
     };
 
+    // Names sort by time, so a new version must sort after the newest one. A
+    // stamp that only avoids an *existing* name is not enough: pruning frees
+    // names, and a burst inside one millisecond could then reuse an older
+    // slot and be ordered (and pruned) as if it were older.
+    let newest_stamp = existing
+        .last()
+        .and_then(|newest| newest.name.split('-').next())
+        .map(str::to_owned);
     let mut offset = 0u128;
     let final_path = loop {
-        let name = format!("{}-{bytes}.op", utc_stamp(now_millis + offset));
+        let stamp = utc_stamp(now_millis + offset);
+        if newest_stamp
+            .as_deref()
+            .is_some_and(|newest| stamp.as_str() <= newest)
+        {
+            offset += 1;
+            continue;
+        }
+        let name = format!("{stamp}-{bytes}.op");
         let candidate = dir.join(name);
         if std::fs::symlink_metadata(&candidate).is_err() {
             break candidate;

@@ -33,6 +33,7 @@ pub(crate) enum SaveConflict {
 pub(crate) enum ConflictChoice {
     Overwrite,
     /// Save As onto another file: write a copy elsewhere (picker).
+    #[cfg_attr(test, allow(dead_code))]
     SaveCopy,
     /// The tab's own file: save MY version as `<name>-copy.op`, then load the
     /// disk version into the tab. Nothing is lost.

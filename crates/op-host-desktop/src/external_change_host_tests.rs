@@ -33,6 +33,7 @@ fn rename_over_with_same_bytes(path: &Path) {
     let replacement = path.with_extension("op.tmp");
     std::fs::copy(path, &replacement).unwrap();
     std::fs::rename(&replacement, path).unwrap();
+    crate::test_rewrite::make_rewrite_visible(path);
 }
 
 /// One frame of the check, asked for explicitly.

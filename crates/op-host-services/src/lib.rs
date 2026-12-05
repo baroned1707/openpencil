@@ -136,6 +136,8 @@ pub mod site_import_route;
 #[cfg(all(test, not(target_os = "windows")))]
 mod table_snapshot_export_tests;
 #[cfg(test)]
+pub(crate) mod test_rewrite;
+#[cfg(test)]
 pub(crate) mod test_support;
 // Settings persistence moved to op-editor-host-core (feature `settings-io`)
 // so the mobile FFI hosts share the exact desktop load/save path; these

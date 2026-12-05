@@ -294,8 +294,16 @@ fn assert_top_chrome_starts_at_safe_boundary(profile: Profile, frame: &[u8]) {
     );
     let app_bar_pixel = pixel_at(frame, profile.width, x, profile.insets.top + 2);
 
-    assert_ne!(
-        app_bar_pixel, theme_background,
+    // The app bar is painted in the page tone, so one sample cannot tell it
+    // from blank space. Look for any title, icon or rule in the band that
+    // starts at the safe boundary instead.
+    let band_has_content = (profile.insets.top..profile.insets.top + 48).any(|y| {
+        (profile.insets.left..profile.insets.left + usable_width)
+            .step_by(2)
+            .any(|px| pixel_at(frame, profile.width, px, y) != theme_background)
+    });
+    assert!(
+        band_has_content,
         "{} app bar should begin immediately inside the safe boundary without an excessive blank margin",
         profile.name
     );
@@ -328,8 +336,15 @@ fn assert_bottom_chrome_respects_safe_boundary(profile: Profile, frame: &[u8]) {
     );
 
     if profile.compact {
-        assert_ne!(
-            content_pixel, theme_background,
+        // The dock shares the page tone, so a single edge pixel proves nothing;
+        // look for its icons or rule in the band just above the safe boundary.
+        let dock_has_content = (boundary_y.saturating_sub(48)..boundary_y).any(|y| {
+            (profile.insets.left..profile.insets.left + usable_width)
+                .step_by(2)
+                .any(|px| pixel_at(frame, profile.width, px, y) != theme_background)
+        });
+        assert!(
+            dock_has_content,
             "{} compact dock should reach the safe boundary instead of being obscured or over-inset",
             profile.name
         );

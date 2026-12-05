@@ -131,6 +131,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn releases_stay_disabled_until_signed_releases_exist() {
         // Flipping this is a decision, not a refactor: the download path
         // opens an installer without verifying a signature.

@@ -140,7 +140,9 @@ fn untouched_starter_is_replaced_without_losing_mobile_shell_state() {
     let host = session.editor().unwrap();
     let live = host.editor_state();
     assert!(!op_editor_core::blank_starter::active_page_is_blank_starter(live));
-    assert_eq!(host.document_epoch(), initial_epoch.wrapping_add(1));
+    // The epoch comes from a process-wide counter shared by every document and
+    // by tests running in parallel, so "replaced" means "changed", not "+1".
+    assert_ne!(host.document_epoch(), initial_epoch);
     assert!(live.editor_ui.touch);
     assert_eq!(live.editor_ui.size_class, EditorSizeClass::Medium);
     assert_eq!(live.editor_ui.theme_mode, op_editor_core::ThemeMode::Light);

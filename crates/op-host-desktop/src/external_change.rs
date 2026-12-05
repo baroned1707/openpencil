@@ -115,6 +115,7 @@ impl ExternalWatch {
         self.reload_attempts += 1;
     }
 
+    #[cfg(test)]
     pub(crate) fn reload_attempts(&self) -> u32 {
         self.reload_attempts
     }

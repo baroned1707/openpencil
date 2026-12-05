@@ -398,7 +398,7 @@ fn idle_unfocused_app_does_no_file_system_work() {
     }
     assert_eq!(disk.calls(), after_first, "no scan while unfocused");
     assert!(!scheduler.in_flight());
-    assert_eq!(scheduler.next_background_due().is_some(), true);
+    assert!(scheduler.next_background_due().is_some());
 
     wait_until(|| {
         scheduler.poll(&roots(), || true);

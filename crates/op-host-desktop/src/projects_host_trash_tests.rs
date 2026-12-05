@@ -160,7 +160,11 @@ fn remove_moves_to_trash_and_never_deletes() {
 
     world.trash_via_dock(&doomed);
 
-    assert_eq!(fake.calls(), [doomed.clone()], "the Trash was asked, once");
+    assert_eq!(
+        fake.calls(),
+        std::slice::from_ref(&doomed),
+        "the Trash was asked, once"
+    );
     assert!(!doomed.exists(), "gone from its folder");
     assert_eq!(
         std::fs::read(world.bin.join("doomed.op")).unwrap(),
@@ -181,7 +185,7 @@ fn remove_moves_to_trash_and_never_deletes() {
     assert!(world.app.close_document_tab(0));
     settle(&mut world.app);
     world.trash_via_dock(&survivor);
-    assert_eq!(failing.calls(), [survivor.clone()]);
+    assert_eq!(failing.calls(), std::slice::from_ref(&survivor));
     assert!(survivor.is_file(), "a failed move never deletes");
     assert_eq!(
         toast_key(&world.app).as_deref(),
@@ -276,7 +280,7 @@ fn a_platform_without_a_trash_offers_nothing_and_refuses_a_forged_request() {
 
 #[test]
 fn only_op_designs_are_marked_removable() {
-    let mut world = World::new("marks", &["a.op", "b.op"]);
+    let world = World::new("marks", &["a.op", "b.op"]);
     let files: Vec<_> = panel(&world.app)
         .iter()
         .flat_map(|p| p.files.iter())

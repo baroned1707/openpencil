@@ -547,7 +547,9 @@ mod tests {
         assert!(live.editor_ui.touch);
         assert_eq!(live.editor_ui.size_class, EditorSizeClass::Medium);
         assert_eq!(live.editor_ui.theme_mode, ThemeMode::Light);
-        assert_eq!(host.document_epoch(), initial_epoch.wrapping_add(1));
+        // The epoch comes from a process-wide counter shared by every document and
+        // by tests running in parallel, so "replaced" means "changed", not "+1".
+        assert_ne!(host.document_epoch(), initial_epoch);
 
         assert_eq!(session.state.doc, live.doc);
         assert_eq!(session.state.viewport, live.viewport);

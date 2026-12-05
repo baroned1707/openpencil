@@ -241,7 +241,9 @@ impl FontDownloadHost {
     }
 }
 
+// The tests that call this are skipped on Windows, which would leave it unused there.
 #[cfg(test)]
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn font_registry_test_lock() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())

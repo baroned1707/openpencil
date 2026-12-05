@@ -352,17 +352,15 @@ fn listing_refreshes_without_losing_collapse_state() {
     let mut app = DesktopApp::new(None);
     assert!(app.open_project(&root));
     settle(&mut app);
-    for folder in ["other"] {
-        app.host
-            .editor_state_mut()
-            .editor_ui
-            .projects_panel
-            .pending_request = Some(ProjectRequest::ToggleFolder(
-            root.to_string_lossy().into_owned(),
-            folder.to_string(),
-        ));
-        app.pump_projects();
-    }
+    app.host
+        .editor_state_mut()
+        .editor_ui
+        .projects_panel
+        .pending_request = Some(ProjectRequest::ToggleFolder(
+        root.to_string_lossy().into_owned(),
+        "other".to_string(),
+    ));
+    app.pump_projects();
     settle(&mut app);
     app.host
         .editor_state_mut()

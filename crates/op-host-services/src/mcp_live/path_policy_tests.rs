@@ -193,10 +193,15 @@ fn relative_and_dotdot_paths_are_refused() {
     let inside = tree.proj("designs/../designs/x.op");
     let still = call("save_document", &[("filePath", &inside)]);
     assert_eq!(refusal(&still, &open), None);
-    // A `..` below the part that exists has nothing to resolve against.
-    let unresolvable = tree.proj("designs/missing/../x.op");
-    let beyond = call("save_document", &[("filePath", &unresolvable)]);
-    assert_eq!(refusal(&beyond, &open), Some(PathRefusal::ParentSegment));
+    // A `..` below the part that exists has nothing to resolve against. Windows
+    // folds `missing/..` away before the lookup, so the path lands inside the
+    // root as `designs/x.op` and is allowed there; only Unix refuses it.
+    #[cfg(unix)]
+    {
+        let unresolvable = tree.proj("designs/missing/../x.op");
+        let beyond = call("save_document", &[("filePath", &unresolvable)]);
+        assert_eq!(refusal(&beyond, &open), Some(PathRefusal::ParentSegment));
+    }
 }
 
 #[cfg(unix)]

@@ -69,6 +69,7 @@ fn a_rename_over_with_identical_bytes_and_a_new_inode_is_only_a_touch() {
     let replacement = dir.join(".a.op.tmp");
     std::fs::write(&replacement, b"same bytes").unwrap();
     std::fs::rename(&replacement, &file).unwrap();
+    crate::test_rewrite::make_rewrite_visible(&file);
     assert_ne!(
         DiskFingerprint::capture(&file).unwrap(),
         baseline.fingerprint,

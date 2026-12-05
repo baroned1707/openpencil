@@ -127,6 +127,7 @@ fn a_file_rewritten_with_the_same_bytes_does_not_stop_the_agents_save() {
     let replacement = file.with_extension("op.tmp");
     std::fs::copy(&file, &replacement).unwrap();
     std::fs::rename(&replacement, &file).unwrap();
+    crate::test_rewrite::make_rewrite_visible(&file);
     assert_ne!(DiskFingerprint::capture(&file).unwrap(), before);
 
     let response = save_without_file_path(&mut app, port);

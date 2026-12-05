@@ -78,7 +78,7 @@ fn git_rewrites_are_a_touch_when_the_bytes_match_and_a_change_when_they_do_not()
     let root = scratch("repo");
     let repo = root.join("main");
     std::fs::create_dir_all(repo.join("designs")).unwrap();
-    assert!(git(&repo, &["init", "-q"]));
+    assert!(git(&repo, &["init", "-q", "-b", "main"]));
     let file = repo.join("designs/design.op");
     std::fs::write(&file, b"{\"version\":\"1\",\"name\":\"v1\"}").unwrap();
     assert!(git(&repo, &["add", "."]));
@@ -92,7 +92,8 @@ fn git_rewrites_are_a_touch_when_the_bytes_match_and_a_change_when_they_do_not()
             "worktree",
             "add",
             "-q",
-            worktree.to_str().unwrap(),
+            // git on Windows rejects the `\\?\` verbatim prefix `canonicalize` adds.
+            worktree.to_str().unwrap().trim_start_matches(r"\\?\"),
             "-b",
             "feature"
         ]
@@ -112,6 +113,7 @@ fn git_rewrites_are_a_touch_when_the_bytes_match_and_a_change_when_they_do_not()
     pause();
     assert!(git(&repo, &["checkout", "-q", "--detach", "feature"]));
     assert!(git(&repo, &["checkout", "-q", "main"]));
+    crate::test_rewrite::make_rewrite_visible(&file);
     let rewritten = DiskFingerprint::capture(&file).unwrap();
     assert_ne!(
         rewritten, baseline.fingerprint,

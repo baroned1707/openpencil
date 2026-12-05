@@ -19,14 +19,15 @@ fn file(folder: &str, label: &str) -> ProjectFileView {
 }
 
 fn panel(files: Vec<ProjectFileView>) -> ProjectsPanelState {
-    let mut panel = ProjectsPanelState::default();
-    panel.projects = vec![ProjectView {
-        root: "/p".to_string(),
-        name: "p".to_string(),
-        files,
-        ..ProjectView::default()
-    }];
-    panel
+    ProjectsPanelState {
+        projects: vec![ProjectView {
+            root: "/p".to_string(),
+            name: "p".to_string(),
+            files,
+            ..ProjectView::default()
+        }],
+        ..ProjectsPanelState::default()
+    }
 }
 
 #[test]

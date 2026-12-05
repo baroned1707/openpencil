@@ -64,14 +64,14 @@ impl WidgetHostNative {
     }
 
     /// Re-project the strips when the document changed, and fit the ruler to them.
-    #[cfg(test)]
+    #[cfg(all(test, not(target_os = "windows")))]
     pub(in crate::widget_host) fn transport_sync_strips(&mut self) {
         self.preview_transport.sync_strips(&mut self.editor_state);
     }
 
     /// Apply a command from the bar. Only state changes here; the review
     /// session catches up in the per-frame tick.
-    #[cfg(test)]
+    #[cfg(all(test, not(target_os = "windows")))]
     pub(in crate::widget_host) fn transport_apply(
         &mut self,
         command: op_editor_host_core::preview_transport::TransportCommand,
@@ -87,7 +87,7 @@ impl WidgetHostNative {
     }
 
     /// Bring the review session to the playhead. Returns whether the shown frame changed.
-    #[cfg(test)]
+    #[cfg(all(test, not(target_os = "windows")))]
     pub(in crate::widget_host) fn transport_sync_review_with(
         &mut self,
         build: impl FnOnce(

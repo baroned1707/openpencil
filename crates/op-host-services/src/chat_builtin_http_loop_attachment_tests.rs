@@ -125,8 +125,8 @@ fn attachments_reach_the_anthropic_and_openai_loops() {
         (BuiltinAgentKind::Anthropic, "claude-vision-test"),
         (BuiltinAgentKind::OpenAiCompat, "gpt-vision-test"),
     ] {
-        let (base_url, server) = capture_server(kind.clone());
-        let provider = loop_provider(kind.clone(), model, base_url);
+        let (base_url, server) = capture_server(kind);
+        let provider = loop_provider(kind, model, base_url);
         let deltas: Vec<ChatDelta> = provider
             .send(ChatRequest {
                 system_prompt: "You are a design agent.".into(),
