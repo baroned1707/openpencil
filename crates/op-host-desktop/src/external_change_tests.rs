@@ -121,7 +121,7 @@ fn the_queue_checks_the_asked_for_tab_first_and_forgets_closed_files() {
     );
     watch.requeue_deferred();
     assert_eq!(watch.next(), Some(c));
-    watch.request_all(&[a.clone()]);
+    watch.request_all(std::slice::from_ref(&a));
     watch.retain_open(&[]);
     assert!(!watch.has_pending());
     assert!(watch.scan_advanced(4));

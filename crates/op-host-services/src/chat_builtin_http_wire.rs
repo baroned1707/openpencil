@@ -111,9 +111,7 @@ async fn pump_sse_stream(
             event_data.push_str(data.trim_start());
         }
     }
-    if !emitted_done
-        && emit_sse_event(&mut event_data, tx, parse, usage.as_deref_mut(), usage_sent).await
-    {
+    if !emitted_done && emit_sse_event(&mut event_data, tx, parse, usage, usage_sent).await {
         emitted_done = true;
     }
 

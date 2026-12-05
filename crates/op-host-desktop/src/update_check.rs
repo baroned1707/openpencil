@@ -533,6 +533,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn this_build_probe_resolves_without_a_request() {
         // `spawn` uses the real switch and the real network check: it may
         // only be called here because this build ships with releases off.
@@ -543,6 +544,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn auto_check_with_the_preference_on_still_makes_no_request_while_disabled() {
         assert!(!RELEASES_ENABLED);
         let mut probe = UpdateProbe::for_auto_check(true);

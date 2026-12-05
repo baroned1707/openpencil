@@ -154,8 +154,10 @@ mod tests {
 
     #[test]
     fn projects_dock_is_available_without_projects() {
-        let mut ui = EditorUiState::default();
-        ui.document_tabs_supported = true;
+        let ui = EditorUiState {
+            document_tabs_supported: true,
+            ..EditorUiState::default()
+        };
         assert!(ui.projects_dock_available());
     }
 
@@ -198,8 +200,10 @@ mod tests {
 
     #[test]
     fn projects_dock_hidden_on_touch_chrome() {
-        let mut ui = EditorUiState::default();
-        ui.document_tabs_supported = true;
+        let mut ui = EditorUiState {
+            document_tabs_supported: true,
+            ..EditorUiState::default()
+        };
         ui.projects_panel.projects = vec![project()];
         ui.touch = true;
         assert!(!ui.projects_dock_available());

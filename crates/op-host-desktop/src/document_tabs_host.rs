@@ -8,7 +8,6 @@
 //! strip's requests (`pending_document_request`) are executed once per frame.
 
 use crate::document_registry::{ActivityFlags, BlockReason, EpochOwner, SlotLocalState};
-use crate::git_session::GitSession;
 use crate::persistence::{self, LoadedDocument};
 use crate::DesktopApp;
 use op_editor_core::editor_toast::EditorToastLevel;
@@ -218,7 +217,7 @@ impl DesktopApp {
     /// Make `local` the on-screen document's desktop-side state.
     fn adopt_local_state(&mut self, local: SlotLocalState) {
         let never_bound = local.git_session.is_none();
-        self.git_session = local.git_session.unwrap_or_else(GitSession::new);
+        self.git_session = local.git_session.unwrap_or_default();
         self.current_path = local.path;
         self.collab_fork_saves = local.collab_fork_saves;
         self.runs = local.runs;

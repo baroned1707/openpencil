@@ -107,20 +107,20 @@ fn the_name_snapshot_is_not_taken_when_diagnostics_are_skipped() {
     };
 
     let skipped =
-        super::names_before_write_for_tests(Some(&call_of("update_node")), &large, &capture);
+        super::names_before_write_for_tests(Some(&call_of("update_node")), &large, capture);
     assert!(skipped.is_none());
     assert_eq!(taken.get(), 0, "snapshot taken for a skipped write");
 
-    let not_a_feedback_call = super::names_before_write_for_tests(None, &small, &capture);
+    let not_a_feedback_call = super::names_before_write_for_tests(None, &small, capture);
     assert!(not_a_feedback_call.is_none());
     assert_eq!(taken.get(), 0);
 
     assert!(
-        super::names_before_write_for_tests(Some(&call_of("update_node")), &small, &capture)
+        super::names_before_write_for_tests(Some(&call_of("update_node")), &small, capture)
             .is_some()
     );
     assert!(
-        super::names_before_write_for_tests(Some(&call_of("batch_design")), &large, &capture)
+        super::names_before_write_for_tests(Some(&call_of("batch_design")), &large, capture)
             .is_some()
     );
     assert_eq!(taken.get(), 2);

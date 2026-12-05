@@ -604,6 +604,7 @@ fn startup_account_gate_stays_closed_in_local_only_even_with_fake_login_env() {
 /// Without a release channel the menu's "Check for Updates" answers at once
 /// with an honest status, opens the System tab, and starts no probe.
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn check_for_updates_reports_unavailable_without_a_request() {
     assert!(!update_check::release_channel::RELEASES_ENABLED);
     let mut app = DesktopApp::new(None);

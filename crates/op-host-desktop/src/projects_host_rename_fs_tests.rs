@@ -33,7 +33,7 @@ fn rename_keeps_extension_and_moves_the_file() {
     let root = temp_root("move");
     let source = root.join("designs/card.op");
     write(&source, "card body");
-    let plan = plan_rename(&[root.clone()], &source, "  hero  ")
+    let plan = plan_rename(std::slice::from_ref(&root), &source, "  hero  ")
         .unwrap()
         .expect("a different name");
     assert_eq!(plan.target, root.join("designs/hero.op"));
@@ -45,9 +45,13 @@ fn rename_keeps_extension_and_moves_the_file() {
         "card body"
     );
     // A typed extension is not doubled, and the file keeps its own extension.
-    let again = plan_rename(&[root.clone()], &root.join("designs/hero.op"), "final.op")
-        .unwrap()
-        .unwrap();
+    let again = plan_rename(
+        std::slice::from_ref(&root),
+        &root.join("designs/hero.op"),
+        "final.op",
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(again.target, root.join("designs/final.op"));
     let _ = std::fs::remove_dir_all(root);
 }
@@ -57,8 +61,14 @@ fn the_same_name_is_nothing_to_do() {
     let root = temp_root("same");
     let source = root.join("a.op");
     write(&source, "x");
-    assert_eq!(plan_rename(&[root.clone()], &source, "a").unwrap(), None);
-    assert_eq!(plan_rename(&[root.clone()], &source, "a.op").unwrap(), None);
+    assert_eq!(
+        plan_rename(std::slice::from_ref(&root), &source, "a").unwrap(),
+        None
+    );
+    assert_eq!(
+        plan_rename(std::slice::from_ref(&root), &source, "a.op").unwrap(),
+        None
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -81,7 +91,7 @@ fn invalid_names_are_rejected_without_touching_disk() {
     ];
     for (draft, expected) in table {
         assert_eq!(
-            plan_rename(&[root.clone()], &source, draft),
+            plan_rename(std::slice::from_ref(&root), &source, draft),
             Err(RenameRefusal::InvalidName(expected)),
             "{draft:?}"
         );
@@ -101,7 +111,7 @@ fn rename_never_overwrites_an_existing_file() {
     // The check says no, ignoring case.
     for draft in ["hero", "HERO", "Hero.op"] {
         assert_eq!(
-            plan_rename(&[root.clone()], &source, draft),
+            plan_rename(std::slice::from_ref(&root), &source, draft),
             Err(RenameRefusal::NameTaken),
             "{draft}"
         );
@@ -110,7 +120,7 @@ fn rename_never_overwrites_an_existing_file() {
     let error = rename_no_replace(&source, &taken).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     // And the planned rename is refused when the name appears after the plan.
-    let plan = plan_rename(&[root.clone()], &source, "late")
+    let plan = plan_rename(std::slice::from_ref(&root), &source, "late")
         .unwrap()
         .unwrap();
     write(&plan.target, "arrived meanwhile");
@@ -134,7 +144,7 @@ fn case_only_rename_works_on_a_case_insensitive_volume() {
 
     let source = root.join("Card.op");
     write(&source, "card body");
-    let plan = plan_rename(&[root.clone()], &source, "card")
+    let plan = plan_rename(std::slice::from_ref(&root), &source, "card")
         .unwrap()
         .expect("a case change is a rename");
     assert!(plan.case_only);
@@ -158,7 +168,7 @@ fn a_name_that_differs_only_by_case_from_another_file_is_a_collision() {
     let source = root.join("card.op");
     write(&source, "c");
     assert_eq!(
-        plan_rename(&[root.clone()], &source, "hero"),
+        plan_rename(std::slice::from_ref(&root), &source, "hero"),
         Err(RenameRefusal::NameTaken)
     );
     let _ = std::fs::remove_dir_all(root);
@@ -171,7 +181,7 @@ fn forged_request_outside_the_project_roots_is_refused() {
     let outside = elsewhere.join("secret.op");
     write(&outside, "secret");
     assert_eq!(
-        plan_rename(&[root.clone()], &outside, "taken"),
+        plan_rename(std::slice::from_ref(&root), &outside, "taken"),
         Err(RenameRefusal::OutsideProjects)
     );
     // A `..` hop out of the root is outside too.
@@ -181,7 +191,7 @@ fn forged_request_outside_the_project_roots_is_refused() {
         .join(elsewhere.file_name().unwrap())
         .join("secret.op");
     assert_eq!(
-        plan_rename(&[root.clone()], &hop, "taken"),
+        plan_rename(std::slice::from_ref(&root), &hop, "taken"),
         Err(RenameRefusal::OutsideProjects)
     );
     // No roots shown at all: nothing is renamable.
@@ -203,13 +213,21 @@ fn symlink_escape_is_refused() {
     // A file link inside the root that leads out.
     std::os::unix::fs::symlink(elsewhere.join("real.op"), root.join("link.op")).unwrap();
     assert_eq!(
-        plan_rename(&[root.clone()], &root.join("link.op"), "renamed"),
+        plan_rename(
+            std::slice::from_ref(&root),
+            &root.join("link.op"),
+            "renamed"
+        ),
         Err(RenameRefusal::NotADesignFile)
     );
     // A folder link inside the root that leads out.
     std::os::unix::fs::symlink(&elsewhere, root.join("sub")).unwrap();
     assert_eq!(
-        plan_rename(&[root.clone()], &root.join("sub/real.op"), "renamed"),
+        plan_rename(
+            std::slice::from_ref(&root),
+            &root.join("sub/real.op"),
+            "renamed"
+        ),
         Err(RenameRefusal::OutsideProjects)
     );
     assert_eq!(names(&elsewhere), ["real.op"]);
@@ -225,13 +243,13 @@ fn only_regular_op_files_are_renamable() {
     std::fs::create_dir_all(root.join("folder.op")).unwrap();
     for name in ["brand.fig", "notes.txt", "folder.op"] {
         assert_eq!(
-            plan_rename(&[root.clone()], &root.join(name), "x"),
+            plan_rename(std::slice::from_ref(&root), &root.join(name), "x"),
             Err(RenameRefusal::NotADesignFile),
             "{name}"
         );
     }
     assert_eq!(
-        plan_rename(&[root.clone()], &root.join("gone.op"), "x"),
+        plan_rename(std::slice::from_ref(&root), &root.join("gone.op"), "x"),
         Err(RenameRefusal::SourceGone)
     );
     let _ = std::fs::remove_dir_all(root);
