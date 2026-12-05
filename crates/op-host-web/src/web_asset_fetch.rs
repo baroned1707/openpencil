@@ -571,6 +571,9 @@ mod tests {
     #[test]
     fn pending_locale_promotes_only_when_ready_and_failure_keeps_old_language() {
         let mut ui = op_editor_core::editor_ui_state::EditorUiState {
+            // The product default is English; pin a different current language
+            // so "keeps the old language" is observable.
+            locale: op_i18n::Locale::ZhCn,
             pending_locale: Some(op_i18n::Locale::Ja),
             ..Default::default()
         };
