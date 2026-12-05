@@ -92,7 +92,8 @@ fn git_rewrites_are_a_touch_when_the_bytes_match_and_a_change_when_they_do_not()
             "worktree",
             "add",
             "-q",
-            worktree.to_str().unwrap(),
+            // git on Windows rejects the `\\?\` verbatim prefix `canonicalize` adds.
+            worktree.to_str().unwrap().trim_start_matches(r"\\?\"),
             "-b",
             "feature"
         ]
