@@ -8,6 +8,10 @@
 //! chatty failure can never block it on a full pipe; the last line becomes the
 //! row's failure reason.
 
+// The only callers in a test build are the Unix-only process tests, so on
+// Windows the real converter would be dead code there.
+#![cfg_attr(all(test, windows), allow(dead_code))]
+
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};

@@ -35,6 +35,7 @@ fn names(listing: &DesignListing) -> Vec<String> {
 
 /// Run `scan_design_dir` on another thread so a hang fails the test instead of
 /// freezing it.
+#[cfg_attr(windows, allow(dead_code))]
 fn scan_with_deadline(root: &Path) -> DesignListing {
     let (sender, receiver) = mpsc::channel();
     let root = root.to_path_buf();

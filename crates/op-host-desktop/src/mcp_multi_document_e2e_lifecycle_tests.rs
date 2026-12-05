@@ -327,6 +327,7 @@ fn filepath_of_an_open_document_is_refused_and_disk_is_untouched() {
     let mut fx = Fixture::new("filepath");
     let disk_before = bytes_of(&fx);
     let memory_before = [fx.a, fx.b, fx.c].map(|id| fx.fingerprint(id));
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut spellings = vec![
         fx.path_a.to_string_lossy().into_owned(),
         format!("{}/./a.op", fx.p1.display()),

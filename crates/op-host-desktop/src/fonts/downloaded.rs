@@ -86,6 +86,7 @@ impl FontStore {
     }
 
     #[cfg(test)]
+    #[cfg_attr(windows, allow(dead_code))]
     pub(crate) fn licenses_dir(&self) -> std::path::PathBuf {
         self.dir.join(LICENSES_SUBDIR)
     }

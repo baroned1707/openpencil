@@ -210,8 +210,11 @@ fn light_requests_answer_quickly_while_a_document_is_held() {
             "{name} did not answer within {LIGHT_LIMIT:?}"
         );
         let took = began.elapsed();
+        // A loaded CI runner can stretch a fast answer well past LIGHT_LIMIT;
+        // the point is only that the call does not queue behind the gate,
+        // whose own budget is ten seconds.
         assert!(
-            took < LIGHT_LIMIT + Duration::from_millis(50),
+            took < LIGHT_LIMIT + Duration::from_secs(1),
             "{name} took {took:?}"
         );
         let reply = call.join().expect("light call");
